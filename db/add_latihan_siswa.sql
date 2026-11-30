@@ -1,10 +1,12 @@
 -- Migration: Latihan Siswa (B1) — latihan soal acak dari soal TERPUBLIKASI, untuk
--- siswa anonim atau login. Additive: 2 tabel baru, 1 trigger, 4 RPC.
+-- siswa anonim atau login. Additive: 3 tabel baru, 1 trigger, 5 RPC, 1 indeks.
 --
 -- Isi:
---   1. Tabel latihan_sesi & latihan_jawaban (RLS aktif, tanpa policy; hak anon/authenticated dicabut)
+--   1. Tabel latihan_sesi, latihan_jawaban, latihan_laju (RLS aktif, tanpa policy; hak anon/authenticated
+--      dicabut) + indeks lead_rate_limit(created_at)
 --   2. Trigger latihan_jawaban_terkunci: jawaban yang sudah terisi tidak bisa diubah
---   3. RPC latihan_mulai, latihan_catat_jawaban, latihan_klaim_anon, latihan_baca_sesi
+--   3. RPC latihan_mulai, latihan_catat_jawaban, latihan_klaim_anon, latihan_baca_sesi,
+--      latihan_batas_laju
 --   4. Hak EXECUTE (hanya service_role)
 --
 -- Penilaian TIDAK dilakukan di database: server menilai dengan nilaiJawaban
@@ -12,7 +14,8 @@
 -- Angka kuota (anonim 5, total 15, 5 soal) TIDAK ditanam di sini: dikirim server dari
 -- lib/shared/latihan/kuota.ts.
 --
--- Urutan: jalankan SETELAH add_soal_media.sql (butuh soal_bank & subtes).
+-- Urutan: jalankan SETELAH add_soal_media.sql (butuh soal_bank & subtes) dan add_leads.sql
+-- (butuh lead_rate_limit untuk indeksnya).
 -- Idempotent: IF NOT EXISTS, DROP ... IF EXISTS, CREATE OR REPLACE.
 -- TIDAK menyentuh webhook/pembayaran.
 --
@@ -75,9 +78,22 @@ ALTER TABLE latihan_jawaban ADD CONSTRAINT latihan_jawaban_isi_valid CHECK (
 
 CREATE INDEX IF NOT EXISTS idx_latihan_jawaban_soal ON latihan_jawaban(soal_id);
 
+-- Penghitung batas laju /api/latihan/* (satu baris per kunci, jendela waktu tetap).
+CREATE TABLE IF NOT EXISTS latihan_laju (
+    kunci TEXT PRIMARY KEY,                       -- awalan latihan-*; IP hanya sebagai HMAC
+    jumlah INT NOT NULL,
+    berakhir_pada TIMESTAMPTZ NOT NULL            -- akhir jendela berjalan
+);
+
+CREATE INDEX IF NOT EXISTS idx_latihan_laju_berakhir ON latihan_laju(berakhir_pada);
+
+-- Untuk pembersihan POST /api/leads (hapus berdasarkan created_at). Aditif.
+CREATE INDEX IF NOT EXISTS idx_lead_rate_limit_created_at ON lead_rate_limit(created_at);
+
 ALTER TABLE latihan_sesi ENABLE ROW LEVEL SECURITY;
 ALTER TABLE latihan_jawaban ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON latihan_sesi, latihan_jawaban FROM PUBLIC, anon, authenticated;
+ALTER TABLE latihan_laju ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON latihan_sesi, latihan_jawaban, latihan_laju FROM PUBLIC, anon, authenticated;
 
 -- ============================================================================
 -- 2. TRIGGER: jawaban terkunci
@@ -85,7 +101,7 @@ REVOKE ALL ON latihan_sesi, latihan_jawaban FROM PUBLIC, anon, authenticated;
 CREATE OR REPLACE FUNCTION latihan_jawaban_terkunci()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
     IF OLD.dijawab_pada IS NOT NULL
@@ -118,7 +134,7 @@ CREATE OR REPLACE FUNCTION latihan_mulai(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_terpakai INT;
@@ -205,7 +221,7 @@ CREATE OR REPLACE FUNCTION latihan_catat_jawaban(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_dijawab TIMESTAMPTZ;
@@ -250,7 +266,7 @@ CREATE OR REPLACE FUNCTION latihan_klaim_anon(p_anon_id UUID, p_user_id UUID, p_
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_punya INT;
@@ -289,7 +305,7 @@ RETURNS JSONB
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_hasil JSONB;
@@ -310,6 +326,45 @@ BEGIN
     RETURN coalesce(v_hasil, jsonb_build_object('status', 'tidak_ditemukan'));
 END $$;
 
+-- Catat satu percobaan dan jawab boleh/tidak. ATOMIK: hitung & catat dalam satu
+-- INSERT ... ON CONFLICT DO UPDATE (baris kunci terkunci, permintaan serentak antre).
+-- Jendela tetap: mulai pada percobaan pertama, tidak memanjang; penghitung berhenti di batas+1.
+CREATE OR REPLACE FUNCTION latihan_batas_laju(
+    p_kunci TEXT,
+    p_batas INT,
+    p_jendela_detik INT,
+    p_peluang_bersih DOUBLE PRECISION DEFAULT 0.01
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_jumlah INT;
+BEGIN
+    IF p_kunci IS NULL OR length(p_kunci) NOT BETWEEN 1 AND 200 OR p_batas IS NULL OR p_batas < 1
+       OR p_jendela_detik IS NULL OR p_jendela_detik < 1 THEN
+        RAISE EXCEPTION 'latihan_batas_laju: input tidak valid';
+    END IF;
+
+    INSERT INTO latihan_laju AS l (kunci, jumlah, berakhir_pada)
+    VALUES (p_kunci, 1, now() + make_interval(secs => p_jendela_detik))
+    ON CONFLICT (kunci) DO UPDATE
+    SET jumlah = CASE WHEN l.berakhir_pada <= now() THEN 1 ELSE least(l.jumlah, p_batas) + 1 END,
+        berakhir_pada = CASE WHEN l.berakhir_pada <= now() THEN excluded.berakhir_pada ELSE l.berakhir_pada END
+    RETURNING l.jumlah INTO v_jumlah;
+
+    -- Sesekali buang baris kedaluwarsa. SKIP LOCKED: tidak menunggu (dan tidak deadlock).
+    IF random() < p_peluang_bersih THEN
+        DELETE FROM latihan_laju WHERE kunci IN (
+            SELECT kunci FROM latihan_laju WHERE berakhir_pada <= now() LIMIT 500 FOR UPDATE SKIP LOCKED
+        );
+    END IF;
+
+    RETURN v_jumlah <= p_batas;
+END $$;
+
 -- ============================================================================
 -- 4. HAK EXECUTE: hanya service_role
 -- ============================================================================
@@ -321,7 +376,7 @@ BEGIN
         SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public'
           AND p.proname IN ('latihan_mulai', 'latihan_catat_jawaban', 'latihan_klaim_anon', 'latihan_baca_sesi',
-                            'latihan_jawaban_terkunci')
+                            'latihan_batas_laju', 'latihan_jawaban_terkunci')
     LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f.sig);
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f.sig);

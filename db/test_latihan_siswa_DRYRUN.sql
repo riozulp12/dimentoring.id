@@ -72,22 +72,31 @@ DECLARE
     sa UUID; sb UUID; sc UUID; sd UUID;
     r JSONB; s1 UUID; s2 UUID; s3 UUID; s_b UUID; soal1 UUID;
     i INT; v_peran TEXT; v_sql TEXT; v_ditolak BOOLEAN;
+    k TEXT := 'dryrun:' || gen_random_uuid()::text; v_hasil TEXT; v_akhir TIMESTAMPTZ;
 BEGIN
   BEGIN
     -- ---- Struktur & hak ----
     PERFORM pg_temp.lt_cek((SELECT string_agg(format('%s=%s/%s', t.tablename, t.rowsecurity::text,
                               (SELECT count(*) FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = t.tablename)),
                               ' ' ORDER BY t.tablename COLLATE "C")
-                            FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename IN ('latihan_sesi', 'latihan_jawaban')),
-        'latihan_jawaban=true/0 latihan_sesi=true/0', 'RLS aktif tanpa policy');
+                            FROM pg_tables t WHERE t.schemaname = 'public'
+                              AND t.tablename IN ('latihan_sesi', 'latihan_jawaban', 'latihan_laju')),
+        'latihan_jawaban=true/0 latihan_laju=true/0 latihan_sesi=true/0', 'RLS aktif tanpa policy');
     PERFORM pg_temp.lt_cek((SELECT string_agg(format('%s=%s/%s/%s', p.proname,
                               has_function_privilege('anon', p.oid, 'EXECUTE')::text,
                               has_function_privilege('authenticated', p.oid, 'EXECUTE')::text,
                               has_function_privilege('service_role', p.oid, 'EXECUTE')::text), ' ' ORDER BY p.proname COLLATE "C")
-                            FROM pg_proc p WHERE p.proname IN ('latihan_baca_sesi', 'latihan_catat_jawaban',
+                            FROM pg_proc p WHERE p.proname IN ('latihan_baca_sesi', 'latihan_batas_laju', 'latihan_catat_jawaban',
                               'latihan_klaim_anon', 'latihan_mulai')),
-        'latihan_baca_sesi=false/false/true latihan_catat_jawaban=false/false/true latihan_klaim_anon=false/false/true latihan_mulai=false/false/true',
+        'latihan_baca_sesi=false/false/true latihan_batas_laju=false/false/true latihan_catat_jawaban=false/false/true latihan_klaim_anon=false/false/true latihan_mulai=false/false/true',
         'EXECUTE hanya service_role');
+    PERFORM pg_temp.lt_cek((SELECT format('%s/%s', count(*),
+                              count(*) FILTER (WHERE 'search_path=public, pg_temp' = ANY(coalesce(p.proconfig, '{}'))))
+                            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                            WHERE n.nspname = 'public' AND p.proname LIKE 'latihan\_%'),
+        '6/6', 'pg_temp di akhir search_path semua fungsi');
+    PERFORM pg_temp.lt_cek((to_regclass('public.idx_lead_rate_limit_created_at') IS NOT NULL)::text, 'true',
+        'index created_at lead_rate_limit');
 
     -- Benar-benar dipanggil sebagai anon / authenticated: harus ditolak.
     FOREACH v_peran IN ARRAY ARRAY['anon', 'authenticated'] LOOP
@@ -96,8 +105,10 @@ BEGIN
             'SELECT latihan_catat_jawaban(gen_random_uuid(), ''anon'', gen_random_uuid(), gen_random_uuid(), ''{}'', true)',
             'SELECT latihan_klaim_anon(gen_random_uuid(), gen_random_uuid(), 15)',
             'SELECT latihan_baca_sesi(gen_random_uuid(), ''anon'', gen_random_uuid())',
+            'SELECT latihan_batas_laju(''dryrun'', 1, 60)',
             'SELECT count(*) FROM latihan_sesi',
-            'SELECT count(*) FROM latihan_jawaban'] LOOP
+            'SELECT count(*) FROM latihan_jawaban',
+            'SELECT count(*) FROM latihan_laju'] LOOP
             v_ditolak := false;
             BEGIN
                 EXECUTE format('SET LOCAL ROLE %I', v_peran);
@@ -109,6 +120,39 @@ BEGIN
             END;
             PERFORM pg_temp.lt_cek(v_ditolak::text, 'true', v_peran || ' ditolak: ' || v_sql);
         END LOOP;
+    END LOOP;
+
+    -- ---- Batas laju atomik: pemanggilan berurutan dalam satu transaksi ----
+    v_hasil := '';
+    FOR i IN 1..6 LOOP
+        v_hasil := v_hasil || latihan_batas_laju(k, 3, 3600, 0)::text || ' ';
+    END LOOP;
+    PERFORM pg_temp.lt_cek(v_hasil, 'true true true false false false ', 'tiga diizinkan, selebihnya ditolak');
+    PERFORM pg_temp.lt_cek((SELECT format('%s/%s', jumlah, (berakhir_pada = now() + interval '1 hour')::text)
+                            FROM latihan_laju WHERE kunci = k), '4/true', 'penghitung berhenti di batas+1, jendela tidak memanjang');
+    PERFORM pg_temp.lt_cek(latihan_batas_laju(k || ':lain', 3, 3600, 0)::text, 'true', 'kunci lain terpisah');
+    UPDATE latihan_laju SET berakhir_pada = now() + interval '5 minutes' WHERE kunci = k;
+    PERFORM latihan_batas_laju(k, 3, 3600, 0);
+    SELECT berakhir_pada INTO v_akhir FROM latihan_laju WHERE kunci = k;
+    PERFORM pg_temp.lt_cek((v_akhir = now() + interval '5 minutes')::text, 'true', 'panggilan di jendela berjalan tidak menggesernya');
+    UPDATE latihan_laju SET berakhir_pada = now() - interval '1 second' WHERE kunci = k;
+    PERFORM pg_temp.lt_cek(latihan_batas_laju(k, 3, 3600, 0)::text, 'true', 'jendela lewat: diizinkan lagi');
+    PERFORM pg_temp.lt_cek((SELECT format('%s/%s', jumlah, (berakhir_pada > now())::text) FROM latihan_laju WHERE kunci = k),
+        '1/true', 'jendela baru mulai dari 1');
+    UPDATE latihan_laju SET berakhir_pada = now() - interval '1 second' WHERE kunci = k || ':lain';
+    PERFORM latihan_batas_laju(k, 3, 3600, 0);
+    PERFORM pg_temp.lt_cek((SELECT count(*)::text FROM latihan_laju WHERE kunci = k || ':lain'), '1', 'tanpa giliran bersih: baris lama tetap');
+    PERFORM latihan_batas_laju(k, 3, 3600, 1);
+    PERFORM pg_temp.lt_cek((SELECT format('%s/%s', count(*) FILTER (WHERE kunci = k || ':lain'), count(*) FILTER (WHERE kunci = k))
+                            FROM latihan_laju), '0/1', 'bersih: baris kedaluwarsa dibuang, yang aktif tetap');
+    FOREACH v_sql IN ARRAY ARRAY['SELECT latihan_batas_laju(NULL, 1, 60)', 'SELECT latihan_batas_laju('''', 1, 60)',
+                                 'SELECT latihan_batas_laju(''x'', 0, 60)', 'SELECT latihan_batas_laju(''x'', 1, 0)'] LOOP
+        v_ditolak := false;
+        BEGIN
+            EXECUTE v_sql;
+        EXCEPTION WHEN raise_exception THEN v_ditolak := true;
+        END;
+        PERFORM pg_temp.lt_cek(v_ditolak::text, 'true', 'input tidak valid ditolak: ' || v_sql);
     END LOOP;
 
     -- ---- Data uji ----
