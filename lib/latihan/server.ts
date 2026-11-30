@@ -1,0 +1,219 @@
+import "server-only";
+import { supabaseServer } from "@/lib/supabase/server";
+// Dipakai apa adanya dari area admin: di sini hanya dipanggil sesudah kepemilikan sesi
+// diperiksa, dan hanya dengan media_id milik soal di sesi itu.
+import { urlGambarSoal } from "@/lib/admin/mediaSoal";
+import { susunSoal, type HasilSoalMuatan, type SoalMuatan } from "@/lib/latihan/muatan";
+import type { Pemilik } from "@/lib/latihan/identitas";
+import { nilaiJawaban } from "@/lib/shared/studio-soal/nilaiJawaban";
+import type { BlokStimulus } from "@/lib/shared/studio-soal/tipe";
+import { bersihkanJawaban } from "@/lib/shared/latihan/jawaban";
+import { batasKuota, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
+
+/**
+ * Latihan siswa di server. Tabel latihan_* hanya disentuh lewat RPC; soal & kunci
+ * dibaca dengan service_role. "gagal" = galat database (sudah dicatat di log).
+ */
+
+interface BarisJawaban {
+  soal_id: string;
+  urutan: number;
+  jawaban: unknown;
+  benar: boolean | null;
+  dijawab: boolean;
+}
+
+interface SesiDb {
+  sesi: { id: string; subtes_id: string; subtes_nama: string; status: string; jumlah_soal: number };
+  jawaban: BarisJawaban[];
+}
+
+type Rpc<T> = ({ status: string } & Partial<T>) | "gagal";
+
+async function rpc<T>(nama: string, args: Record<string, unknown>): Promise<Rpc<T>> {
+  const { data, error } = await supabaseServer.rpc(nama, args);
+  const hasil = data as ({ status?: string } & Partial<T>) | null;
+  if (error || !hasil?.status || hasil.status === "input_tidak_valid") {
+    console.error(`[latihan] ${nama} gagal:`, error ?? hasil);
+    return "gagal";
+  }
+  return hasil as { status: string } & Partial<T>;
+}
+
+const argPemilik = (p: Pemilik) => ({ p_pemilik_tipe: p.tipe, p_pemilik_id: p.id });
+
+export type HasilMulai =
+  | { status: "dimulai" | "dilanjutkan"; sesiId: string; stokMenipis: boolean; kuota: { terpakai: number; batas: number } }
+  | { status: "kuota_habis"; kuota: { terpakai: number; batas: number } }
+  | { status: "soal_belum_tersedia" };
+
+export async function mulaiLatihan(pemilik: Pemilik, subtesId: string): Promise<HasilMulai | "gagal"> {
+  const batas = batasKuota(pemilik.tipe);
+  const r = await rpc<{ sesi_id: string; stok_menipis: boolean; terpakai: number }>("latihan_mulai", {
+    ...argPemilik(pemilik),
+    p_subtes_id: subtesId,
+    p_jumlah: SOAL_PER_LATIHAN,
+    p_batas_total: batas,
+  });
+  if (r === "gagal") return "gagal";
+  const kuota = { terpakai: r.terpakai ?? 0, batas };
+  if (r.status === "kuota_habis") return { status: "kuota_habis", kuota };
+  if (r.status === "soal_belum_tersedia") return { status: "soal_belum_tersedia" };
+  if ((r.status !== "dimulai" && r.status !== "dilanjutkan") || !r.sesi_id) return "gagal";
+  return { status: r.status, sesiId: r.sesi_id, stokMenipis: r.stok_menipis === true, kuota };
+}
+
+async function ambilSesi(pemilik: Pemilik, sesiId: string): Promise<SesiDb | null | "gagal"> {
+  const r = await rpc<SesiDb>("latihan_baca_sesi", { p_sesi_id: sesiId, ...argPemilik(pemilik) });
+  if (r === "gagal") return "gagal";
+  if (r.status === "tidak_ditemukan") return null;
+  return r.status === "ok" && r.sesi && r.jawaban ? { sesi: r.sesi, jawaban: r.jawaban } : "gagal";
+}
+
+interface SoalDb {
+  id: string;
+  tipe: string;
+  redaksi: string;
+  konten: unknown;
+  stimulus_id: string | null;
+}
+
+/** Muatan soal untuk baris-baris sesi MILIK pemanggil. */
+async function muatSoal(baris: BarisJawaban[]): Promise<SoalMuatan[] | "gagal"> {
+  const gagal = (galat: unknown) => {
+    console.error("[latihan] baca soal gagal:", galat);
+    return "gagal" as const;
+  };
+  const isi = await supabaseServer
+    .from("soal_bank")
+    .select("id, tipe, redaksi, konten, stimulus_id")
+    .in("id", baris.map((b) => b.soal_id));
+  if (isi.error) return gagal(isi.error);
+  const soal = new Map(((isi.data ?? []) as SoalDb[]).map((s) => [s.id, s]));
+
+  // Kunci & pembahasan hanya DIBACA untuk soal yang sudah dijawab.
+  const idTerjawab = baris.filter((b) => b.dijawab).map((b) => b.soal_id);
+  const rahasia = new Map<string, { kunci: unknown; pembahasan: string }>();
+  if (idTerjawab.length > 0) {
+    const r = await supabaseServer.from("soal_bank").select("id, kunci, pembahasan").in("id", idTerjawab);
+    if (r.error) return gagal(r.error);
+    for (const x of (r.data ?? []) as { id: string; kunci: unknown; pembahasan: string }[]) rahasia.set(x.id, x);
+  }
+
+  const idBacaan = [...new Set([...soal.values()].flatMap((s) => (s.stimulus_id ? [s.stimulus_id] : [])))];
+  const bacaan = new Map<string, BlokStimulus[]>();
+  if (idBacaan.length > 0) {
+    const r = await supabaseServer.from("soal_stimulus").select("id, konten").in("id", idBacaan);
+    if (r.error) return gagal(r.error);
+    for (const x of (r.data ?? []) as { id: string; konten?: { blok?: BlokStimulus[] } }[]) {
+      bacaan.set(x.id, Array.isArray(x.konten?.blok) ? x.konten.blok : []);
+    }
+  }
+
+  const susunan: ReturnType<typeof susunSoal>[] = [];
+  for (const b of baris) {
+    const s = soal.get(b.soal_id);
+    const kunci = rahasia.get(b.soal_id);
+    const bacaanSoal = s?.stimulus_id ? bacaan.get(s.stimulus_id) : null;
+    if (!s || (b.dijawab && !kunci) || bacaanSoal === undefined) return gagal(`isi soal ${b.soal_id} tidak lengkap`);
+    const hasil: HasilSoalMuatan | null =
+      b.dijawab && kunci
+        ? { jawaban: b.jawaban, benar: b.benar === true, kunci: kunci.kunci, pembahasan: kunci.pembahasan }
+        : null;
+    susunan.push(
+      susunSoal({ soalId: s.id, urutan: b.urutan, tipe: s.tipe, redaksi: s.redaksi, konten: s.konten, bacaan: bacaanSoal, hasil }),
+    );
+  }
+
+  const url = await urlGambarSoal(susunan.flatMap((x) => x.mediaPerlu));
+  return susunan.map(({ soal: s, mediaPerlu }) => ({
+    ...s,
+    media: Object.fromEntries(mediaPerlu.flatMap((id) => (url[id] ? [[id, url[id]]] : []))),
+  }));
+}
+
+export interface SesiMuatan {
+  sesiId: string;
+  subtes: { id: string; nama: string };
+  status: string;
+  jumlahSoal: number;
+  soal: SoalMuatan[];
+}
+
+/** null = tidak ada atau bukan milik pemanggil. */
+export async function bacaLatihan(pemilik: Pemilik, sesiId: string): Promise<SesiMuatan | null | "gagal"> {
+  const s = await ambilSesi(pemilik, sesiId);
+  if (s === "gagal" || s === null) return s;
+  const soal = await muatSoal(s.jawaban);
+  if (soal === "gagal") return "gagal";
+  const { id, subtes_id, subtes_nama, status, jumlah_soal } = s.sesi;
+  return { sesiId: id, subtes: { id: subtes_id, nama: subtes_nama }, status, jumlahSoal: jumlah_soal, soal };
+}
+
+export type HasilJawab =
+  | { status: "dicatat"; selesai: boolean; soal: SoalMuatan }
+  | { status: "tidak_ditemukan" | "sudah_dijawab" | "jawaban_tidak_valid" };
+
+export async function jawabLatihan(
+  pemilik: Pemilik,
+  sesiId: string,
+  soalId: string,
+  mentah: unknown,
+): Promise<HasilJawab | "gagal"> {
+  const s = await ambilSesi(pemilik, sesiId);
+  if (s === "gagal") return "gagal";
+  const baris = s?.jawaban.find((j) => j.soal_id === soalId);
+  if (!baris) return { status: "tidak_ditemukan" };
+  if (baris.dijawab) return { status: "sudah_dijawab" };
+
+  const { data, error } = await supabaseServer
+    .from("soal_bank")
+    .select("tipe, konten, kunci, aturan_skor, bobot")
+    .eq("id", soalId)
+    .maybeSingle();
+  if (error || !data) {
+    console.error("[latihan] baca kunci gagal:", error);
+    return "gagal";
+  }
+  const soal = data as { tipe: string; konten: unknown; kunci: unknown; aturan_skor: string | null; bobot: number | string | null };
+
+  const jawaban = bersihkanJawaban(soal.tipe, soal.konten, mentah);
+  if (!jawaban) return { status: "jawaban_tidak_valid" };
+
+  let benar: boolean;
+  try {
+    benar = nilaiJawaban(soal, jawaban).benar;
+  } catch (galat) {
+    console.error(`[latihan] penilaian soal ${soalId} gagal:`, galat);
+    return "gagal";
+  }
+
+  const catat = await rpc<{ selesai: boolean }>("latihan_catat_jawaban", {
+    p_sesi_id: sesiId,
+    ...argPemilik(pemilik),
+    p_soal_id: soalId,
+    p_jawaban: jawaban,
+    p_benar: benar,
+  });
+  if (catat === "gagal") return "gagal";
+  if (catat.status === "sudah_dijawab" || catat.status === "tidak_ditemukan") return { status: catat.status };
+  if (catat.status !== "dicatat") return "gagal";
+
+  // Kunci baru dibuka sesudah jawaban benar-benar tercatat.
+  const muatan = await muatSoal([{ ...baris, jawaban, benar, dijawab: true }]);
+  if (muatan === "gagal") return "gagal";
+  return { status: "dicatat", selesai: catat.selesai === true, soal: muatan[0] };
+}
+
+export async function klaimLatihanAnon(
+  anonId: string,
+  userId: string,
+): Promise<{ dipindahkan: number; tersisa: number; terpakai: number } | "gagal"> {
+  const r = await rpc<{ dipindahkan: number; tersisa: number; terpakai: number }>("latihan_klaim_anon", {
+    p_anon_id: anonId,
+    p_user_id: userId,
+    p_batas_total: KUOTA_LATIHAN.TOTAL,
+  });
+  if (r === "gagal" || r.status !== "diklaim") return "gagal";
+  return { dipindahkan: r.dipindahkan ?? 0, tersisa: r.tersisa ?? 0, terpakai: r.terpakai ?? 0 };
+}

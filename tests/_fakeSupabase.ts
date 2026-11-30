@@ -10,7 +10,7 @@
 
 export type Row = Record<string, unknown>;
 export type Db = Record<string, Row[]>;
-type Hasil = { data: Row[] | Row | null; error: { message: string } | null };
+type Hasil = { data: Row[] | Row | null; error: { message: string } | null; count?: number };
 export type Op = "select" | "insert" | "update" | "delete";
 export interface CatatanTulis {
   op: Exclude<Op, "select">;
@@ -72,6 +72,14 @@ export function buatFakeSupabase(db: Db) {
       this.filters.push((row) => (row[column] ?? null) !== value);
       return this;
     }
+    gt(column: string, value: string) {
+      this.filters.push((row) => Date.parse(row[column] as string) > Date.parse(value));
+      return this;
+    }
+    lt(column: string, value: string) {
+      this.filters.push((row) => Date.parse(row[column] as string) < Date.parse(value));
+      return this;
+    }
     order() {
       return this;
     }
@@ -111,7 +119,7 @@ export function buatFakeSupabase(db: Db) {
         log.push({ op: "delete", table: this.table, rows: cocok.map((r) => ({ ...r })) });
         for (const row of cocok) rows.splice(rows.indexOf(row), 1);
       }
-      return { data: this.satuBaris ? (cocok[0] ?? null) : cocok, error: null };
+      return { data: this.satuBaris ? (cocok[0] ?? null) : cocok, error: null, count: cocok.length };
     }
   }
 
