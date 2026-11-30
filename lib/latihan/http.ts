@@ -1,10 +1,11 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
-import { ambilIp, cekRateLimit, hashIp } from "@/lib/shared/rateLimit";
-import { BATAS_LAJU_LATIHAN } from "@/lib/shared/latihan/kuota";
+import { supabaseServer } from "@/lib/supabase/server";
+import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
+import { BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, JENDELA_LAJU_DETIK } from "@/lib/shared/latihan/kuota";
 import type { Pemilik } from "@/lib/latihan/identitas";
 
-/** Bentuk respons & batas laju bersama rute /api/latihan/*. Tidak ada respons yang boleh di-cache. */
+/** Bentuk respons & penjaga bersama rute /api/latihan/*. Tidak ada respons yang boleh di-cache. */
 
 const HEADER = { "Cache-Control": "private, no-store" };
 
@@ -17,11 +18,74 @@ export const gagal = (error: string, status: number, isi: Record<string, unknown
 export const tidakAktif = () => gagal("Tidak ditemukan.", 404);
 export const sesiTidakDitemukan = () => gagal("Latihan tidak ditemukan.", 404);
 export const galatServer = () => gagal("Gagal memproses latihan. Coba lagi nanti.", 500);
+export const bodyTerlaluBesar = () => gagal("Kiriman terlalu besar.", 413);
 
-export async function bacaBody(request: NextRequest): Promise<Record<string, unknown> | null> {
-  const body = await request.json().catch(() => null);
-  return typeof body === "object" && body !== null && !Array.isArray(body) ? body : null;
+/**
+ * Penjaga CSRF untuk semua POST, dipanggil sebelum apa pun dibaca atau ditulis.
+ * Content-Type JSON memaksa preflight pada permintaan lintas asal; Origin /
+ * Sec-Fetch-Site harus menunjukkan situs ini. null = boleh lanjut.
+ */
+export function tolakLintasSitus(request: NextRequest): NextResponse | null {
+  const situs = request.headers.get("sec-fetch-site");
+  const asal = request.headers.get("origin");
+  let sah = situs !== "cross-site" && situs !== "none";
+  if (sah && asal !== null) {
+    // Host Origin harus sama dengan host yang dituju ("null" atau bukan URL = ditolak).
+    sah = URL.canParse(asal) && new URL(asal).host === (request.headers.get("host") ?? request.nextUrl.host);
+  } else if (sah) {
+    sah = situs === "same-origin";
+  }
+  if (!sah) return gagal("Permintaan ditolak.", 403);
+  const jenis = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  return jenis === "application/json" ? null : gagal("Content-Type harus application/json.", 415);
 }
+
+export const BATAS_BODY_BYTE = 16 * 1024;
+
+/**
+ * Body JSON berbentuk objek, dibaca bertahap sampai BATAS_BODY_BYTE — ukuran
+ * diperiksa SEBELUM parse, juga bila Content-Length tidak ada atau bohong.
+ * null = bukan objek JSON.
+ */
+export async function bacaBody(request: NextRequest): Promise<Record<string, unknown> | null | "terlalu_besar"> {
+  if (Number(request.headers.get("content-length") ?? 0) > BATAS_BODY_BYTE) return "terlalu_besar";
+  const pembaca = request.body?.getReader();
+  if (!pembaca) return null;
+  const potongan: Uint8Array[] = [];
+  let ukuran = 0;
+  try {
+    for (;;) {
+      const { done, value } = await pembaca.read();
+      if (done) break;
+      ukuran += value.byteLength;
+      if (ukuran > BATAS_BODY_BYTE) {
+        await pembaca.cancel();
+        return "terlalu_besar";
+      }
+      potongan.push(value);
+    }
+    const body: unknown = JSON.parse(Buffer.concat(potongan).toString("utf8"));
+    return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Hitung & catat secara atomik di database (db/add_latihan_siswa.sql). Galat = tidak diloloskan. */
+async function catatLaju(kunci: string, batas: number, jendelaDetik: number): Promise<boolean | "gagal"> {
+  const { data, error } = await supabaseServer.rpc("latihan_batas_laju", {
+    p_kunci: kunci,
+    p_batas: batas,
+    p_jendela_detik: jendelaDetik,
+  });
+  if (error || typeof data !== "boolean") {
+    console.error("[latihan] batas laju gagal:", error ?? data);
+    return "gagal";
+  }
+  return data;
+}
+
+const ipTersamar = (request: NextRequest) => hashIp(ambilIp(request) ?? "tidak-diketahui");
 
 /** null = boleh lanjut; selain itu respons 429/500 yang harus dikembalikan. */
 export async function tahanLaju(
@@ -30,10 +94,31 @@ export async function tahanLaju(
   pemilik: Pemilik | null,
 ): Promise<NextResponse | null> {
   const batas = BATAS_LAJU_LATIHAN[aksi];
-  const boleh = await cekRateLimit([
+  const daftar = [
     ...(pemilik ? [{ kunci: `latihan-${aksi}:${pemilik.tipe}:${pemilik.id}`, batas: batas.perPemilik }] : []),
-    { kunci: `latihan-${aksi}:ip:${hashIp(ambilIp(request) ?? "tidak-diketahui")}`, batas: batas.perIp },
-  ]);
+    { kunci: `latihan-${aksi}:ip:${ipTersamar(request)}`, batas: batas.perIp },
+  ];
+  for (const d of daftar) {
+    const boleh = await catatLaju(d.kunci, d.batas, JENDELA_LAJU_DETIK);
+    if (boleh === "gagal") return galatServer();
+    if (!boleh) return gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+  }
+  return null;
+}
+
+/** Dipanggil tepat sebelum identitas anonim baru dibuat. null = boleh. */
+export async function tahanAnonBaru(request: NextRequest): Promise<NextResponse | null> {
+  const boleh = await catatLaju(
+    `latihan-anon-baru:ip:${ipTersamar(request)}`,
+    BATAS_ANON_BARU.perIp,
+    BATAS_ANON_BARU.jendelaDetik,
+  );
   if (boleh === "gagal") return galatServer();
-  return boleh ? null : gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+  return boleh
+    ? null
+    : gagal(
+        "Sudah banyak yang mencoba latihan dari jaringan ini hari ini. Masuk dengan akunmu untuk lanjut, atau coba lagi besok.",
+        429,
+        { kode: "batas_pengunjung_baru" },
+      );
 }

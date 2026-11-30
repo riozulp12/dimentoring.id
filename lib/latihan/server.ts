@@ -78,6 +78,29 @@ interface SoalDb {
   stimulus_id: string | null;
 }
 
+const teks = (v: unknown): string => (typeof v === "string" ? v : "");
+const larik = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** Daftar-izin blok bacaan: hanya field di bawah, dengan tipe yang dipaksa; jenis lain dibuang. */
+function blokAman(blok: unknown): BlokStimulus[] {
+  return larik(blok).flatMap((mentah): BlokStimulus[] => {
+    const b = (typeof mentah === "object" && mentah !== null ? mentah : {}) as Record<string, unknown>;
+    if (b.jenis === "teks") return [{ jenis: "teks", teks: teks(b.teks) }];
+    if (b.jenis === "gambar") return [{ jenis: "gambar", media_id: teks(b.media_id), alt: teks(b.alt) }];
+    if (b.jenis === "tabel") {
+      return [
+        {
+          jenis: "tabel",
+          judul: typeof b.judul === "string" ? b.judul : null,
+          kepala: larik(b.kepala).map(teks),
+          baris: larik(b.baris).map((r) => larik(r).map(teks)),
+        },
+      ];
+    }
+    return [];
+  });
+}
+
 /** Muatan soal untuk baris-baris sesi MILIK pemanggil. */
 async function muatSoal(baris: BarisJawaban[]): Promise<SoalMuatan[] | "gagal"> {
   const gagal = (galat: unknown) => {
@@ -105,8 +128,8 @@ async function muatSoal(baris: BarisJawaban[]): Promise<SoalMuatan[] | "gagal"> 
   if (idBacaan.length > 0) {
     const r = await supabaseServer.from("soal_stimulus").select("id, konten").in("id", idBacaan);
     if (r.error) return gagal(r.error);
-    for (const x of (r.data ?? []) as { id: string; konten?: { blok?: BlokStimulus[] } }[]) {
-      bacaan.set(x.id, Array.isArray(x.konten?.blok) ? x.konten.blok : []);
+    for (const x of (r.data ?? []) as { id: string; konten?: { blok?: unknown } }[]) {
+      bacaan.set(x.id, blokAman(x.konten?.blok));
     }
   }
 

@@ -1,21 +1,48 @@
 import type { NextRequest } from "next/server";
-import { bacaPemilik, isUuid, pasangCookieAnon, pemilikAnonBaru } from "@/lib/latihan/identitas";
-import { bacaBody, gagal, galatServer, sukses, tahanLaju, tidakAktif } from "@/lib/latihan/http";
+import { bacaPemilik, isUuid, pasangCookieAnon, pemilikAnonBaru, type Pemilik } from "@/lib/latihan/identitas";
+import {
+  bacaBody,
+  bodyTerlaluBesar,
+  gagal,
+  galatServer,
+  sukses,
+  tahanAnonBaru,
+  tahanLaju,
+  tidakAktif,
+  tolakLintasSitus,
+} from "@/lib/latihan/http";
 import { mulaiLatihan } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /** POST /api/latihan/mulai { subtesId } — mulai atau lanjutkan latihan. Publik (anonim boleh). */
 export async function POST(request: NextRequest) {
   if (!isLatihanSiswaAktif()) return tidakAktif();
-  const subtesId = (await bacaBody(request))?.subtesId;
-  if (!isUuid(subtesId)) return gagal("Pilih subtes yang valid.", 400);
+  const lintas = tolakLintasSitus(request);
+  if (lintas) return lintas;
 
+  // Identitas & batas laju dulu, baru body dibaca.
   const dikenal = await bacaPemilik(request);
   if (dikenal === "gagal") return galatServer();
   const tahan = await tahanLaju(request, "mulai", dikenal);
   if (tahan) return tahan;
 
+  const body = await bacaBody(request);
+  if (body === "terlalu_besar") return bodyTerlaluBesar();
+  const subtesId = body?.subtesId;
+  if (!isUuid(subtesId)) return gagal("Pilih subtes yang valid.", 400);
+
+  if (!dikenal) {
+    const penuh = await tahanAnonBaru(request);
+    if (penuh) return penuh;
+  }
   const pemilik = dikenal ?? pemilikAnonBaru();
+  const response = await jalankan(pemilik, subtesId);
+  // Identitas baru sudah dihitung pada batas per IP: selalu diberi cookie supaya tidak dihitung lagi.
+  if (!dikenal) pasangCookieAnon(response, pemilik.id);
+  return response;
+}
+
+async function jalankan(pemilik: Pemilik, subtesId: string) {
   const r = await mulaiLatihan(pemilik, subtesId);
   if (r === "gagal") return galatServer();
 
@@ -29,13 +56,10 @@ export async function POST(request: NextRequest) {
       perluLogin: pemilik.tipe === "anon",
     });
   }
-  const response = sukses({
+  return sukses({
     sesiId: r.sesiId,
     dilanjutkan: r.status === "dilanjutkan",
     stokMenipis: r.stokMenipis,
     kuota: r.kuota,
   });
-  // Cookie anonim baru hanya dipasang saat benar-benar punya sesi.
-  if (!dikenal) pasangCookieAnon(response, pemilik.id);
-  return response;
 }

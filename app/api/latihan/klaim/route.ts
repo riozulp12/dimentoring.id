@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { anonDariCookie, siswaAktif } from "@/lib/latihan/identitas";
-import { gagal, galatServer, sukses, tidakAktif } from "@/lib/latihan/http";
+import { gagal, galatServer, sukses, tahanLaju, tidakAktif, tolakLintasSitus } from "@/lib/latihan/http";
 import { klaimLatihanAnon } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 import { KUOTA_LATIHAN } from "@/lib/shared/latihan/kuota";
@@ -12,11 +12,15 @@ import { KUOTA_LATIHAN } from "@/lib/shared/latihan/kuota";
  */
 export async function POST(request: NextRequest) {
   if (!isLatihanSiswaAktif()) return tidakAktif();
+  const lintas = tolakLintasSitus(request);
+  if (lintas) return lintas;
   const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return gagal("Masuk dulu untuk menyimpan latihanmu.", 401);
   const siswa = await siswaAktif(session.userId);
   if (siswa === "gagal") return galatServer();
   if (!siswa) return gagal("Hanya akun Siswa yang bisa menyimpan latihan.", 403);
+  const tahan = await tahanLaju(request, "klaim", { tipe: "siswa", id: siswa });
+  if (tahan) return tahan;
 
   const anonId = anonDariCookie(request);
   if (!anonId) return sukses({ dipindahkan: 0, tersisa: 0 });

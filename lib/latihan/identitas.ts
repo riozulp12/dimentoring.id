@@ -10,7 +10,8 @@ import type { TipePemilik } from "@/lib/shared/latihan/kuota";
  * pengunjung anonim (cookie bertanda tangan). Tidak pernah dari body/URL.
  */
 
-export const COOKIE_ANON_LATIHAN = "dm_latihan_anon";
+/** Awalan __Host-: browser hanya menerimanya dengan Secure, Path=/, tanpa Domain (subdomain tidak bisa menanam). */
+export const COOKIE_ANON_LATIHAN = "__Host-dm_latihan_anon";
 export const UMUR_COOKIE_ANON_DETIK = 90 * 24 * 60 * 60;
 
 export interface Pemilik {
@@ -24,23 +25,31 @@ export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID
 // Rahasia sama dengan session, tetapi pesan yang ditandatangani diberi awalan tujuan
 // (mengandung ":" yang mustahil muncul di data token sesi base64url): token anonim tidak
 // bisa dipakai sebagai token sesi, dan sebaliknya.
-function tandaTangan(anonId: string): string {
+function tandaTangan(anonId: string, terbit: string): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET belum di-set di environment.");
-  return createHmac("sha256", secret).update(`latihan-anon:v1:${anonId}`).digest("base64url");
+  return createHmac("sha256", secret).update(`latihan-anon:v2:${anonId}.${terbit}`).digest("base64url");
 }
 
-export function buatTokenAnon(anonId: string): string {
-  return `${anonId}.${tandaTangan(anonId)}`;
+/** Toleransi beda jam antar instance server. */
+const SELISIH_JAM_DETIK = 5 * 60;
+const detikSekarang = () => Math.floor(Date.now() / 1000);
+
+/** Token = anonId.waktuTerbit.tandaTangan; waktu terbit ikut ditandatangani. */
+export function buatTokenAnon(anonId: string, terbitDetik: number = detikSekarang()): string {
+  return `${anonId}.${terbitDetik}.${tandaTangan(anonId, String(terbitDetik))}`;
 }
 
+/** anonId bila tanda tangan sah dan umurnya belum lewat 90 hari (diperiksa server, bukan hanya browser). */
 export function bacaTokenAnon(token: string | undefined | null): string | null {
   if (!token) return null;
-  const [anonId, tanda, ...sisa] = token.split(".");
-  if (sisa.length > 0 || !tanda || !isUuid(anonId)) return null;
-  const harap = Buffer.from(tandaTangan(anonId));
+  const [anonId, terbit, tanda, ...sisa] = token.split(".");
+  if (sisa.length > 0 || !tanda || !isUuid(anonId) || !/^\d{1,12}$/.test(terbit)) return null;
+  const harap = Buffer.from(tandaTangan(anonId, terbit));
   const dapat = Buffer.from(tanda);
-  return dapat.length === harap.length && timingSafeEqual(dapat, harap) ? anonId : null;
+  if (dapat.length !== harap.length || !timingSafeEqual(dapat, harap)) return null;
+  const umur = detikSekarang() - Number(terbit);
+  return umur <= UMUR_COOKIE_ANON_DETIK && umur >= -SELISIH_JAM_DETIK ? anonId : null;
 }
 
 export const anonDariCookie = (request: NextRequest): string | null =>

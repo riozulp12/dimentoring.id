@@ -4,9 +4,9 @@ import type { NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
- * Batas laju per jam di tabel lead_rate_limit (db/add_leads.sql), dipakai
- * POST /api/leads dan /api/latihan/*. Tiap pemakai wajib memberi awalan kunci
- * sendiri. IP hanya disimpan sebagai HMAC.
+ * ambilIp & hashIp dipakai POST /api/leads dan /api/latihan/*; IP hanya disimpan
+ * sebagai HMAC. cekRateLimit (tabel lead_rate_limit, cek lalu catat) khusus
+ * /api/leads — latihan memakai RPC atomik latihan_batas_laju.
  */
 const JENDELA_MS = 60 * 60 * 1000;
 const SIMPAN_MS = 24 * 60 * 60 * 1000;

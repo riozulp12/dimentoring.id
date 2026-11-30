@@ -5,6 +5,9 @@
  * tanpa mengunci soalnya.
  */
 const PANJANG_ISIAN_MAKS = 200;
+/** NUL dan surrogate tunggal tidak bisa disimpan di jsonb. (\p{Cs} dengan flag u tidak mengenai pasangan sah.) */
+const KARAKTER_TERLARANG = /\p{Cs}/u;
+const teksTerlarang = (v: string) => v.includes("\u0000") || KARAKTER_TERLARANG.test(v);
 
 type Obj = Record<string, unknown>;
 const objek = (v: unknown): Obj | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : null);
@@ -36,8 +39,9 @@ export function bersihkanJawaban(tipe: string, konten: unknown, mentah: unknown)
     const terisi: [string, string][] = [];
     for (const id of idBagian(isi.rumpang)) {
       const v = rumpang[id];
-      if (typeof v !== "string" || v.trim() === "") continue;
-      if (v.length > PANJANG_ISIAN_MAKS) return null;
+      if (typeof v !== "string") continue;
+      if (v.length > PANJANG_ISIAN_MAKS || teksTerlarang(v)) return null;
+      if (v.trim() === "") continue;
       terisi.push([id, v]);
     }
     return terisi.length > 0 ? { rumpang: Object.fromEntries(terisi) } : null;

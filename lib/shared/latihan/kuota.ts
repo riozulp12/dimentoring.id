@@ -18,10 +18,16 @@ export type TipePemilik = "anon" | "siswa";
 export const batasKuota = (tipe: TipePemilik): number => (tipe === "siswa" ? KUOTA_LATIHAN.TOTAL : KUOTA_LATIHAN.ANON);
 
 /**
- * Batas percobaan per jam. Batas IP sengaja longgar: satu sekolah sering
- * berbagi satu alamat IP.
+ * Batas percobaan per jendela JENDELA_LAJU_DETIK. Batas IP sengaja longgar: satu
+ * sekolah sering berbagi satu alamat IP.
  */
+export const JENDELA_LAJU_DETIK = 60 * 60;
 export const BATAS_LAJU_LATIHAN = {
   mulai: { perPemilik: 30, perIp: 120 },
   jawab: { perPemilik: 150, perIp: 900 },
+  baca: { perPemilik: 300, perIp: 1800 },
+  klaim: { perPemilik: 20, perIp: 120 },
 } as const;
+
+/** Identitas anonim BARU per IP: penahan pengurasan bank soal dengan membuang cookie. */
+export const BATAS_ANON_BARU = { perIp: 10, jendelaDetik: 24 * 60 * 60 } as const;
