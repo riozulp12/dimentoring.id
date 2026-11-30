@@ -364,8 +364,11 @@ describe("identitas anonim", () => {
 });
 
 describe("kuota", () => {
-  it("angka: anonim 5, total 15, 5 soal per latihan", () => {
-    assert.deepEqual([KUOTA_LATIHAN.ANON, KUOTA_LATIHAN.TOTAL, SOAL_PER_LATIHAN], [5, 15, 5]);
+  const { ANON, TOTAL } = KUOTA_LATIHAN;
+
+  it("1 latihan = 5 soal; total siswa lebih besar daripada jatah anonim", () => {
+    assert.equal(SOAL_PER_LATIHAN, 5);
+    assert.ok(ANON >= 1 && TOTAL > ANON);
   });
 
   it("server mengirim batas sesuai jenis pemilik", async () => {
@@ -377,23 +380,21 @@ describe("kuota", () => {
     );
   });
 
-  it("anonim 5 lintas subtes; resume tanpa kuota; ke-6 ditolak dengan ajakan login", async () => {
+  it(`anonim ${ANON} latihan lintas subtes; resume tanpa kuota; berikutnya ditolak dengan ajakan login`, async () => {
+    isiSesi(ANON - 1, "anon", ANON_A);
     const pertama = await mulai(anonA, SUBTES_A);
-    assert.deepEqual(pertama.body.kuota, { terpakai: 1, batas: 5 });
+    assert.deepEqual(pertama.body.kuota, { terpakai: ANON, batas: ANON });
     assert.equal(pertama.body.stokMenipis, true);
-    const lanjut = await mulai(anonA, SUBTES_A);
-    assert.deepEqual([lanjut.body.dilanjutkan, lanjut.body.sesiId, lanjut.body.kuota.terpakai], [true, pertama.body.sesiId, 1]);
-    assert.equal((await mulai(anonA, SUBTES_B)).body.kuota.terpakai, 2);
-    isiSesi(3, "anon", ANON_A);
-    const habis = await mulai(anonA, SUBTES_KOSONG);
+    const habis = await mulai(anonA, SUBTES_B);
     assert.equal(habis.status, 403);
-    assert.deepEqual([habis.body.kode, habis.body.perluLogin, habis.body.kuota], ["kuota_habis", true, { terpakai: 5, batas: 5 }]);
-    assert.equal((await mulai(anonA, SUBTES_B)).body.dilanjutkan, true);
+    assert.deepEqual([habis.body.kode, habis.body.perluLogin, habis.body.kuota], ["kuota_habis", true, { terpakai: ANON, batas: ANON }]);
+    const lanjut = await mulai(anonA, SUBTES_A);
+    assert.deepEqual([lanjut.body.dilanjutkan, lanjut.body.sesiId, lanjut.body.kuota.terpakai], [true, pertama.body.sesiId, ANON]);
   });
 
-  it("siswa 15 total lintas subtes; ke-16 ditolak", async () => {
-    isiSesi(14, "siswa", SISWA);
-    assert.deepEqual((await mulai(siswa, SUBTES_A)).body.kuota, { terpakai: 15, batas: 15 });
+  it(`siswa ${TOTAL} total lintas subtes; berikutnya ditolak`, async () => {
+    isiSesi(TOTAL - 1, "siswa", SISWA);
+    assert.deepEqual((await mulai(siswa, SUBTES_A)).body.kuota, { terpakai: TOTAL, batas: TOTAL });
     const habis = await mulai(siswa, SUBTES_B);
     assert.deepEqual([habis.status, habis.body.kode, habis.body.perluLogin], [403, "kuota_habis", false]);
   });
@@ -411,12 +412,12 @@ describe("kuota", () => {
 });
 
 describe("klaim anonim", () => {
-  it("memindahkan sebatas total 15, anon id diambil dari cookie (bukan body), lalu idempoten", async () => {
-    isiSesi(13, "siswa", SISWA);
+  it(`memindahkan sebatas total ${KUOTA_LATIHAN.TOTAL}, anon id diambil dari cookie (bukan body), lalu idempoten`, async () => {
+    isiSesi(KUOTA_LATIHAN.TOTAL - 2, "siswa", SISWA);
     isiSesi(3, "anon", ANON_A);
     isiSesi(2, "anon", ANON_B);
     const r = await klaim({ ...siswa, anon: ANON_A }, { anonId: ANON_B, userId: MENTOR });
-    assert.deepEqual([r.status, r.body.dipindahkan, r.body.tersisa, r.body.kuota], [200, 2, 1, { terpakai: 15, batas: 15 }]);
+    assert.deepEqual([r.status, r.body.dipindahkan, r.body.tersisa, r.body.kuota], [200, 2, 1, { terpakai: KUOTA_LATIHAN.TOTAL, batas: KUOTA_LATIHAN.TOTAL }]);
     assert.deepEqual(panggilan("latihan_klaim_anon")[0].args, { p_anon_id: ANON_A, p_user_id: SISWA, p_batas_total: KUOTA_LATIHAN.TOTAL });
     assert.equal((await klaim({ ...siswa, anon: ANON_A })).body.dipindahkan, 0);
   });

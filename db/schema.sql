@@ -4659,7 +4659,7 @@ END $$;
 --
 -- Penilaian TIDAK dilakukan di database: server menilai dengan nilaiJawaban
 -- (lib/shared/studio-soal/nilaiJawaban.ts) lalu mengirim hasilnya ke latihan_catat_jawaban.
--- Angka kuota (anonim 5, total 15, 5 soal) TIDAK ditanam di sini: dikirim server dari
+-- Angka kuota (anonim 1, total 7; 1 latihan = 5 soal) TIDAK ditanam di sini: dikirim server dari
 -- lib/shared/latihan/kuota.ts.
 --
 -- Urutan: jalankan SETELAH add_soal_media.sql (butuh soal_bank & subtes) dan add_leads.sql

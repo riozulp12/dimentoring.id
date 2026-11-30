@@ -51,7 +51,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION pg_temp.lt_mulai(p_tipe TEXT, p_id UUID, p_subtes UUID) RETURNS JSONB LANGUAGE sql AS $$
-    SELECT latihan_mulai(p_tipe, p_id, p_subtes, 5, CASE p_tipe WHEN 'anon' THEN 5 ELSE 15 END);
+    SELECT latihan_mulai(p_tipe, p_id, p_subtes, 5, CASE p_tipe WHEN 'anon' THEN 1 ELSE 7 END);
 $$;
 
 -- Jawab semua soal yang tersisa di satu sesi.
@@ -68,7 +68,7 @@ END $$;
 DO $$
 DECLARE
     adm UUID; siswa UUID := gen_random_uuid(); siswa2 UUID := gen_random_uuid(); siswa3 UUID := gen_random_uuid();
-    anon1 UUID := gen_random_uuid(); anon2 UUID := gen_random_uuid(); anon3 UUID := gen_random_uuid();
+    anon1 UUID := gen_random_uuid(); anon2 UUID := gen_random_uuid(); anon3 UUID := gen_random_uuid(); anon4 UUID := gen_random_uuid();
     sa UUID; sb UUID; sc UUID; sd UUID;
     r JSONB; s1 UUID; s2 UUID; s3 UUID; s_b UUID; soal1 UUID;
     i INT; v_peran TEXT; v_sql TEXT; v_ditolak BOOLEAN;
@@ -101,9 +101,9 @@ BEGIN
     -- Benar-benar dipanggil sebagai anon / authenticated: harus ditolak.
     FOREACH v_peran IN ARRAY ARRAY['anon', 'authenticated'] LOOP
         FOREACH v_sql IN ARRAY ARRAY[
-            'SELECT latihan_mulai(''anon'', gen_random_uuid(), gen_random_uuid(), 5, 5)',
+            'SELECT latihan_mulai(''anon'', gen_random_uuid(), gen_random_uuid(), 5, 1)',
             'SELECT latihan_catat_jawaban(gen_random_uuid(), ''anon'', gen_random_uuid(), gen_random_uuid(), ''{}'', true)',
-            'SELECT latihan_klaim_anon(gen_random_uuid(), gen_random_uuid(), 15)',
+            'SELECT latihan_klaim_anon(gen_random_uuid(), gen_random_uuid(), 7)',
             'SELECT latihan_baca_sesi(gen_random_uuid(), ''anon'', gen_random_uuid())',
             'SELECT latihan_batas_laju(''dryrun'', 1, 60)',
             'SELECT count(*) FROM latihan_sesi',
@@ -167,7 +167,7 @@ BEGIN
 
     -- ---- Input & stok kosong ----
     PERFORM pg_temp.lt_status(latihan_mulai('anon', anon1, sa, 5, NULL), 'input_tidak_valid', 'tanpa batas');
-    PERFORM pg_temp.lt_status(latihan_mulai('mentor', anon1, sa, 5, 5), 'input_tidak_valid', 'jenis pemilik asing');
+    PERFORM pg_temp.lt_status(latihan_mulai('mentor', anon1, sa, 5, 1), 'input_tidak_valid', 'jenis pemilik asing');
     PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon1, sc), 'soal_belum_tersedia', 'stok 0');
     PERFORM pg_temp.lt_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = anon1), '0', 'stok 0 tidak memakai kuota');
 
@@ -181,6 +181,12 @@ BEGIN
     r := pg_temp.lt_mulai('anon', anon1, sa);
     PERFORM pg_temp.lt_status(r, 'dilanjutkan', 'resume');
     PERFORM pg_temp.lt_cek(format('%s/%s', (r->>'sesi_id' = s1::text)::text, r->>'terpakai'), 'true/1', 'resume tanpa kuota');
+
+    -- ---- Kuota anonim 1, lintas subtes ----
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon1, sb), 'kuota_habis', 'ganti subtes memakai kuota yang sama');
+    r := pg_temp.lt_mulai('anon', anon1, sa);
+    PERFORM pg_temp.lt_cek(format('%s/%s', r->>'status', (r->>'sesi_id' = s1::text)::text), 'dilanjutkan/true',
+        'resume tetap bisa saat kuota habis');
 
     -- ---- Kepemilikan & jawaban ganda ----
     SELECT soal_id INTO soal1 FROM latihan_jawaban WHERE sesi_id = s1 AND urutan = 1;
@@ -209,70 +215,85 @@ BEGIN
         'selesai/true', 'sesi selesai saat semua terisi');
     PERFORM pg_temp.lt_cek(jsonb_array_length(latihan_baca_sesi(s1, 'anon', anon1)->'jawaban')::text, '5', 'baca milik sendiri');
 
-    -- ---- Soal tidak berulang, lalu stok menipis ----
-    r := pg_temp.lt_mulai('anon', anon1, sa);
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon1, sa), 'kuota_habis', 'latihan kedua ditolak');
+    PERFORM pg_temp.lt_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = anon1), '1', 'anonim berhenti di 1');
+
+    -- ---- Klaim: pindah, kuota anonim tidak kembali ----
+    r := latihan_klaim_anon(anon1, siswa, 7);
+    PERFORM pg_temp.lt_cek(format('%s/%s/%s/%s', r->>'status', r->>'dipindahkan', r->>'tersisa', r->>'terpakai'),
+        'diklaim/1/0/1', 'klaim penuh');
+    r := latihan_klaim_anon(anon1, siswa, 7);
+    PERFORM pg_temp.lt_cek(format('%s/%s', r->>'dipindahkan', r->>'terpakai'), '0/1', 'klaim idempoten');
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon1, sa), 'kuota_habis', 'klaim tidak mengulang jatah anonim');
+    PERFORM pg_temp.lt_status(latihan_baca_sesi(s1, 'anon', anon1), 'tidak_ditemukan', 'sesi terklaim bukan milik anonim lagi');
+    PERFORM pg_temp.lt_status(latihan_baca_sesi(s1, 'siswa', siswa), 'ok', 'sesi terklaim milik siswa');
+
+    -- ---- Soal tidak berulang (termasuk dari sesi terklaim), lalu stok menipis ----
+    r := pg_temp.lt_mulai('siswa', siswa, sa);
     PERFORM pg_temp.lt_cek(format('%s/%s/%s', r->>'status', r->>'terpakai', r->>'stok_menipis'), 'dimulai/2/false', 'sesi kedua');
     s2 := (r->>'sesi_id')::uuid;
     PERFORM pg_temp.lt_cek((SELECT count(*)::text FROM latihan_jawaban x JOIN latihan_jawaban y USING (soal_id)
                             WHERE x.sesi_id = s1 AND y.sesi_id = s2), '0', 'soal tidak berulang');
-    PERFORM pg_temp.lt_selesaikan(s2, 'anon', anon1);
-    r := pg_temp.lt_mulai('anon', anon1, sa);
+    PERFORM pg_temp.lt_selesaikan(s2, 'siswa', siswa);
+    r := pg_temp.lt_mulai('siswa', siswa, sa);
     PERFORM pg_temp.lt_cek(format('%s/%s/%s', r->>'status', r->>'terpakai', r->>'stok_menipis'), 'dimulai/3/true', 'stok menipis');
     s3 := (r->>'sesi_id')::uuid;
     PERFORM pg_temp.lt_cek((SELECT format('%s/%s', count(*), count(*) FILTER (WHERE NOT EXISTS (
                                 SELECT 1 FROM latihan_jawaban l WHERE l.soal_id = j.soal_id AND l.sesi_id IN (s1, s2))))
                             FROM latihan_jawaban j WHERE j.sesi_id = s3), '5/2', 'dua soal sisa dipakai, tiga berulang');
+    PERFORM pg_temp.lt_selesaikan(s3, 'siswa', siswa);
 
-    -- ---- Kuota anonim 5, lintas subtes ----
-    r := pg_temp.lt_mulai('anon', anon1, sb);                     -- ganti subtes saat sesi A belum selesai
+    -- ---- Kuota total 7 (termasuk 1 hasil klaim), lintas subtes ----
+    r := pg_temp.lt_mulai('siswa', siswa, sb);
     PERFORM pg_temp.lt_cek(format('%s/%s', r->>'status', r->>'terpakai'), 'dimulai/4', 'ganti subtes memakai kuota yang sama');
-    s_b := (r->>'sesi_id')::uuid;
-    r := pg_temp.lt_mulai('anon', anon1, sd);
+    s_b := (r->>'sesi_id')::uuid;                                  -- sengaja tidak diselesaikan
+    r := pg_temp.lt_mulai('siswa', siswa, sd);
     PERFORM pg_temp.lt_cek(format('%s/%s/%s', r->>'status', r->>'terpakai', r->>'stok_menipis'), 'dimulai/5/true', 'sesi kelima');
     PERFORM pg_temp.lt_cek((SELECT jumlah_soal::text FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), '3', 'stok < 5: sesi pendek');
-    PERFORM pg_temp.lt_selesaikan((r->>'sesi_id')::uuid, 'anon', anon1);
-    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon1, sd), 'kuota_habis', 'sesi keenam ditolak');
-    r := pg_temp.lt_mulai('anon', anon1, sb);
-    PERFORM pg_temp.lt_cek(format('%s/%s', r->>'status', (r->>'sesi_id' = s_b::text)::text), 'dilanjutkan/true',
-        'resume tetap bisa saat kuota habis');
-    PERFORM pg_temp.lt_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = anon1), '5', 'anonim berhenti di 5');
-
-    -- ---- Klaim: semua pindah, kuota anonim tidak kembali ----
-    r := latihan_klaim_anon(anon1, siswa, 15);
-    PERFORM pg_temp.lt_cek(format('%s/%s/%s/%s', r->>'status', r->>'dipindahkan', r->>'tersisa', r->>'terpakai'),
-        'diklaim/5/0/5', 'klaim penuh');
-    r := latihan_klaim_anon(anon1, siswa, 15);
-    PERFORM pg_temp.lt_cek(format('%s/%s', r->>'dipindahkan', r->>'terpakai'), '0/5', 'klaim idempoten');
-    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon1, sa), 'kuota_habis', 'klaim tidak mengulang jatah anonim');
-    PERFORM pg_temp.lt_status(latihan_baca_sesi(s_b, 'anon', anon1), 'tidak_ditemukan', 'sesi terklaim bukan milik anonim lagi');
-    PERFORM pg_temp.lt_status(latihan_baca_sesi(s_b, 'siswa', siswa), 'ok', 'sesi terklaim milik siswa');
-
-    -- ---- Kuota total 15 (termasuk 5 hasil klaim) ----
-    PERFORM pg_temp.lt_selesaikan(s3, 'siswa', siswa);
-    PERFORM pg_temp.lt_selesaikan(s_b, 'siswa', siswa);
-    FOR i IN 6..15 LOOP
-        r := pg_temp.lt_mulai('siswa', siswa, CASE WHEN i % 2 = 0 THEN sa ELSE sb END);
+    PERFORM pg_temp.lt_selesaikan((r->>'sesi_id')::uuid, 'siswa', siswa);
+    FOR i IN 6..7 LOOP
+        r := pg_temp.lt_mulai('siswa', siswa, CASE WHEN i % 2 = 0 THEN sa ELSE sd END);
         PERFORM pg_temp.lt_cek(format('%s/%s', r->>'status', r->>'terpakai'), 'dimulai/' || i, 'siswa sesi ' || i);
         PERFORM pg_temp.lt_selesaikan((r->>'sesi_id')::uuid, 'siswa', siswa);
     END LOOP;
-    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('siswa', siswa, sa), 'kuota_habis', 'sesi ke-16 ditolak');
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('siswa', siswa, sa), 'kuota_habis', 'sesi ke-8 ditolak');
     PERFORM pg_temp.lt_status(pg_temp.lt_mulai('siswa', siswa, sd), 'kuota_habis', 'subtes lain juga habis');
+    r := pg_temp.lt_mulai('siswa', siswa, sb);
+    PERFORM pg_temp.lt_cek(format('%s/%s', r->>'status', (r->>'sesi_id' = s_b::text)::text), 'dilanjutkan/true',
+        'siswa: resume tetap bisa saat kuota habis');
+    PERFORM pg_temp.lt_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = siswa), '7', 'siswa berhenti di 7');
 
-    -- ---- Klaim tidak melewati batas total ----
-    FOR i IN 1..13 LOOP
+    -- ---- Klaim tidak melewati batas total 7 ----
+    FOR i IN 1..6 LOOP
         r := pg_temp.lt_mulai('siswa', siswa2, sa);
         PERFORM pg_temp.lt_selesaikan((r->>'sesi_id')::uuid, 'siswa', siswa2);
     END LOOP;
-    FOREACH s1 IN ARRAY ARRAY[sa, sb, sd] LOOP
-        PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon2, s1), 'dimulai', 'sesi anonim kedua');
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon2, sa), 'dimulai', 'latihan anonim kedua');
+    r := latihan_klaim_anon(anon2, siswa2, 7);
+    PERFORM pg_temp.lt_cek(format('%s/%s/%s', r->>'dipindahkan', r->>'tersisa', r->>'terpakai'), '1/0/7', 'klaim mengisi sisa terakhir');
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('siswa', siswa2, sb), 'kuota_habis', 'klaim ikut dihitung di total');
+    -- Akun sudah penuh: tidak ada yang pindah, latihan anonim tetap milik anonim.
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon3, sa), 'dimulai', 'latihan anonim ketiga');
+    FOR i IN 1..2 LOOP
+        r := latihan_klaim_anon(anon3, siswa2, 7);
+        PERFORM pg_temp.lt_cek(format('%s/%s/%s', r->>'dipindahkan', r->>'tersisa', r->>'terpakai'), '0/1/7', 'klaim saat penuh ' || i);
     END LOOP;
-    r := latihan_klaim_anon(anon2, siswa2, 15);
-    PERFORM pg_temp.lt_cek(format('%s/%s/%s', r->>'dipindahkan', r->>'tersisa', r->>'terpakai'), '2/1/15', 'klaim sebatas sisa');
+    PERFORM pg_temp.lt_status(pg_temp.lt_mulai('anon', anon3, sb), 'kuota_habis', 'sisa anonim tidak membuka jatah baru');
+    -- RPC tetap benar bila anonim punya lebih banyak daripada sisa (batas 2 hanya untuk menyiapkan data).
+    FOR i IN 1..6 LOOP
+        r := pg_temp.lt_mulai('siswa', siswa3, sa);
+        PERFORM pg_temp.lt_selesaikan((r->>'sesi_id')::uuid, 'siswa', siswa3);
+    END LOOP;
+    FOREACH s1 IN ARRAY ARRAY[sa, sb] LOOP
+        PERFORM pg_temp.lt_status(latihan_mulai('anon', anon4, s1, 5, 2), 'dimulai', 'dua latihan anonim');
+    END LOOP;
+    -- Umur dibuat tegas: dua sesi dalam satu transaksi bisa berwaktu sama bila jam database kasar.
+    UPDATE latihan_sesi SET dibuat_pada = dibuat_pada - interval '1 hour' WHERE pemilik_id = anon4 AND subtes_id = sa;
+    r := latihan_klaim_anon(anon4, siswa3, 7);
+    PERFORM pg_temp.lt_cek(format('%s/%s/%s', r->>'dipindahkan', r->>'tersisa', r->>'terpakai'), '1/1/7', 'klaim sebatas sisa');
     PERFORM pg_temp.lt_cek((SELECT string_agg(pemilik_tipe, ',' ORDER BY dibuat_pada) FROM latihan_sesi
-                            WHERE pemilik_id = anon2 OR asal_anon_id = anon2), 'siswa,siswa,anon', 'tertua dipindah dulu');
-    r := latihan_klaim_anon(anon2, siswa2, 15);
-    PERFORM pg_temp.lt_cek(format('%s/%s', r->>'dipindahkan', r->>'tersisa'), '0/1', 'klaim ulang tidak menambah');
-    r := latihan_klaim_anon(anon3, siswa3, 15);
+                            WHERE pemilik_id = anon4 OR asal_anon_id = anon4), 'siswa,anon', 'tertua dipindah dulu');
+    r := latihan_klaim_anon(gen_random_uuid(), gen_random_uuid(), 7);
     PERFORM pg_temp.lt_cek(r->>'dipindahkan', '0', 'anonim tanpa sesi');
 
     RAISE EXCEPTION USING ERRCODE = 'SIDR0', MESSAGE = 'dry-run selesai, batalkan semua perubahan';

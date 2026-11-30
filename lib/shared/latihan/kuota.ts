@@ -6,9 +6,9 @@
 /** Jumlah sesi latihan, dihitung per pemilik lintas semua subtes. */
 export const KUOTA_LATIHAN = {
   /** Pemilik anonim. */
-  ANON: 5,
+  ANON: 1,
   /** Siswa login, total — termasuk latihan anonim yang dipindahkan ke akunnya. */
-  TOTAL: 15,
+  TOTAL: 7,
 } as const;
 
 export const SOAL_PER_LATIHAN = 5;
