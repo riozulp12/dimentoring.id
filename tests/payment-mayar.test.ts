@@ -163,7 +163,7 @@ describe("file statis", () => {
     }
   });
 
-  it(".env.example cuma placeholder tanpa nilai (4 payment + bendera Lead Capture + saklar Jadi Mentor + email Resend + WhatsApp Fonnte), tanpa variabel Midtrans", () => {
+  it(".env.example cuma placeholder tanpa nilai (4 payment + bendera Lead Capture + saklar Jadi Mentor + email Resend + WhatsApp Fonnte + saklar Latihan Siswa), tanpa variabel Midtrans", () => {
     const lines = readFileSync(".env.example", "utf8")
       .split(/\r?\n/)
       .filter((line) => line.trim() && !line.trim().startsWith("#"));
@@ -184,6 +184,7 @@ describe("file statis", () => {
       "WA_NOTIF_BATAS_HARIAN=",
       "SESI_PILIHAN_AKTIF=",
       "SILABUS_SNBT_AKTIF=",
+      "LATIHAN_SISWA_AKTIF=",
     ]);
   });
 });

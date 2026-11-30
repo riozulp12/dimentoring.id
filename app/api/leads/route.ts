@@ -1,10 +1,10 @@
-import { createHmac } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { bacaAtribusi } from "@/lib/shared/atribusi";
 import { normalisasiNoWa } from "@/lib/shared/noWa";
+import { ambilIp, cekRateLimit, hashIp } from "@/lib/shared/rateLimit";
 import { LEAD_CAPTURE_NONAKTIF_MESSAGE, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
 import {
   CONSENT_VERSI,
@@ -30,8 +30,6 @@ import {
  *   sebelum apa pun dibaca/ditulis (pola sama dengan checkout internal).
  */
 
-const RATE_WINDOW_MS = 60 * 60 * 1000;
-const RATE_SIMPAN_MS = 24 * 60 * 60 * 1000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUMBER: LeadSumber = "assessment_snbp";
@@ -51,47 +49,6 @@ function errorResponse(message: string, status: number) {
 
 function suksesResponse() {
   return NextResponse.json({ success: true, message: PESAN_SUKSES }, { status: 200 });
-}
-
-function ambilIp(request: NextRequest): string | null {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip")?.trim() || null;
-}
-
-function hashIp(ip: string): string {
-  return createHmac("sha256", process.env.SESSION_SECRET ?? "dm-leads").update(ip).digest("hex");
-}
-
-/** Catat percobaan ini, lalu cek apakah melewati batas. true = boleh lanjut. */
-async function cekRateLimit(kunci: { kunci: string; batas: number }[]): Promise<boolean | "gagal"> {
-  const sejak = new Date(Date.now() - RATE_WINDOW_MS).toISOString();
-  for (const { kunci: k, batas } of kunci) {
-    const { count, error } = await supabaseServer
-      .from("lead_rate_limit")
-      .select("id", { count: "exact", head: true })
-      .eq("kunci", k)
-      .gt("created_at", sejak);
-    if (error) {
-      console.error("[leads] hitung rate limit gagal:", error);
-      return "gagal";
-    }
-    if ((count ?? 0) >= batas) return false;
-  }
-
-  const { error: insertError } = await supabaseServer
-    .from("lead_rate_limit")
-    .insert(kunci.map(({ kunci: k }) => ({ kunci: k })));
-  if (insertError) {
-    console.error("[leads] catat rate limit gagal:", insertError);
-    return "gagal";
-  }
-
-  // Bersihkan catatan lama; gagal di sini tidak menggagalkan request.
-  const batasSimpan = new Date(Date.now() - RATE_SIMPAN_MS).toISOString();
-  const { error: hapusError } = await supabaseServer.from("lead_rate_limit").delete().lt("created_at", batasSimpan);
-  if (hapusError) console.error("[leads] bersihkan rate limit gagal:", hapusError);
-
-  return true;
 }
 
 export async function POST(request: NextRequest) {
