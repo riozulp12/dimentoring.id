@@ -613,16 +613,17 @@ describe("batas laju atomik", () => {
 });
 
 describe("batas identitas anonim baru per IP", () => {
-  it("maks 10 per IP per 24 jam; ke-11 = 429 ramah, tanpa cookie dan tanpa sesi", async () => {
-    assert.deepEqual([BATAS_ANON_BARU.perIp, BATAS_ANON_BARU.jendelaDetik], [10, 86400]);
-    for (let i = 0; i < 10; i++) assert.equal((await mulai({})).status, 200, `identitas ke-${i + 1}`);
+  const batas = BATAS_ANON_BARU.perIp;
+  it(`maks ${batas} per IP per 24 jam; ke-${batas + 1} = 429 ramah, tanpa cookie dan tanpa sesi`, async () => {
+    assert.equal(BATAS_ANON_BARU.jendelaDetik, 86400);
+    for (let i = 0; i < batas; i++) assert.equal((await mulai({})).status, 200, `identitas ke-${i + 1}`);
     const r = await mulai({});
     assert.equal(r.status, 429);
     assert.equal(r.body.kode, "batas_pengunjung_baru");
     assert.match(r.body.error, /Masuk/);
     assert.equal(r.res.headers.get("set-cookie"), null);
-    assert.equal(panggilan("latihan_mulai").length, 10);
-    assert.equal(db.latihan_sesi.length, 10);
+    assert.equal(panggilan("latihan_mulai").length, batas);
+    assert.equal(db.latihan_sesi.length, batas);
     const kunci = [...laju.entries()].filter(([k]) => k.startsWith("latihan-anon-baru:ip:"));
     assert.equal(kunci.length, 1);
     assert.equal(kunci[0][1].jendela, 86400);

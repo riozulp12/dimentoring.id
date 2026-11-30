@@ -30,4 +30,4 @@ export const BATAS_LAJU_LATIHAN = {
 } as const;
 
 /** Identitas anonim BARU per IP: penahan pengurasan bank soal dengan membuang cookie. */
-export const BATAS_ANON_BARU = { perIp: 10, jendelaDetik: 24 * 60 * 60 } as const;
+export const BATAS_ANON_BARU = { perIp: 30,jendelaDetik: 24 * 60 * 60 } as const;
