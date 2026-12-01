@@ -7,7 +7,8 @@
 import "./helpers/envSupabaseUji";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { menuSidebar } from "@/components/dashboard/sidebarMenuConfig";
@@ -90,7 +91,37 @@ describe("flag mati", () => {
   });
 });
 
+/** Semua yang ikut dimuat saat runtime dari satu berkas (impor tipe diabaikan), ditelusuri berantai. */
+function muatanModul(awal: string): string[] {
+  const POLA = [
+    /^\s*(?:import|export)\s+(?!type\s)(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']/gm,
+    /(?:\bimport|\brequire)\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  const termuat = new Set<string>([awal]);
+  for (const berkas of termuat) {
+    if (!/\.tsx?$/.test(berkas)) continue;
+    const isi = readFileSync(berkas, "utf8");
+    for (const [, nama] of POLA.flatMap((p) => [...isi.matchAll(p)])) {
+      const dasar = nama.startsWith("@/") ? nama.slice(2) : nama.startsWith(".") ? posix.join(posix.dirname(berkas), nama) : null;
+      const lokal = dasar && [`${dasar}.ts`, `${dasar}.tsx`, `${dasar}/index.ts`].find((c) => existsSync(c));
+      termuat.add(lokal || nama);
+    }
+  }
+  return [...termuat];
+}
+
 describe("logout", () => {
+  it("rute logout tidak memuat lib/latihan/identitas maupun supabase, langsung atau berantai", () => {
+    const terlarang = (m: string) => /lib\/latihan\/identitas|supabase/i.test(m);
+    // Penelusurnya memang bisa menemukan keduanya.
+    assert.ok(muatanModul("app/api/latihan/klaim/route.ts").filter(terlarang).length >= 2);
+    const logout = muatanModul("app/api/auth/logout/route.ts");
+    assert.deepEqual(logout.filter(terlarang), []);
+    assert.ok(logout.includes("lib/latihan/cookieAnon.ts"));
+    assert.deepEqual(muatanModul("lib/latihan/cookieAnon.ts"), ["lib/latihan/cookieAnon.ts"]);
+  });
+
+
   it("ikut menghapus cookie anonim latihan dengan atribut yang diterima browser untuk __Host-", async () => {
     const { GET } = await import("@/app/api/auth/logout/route");
     const res = await GET(new NextRequest("http://localhost/api/auth/logout"));

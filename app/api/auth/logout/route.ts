@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { clearReturnToCookie } from "@/lib/auth/returnToCookie";
-import { hapusCookieAnon } from "@/lib/latihan/identitas";
+import { hapusCookieAnon } from "@/lib/latihan/cookieAnon";
 
 /**
  * Logout — hapus session cookie, redirect ke landing page. Dipakai sebagai

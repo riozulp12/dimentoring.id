@@ -3,6 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { COOKIE_ANON_LATIHAN } from "@/lib/latihan/cookieAnon";
 import type { TipePemilik } from "@/lib/shared/latihan/kuota";
 
 /**
@@ -10,8 +11,7 @@ import type { TipePemilik } from "@/lib/shared/latihan/kuota";
  * pengunjung anonim (cookie bertanda tangan). Tidak pernah dari body/URL.
  */
 
-/** Awalan __Host-: browser hanya menerimanya dengan Secure, Path=/, tanpa Domain (subdomain tidak bisa menanam). */
-export const COOKIE_ANON_LATIHAN = "__Host-dm_latihan_anon";
+export { COOKIE_ANON_LATIHAN };
 export const UMUR_COOKIE_ANON_DETIK = 90 * 24 * 60 * 60;
 
 export interface Pemilik {
@@ -71,15 +71,6 @@ export function pasangCookieAnon(response: NextResponse, anonId: string): void {
     path: "/",
     maxAge: UMUR_COOKIE_ANON_DETIK,
   });
-}
-
-/**
- * Dipakai sesudah klaim berhasil (tak ada lagi yang perlu diklaim) dan saat logout
- * (orang berikutnya di perangkat yang sama tidak mewarisi latihannya).
- */
-export function hapusCookieAnon(response: NextResponse): void {
-  // Atribut __Host- (Secure, Path=/) wajib ikut, kalau tidak browser menolak penghapusannya.
-  response.cookies.set(COOKIE_ANON_LATIHAN, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 });
 }
 
 /** userId bila ia siswa aktif menurut database; null bila bukan. "gagal" = query error. */

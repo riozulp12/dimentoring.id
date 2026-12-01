@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
-import { anonDariCookie, hapusCookieAnon, siswaAktif } from "@/lib/latihan/identitas";
+import { hapusCookieAnon } from "@/lib/latihan/cookieAnon";
+import { anonDariCookie, siswaAktif } from "@/lib/latihan/identitas";
 import { gagal, galatServer, sukses, tahanLaju, tidakAktif, tolakLintasSitus } from "@/lib/latihan/http";
 import { klaimLatihanAnon } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
