@@ -407,3 +407,43 @@ describe("section landing", () => {
     assert.doesNotMatch(landing("true", "tryout"), /Segera hadir/);
   });
 });
+
+// ---- Dashboard siswa ------------------------------------------------------------
+
+describe("kartu latihan di dashboard", () => {
+  const KARTU = "./components/latihan/KartuLatihan.tsx";
+  const kartu = (sisa: number, berjalan: unknown = null) =>
+    render(KARTU, { kuota: { terpakai: 7 - sisa, batas: 7, sisa }, berjalan });
+
+  it("latihan berjalan: ringkasan dan tombol Lanjutkan", () => {
+    const html = kartu(0, { ...jalan, dijawab: 2 });
+    assert.match(html, />Sisa 0 dari 7 latihan</);
+    assert.match(html, /Latihanmu belum selesai: Penalaran Umum, 2 dari 5 dijawab/);
+    assert.match(html, /href="\/latihan\/s9"[^>]*>Lanjutkan</);
+    assert.doesNotMatch(html, /\/latihan\/paket|sudah habis/);
+  });
+
+  it("tanpa latihan berjalan: Mulai Latihan, atau ke paket bila jatah habis", () => {
+    const ada = kartu(4);
+    assert.match(ada, />Sisa 4 dari 7 latihan</);
+    assert.match(ada, /href="\/latihan"[^>]*>Mulai Latihan</);
+    const habis = kartu(0);
+    assert.match(habis, /Jatah latihan gratismu sudah habis/);
+    assert.match(habis, /href="\/latihan\/paket"[^>]*>Lihat Pilihan Lanjut</);
+    assert.doesNotMatch(habis, /Mulai Latihan/);
+  });
+
+  it("dipasang hanya di Dashboard Siswa, dan hanya bila datanya ada", () => {
+    const baca = (b: string) => readFileSync(b, "utf8");
+    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? <KartuLatihan \{\.\.\.latihan\} \/> : null\}/);
+    assert.match(baca("app/(protected)/dashboard/siswa/page.tsx"), /muatKartuLatihan\(cookieStore\)/);
+    for (const b of [
+      "components/dashboard/MentorDashboardOverview.tsx",
+      "components/dashboard/AdminDashboardOverview.tsx",
+      "app/(protected)/dashboard/mentor/page.tsx",
+      "app/(protected)/dashboard/admin/page.tsx",
+    ]) {
+      assert.doesNotMatch(baca(b), /KartuLatihan/, b);
+    }
+  });
+});

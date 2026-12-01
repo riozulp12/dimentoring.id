@@ -965,6 +965,39 @@ describe("ketersediaan subtes & sesi berjalan", () => {
   });
 });
 
+describe("data kartu latihan di dashboard", () => {
+  const kartu = (siapa: Siapa) => halaman.muatKartuLatihan(permintaan(siapa).cookies);
+  const mentor: Siapa = { sesi: { userId: MENTOR, role: "mentor" } };
+
+  it("hanya sesi siswa dengan saklar nyala; selain itu tidak ada kartu", async () => {
+    assert.deepEqual(await kartu(siswa), { kuota: { terpakai: 0, batas: 7, sisa: 7 }, berjalan: null });
+    const admin = { cookie: `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: SISWA, role: "admin" })}` };
+    // Akun siswa yang sedang memakai peran mentor/admin juga tidak mendapat kartu.
+    const gandaMentor: Siapa = { sesi: { userId: SISWA, role: "mentor" } };
+    for (const s of [{}, anonA, mentor, admin, gandaMentor]) assert.equal(await kartu(s), null);
+    process.env.LATIHAN_SISWA_AKTIF = "";
+    fake.rpcLog.length = 0;
+    assert.equal(await kartu(siswa), null);
+    assert.equal(fake.rpcLog.length, 0);
+  });
+
+  it("memakai hitungan jatah yang sama dengan /latihan; latihan berjalan tanpa isi soal", async () => {
+    const sesiId = (await mulai(siswa)).body.sesiId;
+    await jawab(siswa, sesiId, PG, { opsi: "A" });
+    const r = await kartu(siswa);
+    assert.deepEqual(r, {
+      kuota: { terpakai: 1, batas: 7, sisa: 6 },
+      berjalan: { sesiId, subtes: { id: SUBTES_A, nama: "Penalaran Umum" }, dijawab: 1, jumlahSoal: 3 },
+    });
+    assert.doesNotMatch(JSON.stringify(r), /RAHASIA|BOCOR|kunci|pembahasan/);
+  });
+
+  it("gagal baca = kartu disembunyikan, dashboard tidak ikut rusak", async () => {
+    fake.gagal.add("latihan_sesi");
+    assert.equal(await kartu(siswa), null);
+  });
+});
+
 describe("data halaman latihan (muatan RSC)", () => {
   const muat = async (siapa: Siapa, sesiId: string) => {
     const { kuki, kepala } = dariHalaman(siapa);

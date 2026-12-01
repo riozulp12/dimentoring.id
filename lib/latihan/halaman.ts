@@ -11,7 +11,9 @@ import {
   type SisaKuota,
 } from "@/lib/latihan/server";
 import type { Pemilik } from "@/lib/latihan/identitas";
-import type { SubtesPilihan } from "@/lib/shared/latihan/klien";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
+import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /**
  * Data halaman /latihan*. Memakai identitas, batas laju, dan fungsi baca yang SAMA
@@ -50,6 +52,21 @@ export async function muatHalamanPilih(kuki: Kuki, kepala: Kepala): Promise<Data
   if (subtes === "gagal" || ringkasan === "gagal") return { status: "gagal" };
   const siswa = pemilik?.tipe === "siswa";
   return { status: "ok", subtes, ...ringkasan, siswa, perluKlaim: siswa && anonDariCookie(kuki) !== null };
+}
+
+export interface DataKartuLatihan {
+  kuota: SisaKuota;
+  berjalan: SesiBerjalan | null;
+}
+
+/** Kartu Latihan di Dashboard Siswa. null = tidak ditampilkan (saklar mati, bukan sesi siswa, atau gagal baca). */
+export async function muatKartuLatihan(kuki: Kuki): Promise<DataKartuLatihan | null> {
+  if (!isLatihanSiswaAktif()) return null;
+  if (verifySessionToken(kuki.get(SESSION_COOKIE_NAME)?.value)?.role !== "student") return null;
+  const pemilik = await pemilikDariKuki(kuki);
+  if (pemilik === "gagal" || pemilik?.tipe !== "siswa") return null;
+  const r = await ringkasanLatihan(pemilik);
+  return r === "gagal" ? null : { kuota: r.kuota, berjalan: r.berjalan[0] ?? null };
 }
 
 export type DataSesi = { status: "ok"; sesi: SesiMuatan } | { status: "tidak_ada" } | Terhalang;

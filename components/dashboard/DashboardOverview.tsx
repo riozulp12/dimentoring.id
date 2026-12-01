@@ -9,6 +9,8 @@ import {
 } from "@/lib/shared/dashboardLinks";
 import BarisKlik from "@/components/dashboard/BarisKlik";
 import IsiBarisDuaKolom from "@/components/dashboard/IsiBarisDuaKolom";
+import KartuLatihan from "@/components/latihan/KartuLatihan";
+import type { DataKartuLatihan } from "@/lib/latihan/halaman";
 
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
@@ -71,6 +73,8 @@ export interface DashboardOverviewProps {
   progressBelajar: ProgressBelajarItem[];
   kelasTerdaftar: KelasTerdaftarItem[];
   infoBeasiswa: InfoBeasiswaItem[];
+  /** null/kosong = kartu Latihan Soal tidak ditampilkan (lihat muatKartuLatihan). */
+  latihan?: DataKartuLatihan | null;
 }
 
 /** Sama dengan konvensi warna Keketatan di Hasil Assessment (PRD 7.4.3). */
@@ -221,6 +225,7 @@ export default function DashboardOverview({
   progressBelajar,
   kelasTerdaftar,
   infoBeasiswa,
+  latihan,
 }: DashboardOverviewProps) {
   return (
     <div
@@ -277,6 +282,8 @@ export default function DashboardOverview({
         />
         <StatCard label="Poin Referralmu" value={String(totalPoin)} unit="Poin" status={level} href={HREF_REFERRAL_SISWA} />
       </div>
+
+      {latihan ? <KartuLatihan {...latihan} /> : null}
 
       <Card className="gap-5 sm:gap-6">
         <h3 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">
