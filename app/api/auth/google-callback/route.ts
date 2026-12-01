@@ -11,12 +11,15 @@ import { generateReferralCode } from "@/lib/auth/generateReferralCode";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
 import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
+import { verifikasiTokenGoogle } from "@/lib/auth/verifikasiTokenGoogle";
 
 /**
  * Bridge "Google OAuth sukses -> session aplikasi kita" — dipanggil dari
- * app/auth/callback/page.tsx SETELAH exchangeCodeForSession() di browser
- * berhasil (jadi email di body ini sudah DIVERIFIKASI Google, bukan input
- * bebas). SATU rute dipakai baik dari tombol "Daftar dengan Google" (/daftar)
+ * lib/auth/signInWithGoogleIdToken.ts (dan app/auth/callback/page.tsx) sesudah
+ * Supabase membuat sesi di browser. Browser mengirim token sesi itu di header
+ * Authorization; email & nama diambil dari token yang DIPERIKSA SERVER
+ * (lib/auth/verifikasiTokenGoogle.ts), tidak pernah dari body — body bisa diisi
+ * siapa saja. SATU rute dipakai baik dari tombol "Daftar dengan Google" (/daftar)
  * maupun "Login dengan Google" (/login) — PRD Bagian 7.0.2/7.0.1 sengaja minta
  * behavior akhirnya IDENTIK di kedua pintu masuk:
  *   - Email belum ada di `users` -> buat akun baru (treat sebagai register,
@@ -26,8 +29,8 @@ import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
  */
 
 interface GoogleCallbackBody {
-  email: string;
-  nama?: string | null;
+  /** Hanya pembanding: bila dikirim dan berbeda dari email token, permintaan ditolak. */
+  email?: string;
   pendingAssessmentId?: string;
   // PRD Bagian 13 (BARU) — dititipkan dari URL /daftar sebelum redirect ke
   // Google (lihat app/auth/callback/page.tsx), cuma dipakai kalau ini akun BARU.
@@ -42,10 +45,6 @@ function errorResponse(message: string, status: number, extra?: Record<string, u
   return NextResponse.json({ success: false, error: message, ...extra }, { status });
 }
 
-function isValidEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
-
 export async function POST(request: NextRequest) {
   let body: GoogleCallbackBody;
   try {
@@ -54,10 +53,16 @@ export async function POST(request: NextRequest) {
     return errorResponse("Body request harus JSON yang valid.", 400);
   }
 
-  const email = body.email?.trim().toLowerCase();
-  if (!email || !isValidEmail(email)) {
-    return errorResponse("Email dari Google tidak valid.", 400);
+  // Identitas dulu, sebelum database disentuh sama sekali.
+  const identitas = await verifikasiTokenGoogle(request.headers.get("authorization"));
+  const klaimBody = typeof body?.email === "string" ? body.email.trim().toLowerCase() : null;
+  if (!identitas.ok || (klaimBody !== null && klaimBody !== identitas.email)) {
+    return errorResponse(
+      "Akun Google kamu belum bisa dipastikan. Coba masuk lagi, ya.",
+      identitas.ok ? 401 : identitas.status,
+    );
   }
+  const email = identitas.email;
 
   const { data: existingUser, error: userQueryError } = await supabaseServer
     .from("users")
@@ -78,7 +83,7 @@ export async function POST(request: NextRequest) {
     profilingSelesai = existingUser.profiling_selesai as boolean;
   } else {
     // ---- Belum pernah daftar -> buat akun baru (register implisit). ----
-    const namaLengkap = body.nama?.trim() || email.split("@")[0];
+    const namaLengkap = identitas.nama || email.split("@")[0];
     // Kosong = NULL di database (dianggap "organic"), bukan default string.
     // Query kosong -> cadangan dari cookie first-touch dm_attr (BR-38).
     const { utmSource, utmCampaign } = pilihUtmPendaftaran(
