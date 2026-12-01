@@ -192,6 +192,25 @@ Submit langkah terakhir wizard ini → `UserRole` dibuat (status sesuai role: `a
 - Konsekuensi: akun bisa langsung dipakai transaksi Payment begitu dibuat (BR-15 lama soal "akun Unverified tidak bisa Payment" **tidak berlaku dulu** selama Fase 1 — lihat BR-15 revisi di Bagian 8).
 - **Fitur Lupa Password tetap butuh email/WA berfungsi** (karena sifatnya beda — itu keamanan akun, bukan syarat aktivasi) — kalau Lupa Password juga mau ditunda, perlu keputusan terpisah, belum termasuk di scope perubahan ini.
 
+#### Pengaman pendaftaran (Desember 2026) — verifikasi email opsional di balik saklar
+
+Pendaftaran dan login email memakai rute sendiri (`/api/auth/register`, `/api/auth/login`), **bukan Supabase Auth**. Karena itu *Confirm email* dan *Attack Protection (Captcha)* di dashboard Supabase **tidak berlaku** untuk pendaftaran email; jangan diaktifkan untuk tujuan ini. Setelan Supabase juga **berlaku global untuk Preview dan Production** (satu project), dan login Google bergantung padanya.
+
+| Env | Tempat | Keterangan |
+|---|---|---|
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Vercel (dibaca saat build) | Kunci situs Cloudflare Turnstile. Kosong = tanpa widget. |
+| `TURNSTILE_SECRET_KEY` | Vercel, hanya server | Kunci rahasia. Pemeriksaan di rute daftar aktif **hanya bila kedua kunci terisi**. |
+| `VERIFIKASI_EMAIL_AKTIF` | Vercel | Menyala hanya kalau persis `true` **dan** `RESEND_API_KEY` terisi. |
+| `RESEND_API_KEY`, `APP_BASE_URL` | sudah ada | Pengirim `noreply@dimentoring.id`; `APP_BASE_URL` jadi dasar tautan (kosong = origin permintaan). |
+
+**Urutan aktivasi** (per lingkungan, Preview dulu): (1) pastikan domain pengirim terverifikasi di Resend dan `db/add_latihan_siswa.sql` sudah dijalankan (penghitung kirim ulang); (2) isi `VERIFIKASI_EMAIL_AKTIF=true`, deploy, uji daftar, klik tautan, login, kirim ulang, dan Latihan dengan akun email lama; (3) buat widget Turnstile di Cloudflare (domain situs dan domain Preview), isi kedua kunci, **deploy ulang**, uji daftar. Mematikan: kosongkan env lalu deploy ulang.
+
+Perilaku saat verifikasi menyala:
+- Pendaftar email tidak mendapat sesi; muncul "Cek emailmu". Tautan sekali pakai, berlaku 24 jam, disimpan sebagai hash di `verification_tokens`.
+- Login akun baru yang belum mengklik tautan ditolak dengan "Emailmu belum diverifikasi" dan tombol kirim ulang (jeda 60 detik, dibatasi per hari).
+- **Akun email lama tidak dikunci**: tetap bisa login; baru diminta verifikasi saat memakai Latihan.
+- Akun Google dianggap terverifikasi. Masuk Google atau reset password lewat email juga membuktikan email; bila akun yang belum diverifikasi dimasuki lewat Google, password pendaftar dihapus.
+
 ### 7.0.4 Functional Requirements
 - FR-1.1: Login & Register memakai komponen UI yang identik lintas role (shared page architecture).
 - FR-1.2: Role ditentukan backend berdasarkan jalur akses (publik = Student; token undangan = Admin) atau pilihan eksplisit di Langkah 1 (Student/Mentor) — **tidak pernah dari parameter yang bisa dimanipulasi client**.
@@ -677,7 +696,7 @@ Diimplementasikan konsisten di: Empty state, Loading, Achievement/Badge, **AI Me
 - **BR-1**: Seluruh role wajib login; tidak ada akses konten berbayar tanpa autentikasi.
 - **BR-2 (DIREVISI)**: Akun Mentor dibuat via **self-register** (jalur publik, alur Bagian 7.0.2), tapi baru **aktif dan bisa digunakan setelah mendapat approval Admin**. Mentor menerima notifikasi approval via email atau WhatsApp.
 - **BR-3**: Akun Admin **hanya** dibuat lewat undangan/approval Admin lain, tidak lewat form publik.
-- **BR-15 (direvisi September 2026 — DITUNDA KE FASE 2)**: Verifikasi akun (email/WA) **tidak diaktifkan di Fase 1**. Akun langsung berstatus `Verified` otomatis saat dibuat. Akun boleh langsung melakukan transaksi Payment tanpa syarat verifikasi tambahan selama Fase 1. Infrastruktur (`verification_tokens`, field `status_verifikasi_akun`) tetap dipertahankan di skema untuk diaktifkan kembali di Fase 2.
+- **BR-15 (direvisi September 2026 — DITUNDA KE FASE 2)**: Verifikasi akun (email/WA) **tidak diaktifkan di Fase 1**. Akun langsung berstatus `Verified` otomatis saat dibuat. Akun boleh langsung melakukan transaksi Payment tanpa syarat verifikasi tambahan selama Fase 1. Infrastruktur (`verification_tokens`, field `status_verifikasi_akun`) tetap dipertahankan di skema untuk diaktifkan kembali di Fase 2. *(Desember 2026: verifikasi email bisa dinyalakan lewat saklar — lihat "Pengaman pendaftaran" di Bagian 7.0.3. Saklar mati = perilaku di atas.)*
 - **BR-27 (baru, September 2026)**: Akun Mentor dengan `UserRole.status = Pending` **tetap bisa login** ke Dashboard Mentor (tidak diblokir) — tapi seluruh antarmuka wajib menampilkan label **"On Review"** yang jelas, dan fitur mengajar (kelola Kelas, lihat/terima Siswa Binaan, menerima assignment kelas baru dari Admin) **wajib dikunci** sampai status berubah jadi `Active`. Ini beda dari BR-2 (approval tetap wajib) — yang berubah cuma akses login-nya, bukan levelnya.
 - **BR-26 (baru)**: Satu akun (satu `user_id`) dapat memegang lebih dari satu role aktif sekaligus (mis. Student + Mentor). Siswa yang sudah berstatus `mahasiswa` dapat mengajukan role Mentor **dari dalam akun existing** (bukan daftar ulang) — pengajuan ini tetap wajib melalui proses approval Admin yang sama seperti Mentor baru (BR-2), tidak ada jalur otomatis-aktif. Sebelum disetujui, role tambahan berstatus `Pending` dan tidak mengubah pengalaman role yang sudah aktif.
 
