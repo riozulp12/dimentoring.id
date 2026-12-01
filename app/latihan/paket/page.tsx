@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { JARAK_HALAMAN_NAVBAR } from "@/components/latihan/jarakHalaman";
 import KategoriKelasGrid from "@/components/program/KategoriKelasGrid";
 import Footer from "@/components/sections/Footer";
 import BackLink from "@/components/ui/BackLink";
@@ -29,7 +30,7 @@ export default async function LatihanPaketPage() {
   return (
     <div className="flex w-full flex-col">
       <Navbar {...navbarProps} />
-      <main className="mx-auto flex min-h-[60vh] w-full max-w-[1100px] flex-col gap-8 px-4 py-8 sm:px-6">
+      <main className={`mx-auto flex min-h-[60vh] w-full max-w-[1100px] flex-col gap-8 px-4 sm:px-6 ${JARAK_HALAMAN_NAVBAR}`}>
         <div className="flex flex-col">
           <BackLink href="/latihan">Latihan Soal</BackLink>
           <h1 className="text-2xl font-bold text-black">Lanjut belajar bareng Dimentoring</h1>

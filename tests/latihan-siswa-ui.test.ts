@@ -224,14 +224,90 @@ describe("alur klien", () => {
 
 const PILIH = "./components/latihan/PilihSubtes.tsx";
 const SESI = "./components/latihan/LatihanSesi.tsx";
-const propsPilih = (sisa: number, siswa = false) => ({
-  subtes: [{ id: "a", nama: "Penalaran Umum" }],
+const PU = { id: "a", nama: "Penalaran Umum", tersedia: true };
+const PM = { id: "b", nama: "Penalaran Matematika", tersedia: false };
+const jalan = { sesiId: "s9", subtes: { id: "a", nama: "Penalaran Umum" }, dijawab: 0, jumlahSoal: 5 };
+const propsPilih = (sisa: number, siswa = false, lain: Record<string, unknown> = {}) => ({
+  subtes: [PU],
   kuota: { terpakai: (siswa ? 7 : 1) - sisa, batas: siswa ? 7 : 1, sisa },
   siswa,
   perluKlaim: false,
+  berjalan: [],
+  adaJawaban: false,
+  ...lain,
+});
+const KARTU_MASUK = "./components/latihan/KartuMasuk.tsx";
+const adaGoogle = { NEXT_PUBLIC_GOOGLE_CLIENT_ID: "uji.apps.googleusercontent.com" };
+
+describe("memilih subtes", () => {
+  it("subtes tanpa soal: pesan ramah, tanpa klaim maupun mulai (sebelum cek kuota)", async () => {
+    const t = ambilTiruan({ [KLAIM]: [200, {}], [MULAI]: berhasil });
+    const aksi = await buatAlurLatihan({ ambil: t.ambil, perluKlaim: true }).pilih(PM, []);
+    assert.deepEqual(aksi, { aksi: "kosong", teks: "Soal Penalaran Matematika belum tersedia. Coba subtes lain." });
+    assert.deepEqual(t.urutan, []);
+  });
+
+  it("subtes dengan sesi berjalan langsung dilanjutkan, juga bila soalnya sudah tidak tersedia", async () => {
+    const t = ambilTiruan({});
+    const alur = buatAlurLatihan({ ambil: t.ambil, perluKlaim: false });
+    for (const s of [PU, { ...PU, tersedia: false }]) assert.deepEqual(await alur.pilih(s, [jalan]), { aksi: "buka", sesiId: "s9" });
+    assert.deepEqual(t.urutan, []);
+  });
+
+  it("jatah anonim terpakai sesi berjalan: diminta menyelesaikan dulu, bukan diajak masuk", async () => {
+    const habis: [number, unknown] = [403, { success: false, kode: "kuota_habis", perluLogin: true }];
+    const alur = () => buatAlurLatihan({ ambil: ambilTiruan({ [MULAI]: habis }).ambil, perluKlaim: false });
+    const lain = { id: "c", nama: "Literasi", tersedia: true };
+    assert.deepEqual(await alur().pilih(lain, [jalan]), {
+      aksi: "pesan",
+      teks: "Selesaikan dulu latihan Penalaran Umum yang belum selesai, ya.",
+    });
+    assert.deepEqual(await alur().pilih(lain, []), { aksi: "masuk" });
+  });
 });
 
 describe("layar pilih subtes", () => {
+  it("subtes tanpa soal diberi lencana, bukan ajakan Mulai", () => {
+    const html = render(PILIH, propsPilih(1, false, { subtes: [PM] }));
+    assert.match(html, /Belum tersedia/);
+    assert.doesNotMatch(html, /Mulai/);
+    assert.match(html, /aria-live="polite"/);
+  });
+
+  it("sesi berjalan 0 jawaban: kartu Lanjutkan, label jelas, tanpa ajakan masuk", () => {
+    const html = render(PILIH, propsPilih(0, false, { berjalan: [jalan] }));
+    assert.match(html, /Latihanmu belum selesai: Penalaran Umum, 0 dari 5 soal dijawab/);
+    assert.match(html, /href="\/latihan\/s9"[^>]*>Lanjutkan/);
+    assert.match(html, />Sisa 0 dari 1 latihan, 1 sedang berjalan</);
+    assert.doesNotMatch(html, /Masuk dulu|Mulai/);
+    assert.ok((html.match(/Lanjutkan/g) ?? []).length >= 2, "kartu subtes ikut menampilkan Lanjutkan");
+    assert.ok(html.indexOf("Latihanmu belum selesai") < html.indexOf("<ul"), "kartu di atas daftar");
+  });
+
+  it("siswa dengan sesi berjalan tidak disebut kehabisan jatah", () => {
+    const html = render(PILIH, propsPilih(0, true, { berjalan: [jalan] }));
+    assert.doesNotMatch(html, /sudah habis/);
+  });
+
+  it("teks ajakan masuk mengikuti ada tidaknya jawaban tercatat", () => {
+    const belum = render(PILIH, propsPilih(0));
+    assert.match(belum, /Masuk dulu untuk lanjut latihan gratis/);
+    assert.match(belum, /Dapat sampai 7 latihan gratis\./);
+    assert.doesNotMatch(belum, /tersimpan di akunmu/);
+    const sudah = render(PILIH, propsPilih(0, false, { adaJawaban: true }));
+    assert.match(sudah, /Latihan yang sudah kamu kerjakan ikut tersimpan di akunmu\./);
+    assert.doesNotMatch(sudah, /Dapat sampai/);
+  });
+
+  it("tanpa client ID Google: hanya masuk pakai email, tanpa teks galat", () => {
+    const tanpa = render(KARTU_MASUK, { adaJawaban: false }, { NEXT_PUBLIC_GOOGLE_CLIENT_ID: "" });
+    assert.doesNotMatch(tanpa, /belum dikonfigurasi|NEXT_PUBLIC|Atau masuk/);
+    assert.match(tanpa, /href="\/login\?returnTo=%2Flatihan"[^>]*>Masuk pakai email/);
+    const dengan = render(KARTU_MASUK, { adaJawaban: false }, adaGoogle);
+    assert.match(dengan, /Atau masuk pakai email/);
+    assert.doesNotMatch(dengan, /belum dikonfigurasi/);
+  });
+
   it("menampilkan sisa latihan; anonim yang habis diajak masuk", () => {
     const ada = render(PILIH, propsPilih(1));
     assert.match(ada, /Sisa 1 dari 1 latihan/);

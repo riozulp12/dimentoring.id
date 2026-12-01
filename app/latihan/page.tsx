@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { JARAK_HALAMAN_NAVBAR } from "@/components/latihan/jarakHalaman";
 import PilihSubtes from "@/components/latihan/PilihSubtes";
 import Terhalang from "@/components/latihan/Terhalang";
 import Footer from "@/components/sections/Footer";
@@ -23,13 +24,20 @@ export default async function LatihanPage() {
   return (
     <div className="flex w-full flex-col">
       <Navbar {...navbarProps} />
-      <main className="mx-auto flex min-h-[60vh] w-full max-w-[720px] flex-col gap-4 px-4 py-8 sm:px-6">
+      <main className={`mx-auto flex min-h-[60vh] w-full max-w-[720px] flex-col gap-4 px-4 sm:px-6 ${JARAK_HALAMAN_NAVBAR}`}>
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold text-black">Latihan Soal</h1>
           <p className="text-base text-muted">Pilih satu subtes. Tiap latihan berisi 5 soal, lengkap dengan pembahasan.</p>
         </div>
         {data.status === "ok" ? (
-          <PilihSubtes subtes={data.subtes} kuota={data.kuota} siswa={data.siswa} perluKlaim={data.perluKlaim} />
+          <PilihSubtes
+            subtes={data.subtes}
+            kuota={data.kuota}
+            siswa={data.siswa}
+            perluKlaim={data.perluKlaim}
+            berjalan={data.berjalan}
+            adaJawaban={data.adaJawaban}
+          />
         ) : (
           <Terhalang status={data.status} />
         )}

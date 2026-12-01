@@ -157,7 +157,7 @@ function pasangRpc() {
     const soal = db.soal_bank.filter((s) => s.subtes_id === a.p_subtes_id && s.status === "terpublikasi").slice(0, a.p_jumlah as number);
     if (soal.length === 0) return ok({ status: "soal_belum_tersedia", terpakai });
     const id = uuid(1000 + ++nomorSesi);
-    sesi().push({ id, pemilik_tipe: a.p_pemilik_tipe, pemilik_id: a.p_pemilik_id, subtes_id: a.p_subtes_id, status: "berjalan" });
+    sesi().push({ id, pemilik_tipe: a.p_pemilik_tipe, pemilik_id: a.p_pemilik_id, subtes_id: a.p_subtes_id, status: "berjalan", jumlah_soal: soal.length });
     soal.forEach((s, i) => db.latihan_jawaban.push({ sesi_id: id, soal_id: s.id, urutan: i + 1, jawaban: null, benar: null }));
     return ok({ status: "dimulai", sesi_id: id, stok_menipis: soal.length < (a.p_jumlah as number), terpakai: terpakai + 1 });
   };
@@ -177,7 +177,7 @@ function pasangRpc() {
     const baris = db.latihan_jawaban.find((j) => j.sesi_id === a.p_sesi_id && j.soal_id === a.p_soal_id);
     if (!s || !baris) return ok({ status: "tidak_ditemukan" });
     if (baris.benar !== null) return ok({ status: "sudah_dijawab" });
-    Object.assign(baris, { jawaban: a.p_jawaban, benar: a.p_benar });
+    Object.assign(baris, { jawaban: a.p_jawaban, benar: a.p_benar, dijawab_pada: "2026-12-01T00:00:00Z" });
     const selesai = db.latihan_jawaban.every((j) => j.sesi_id !== s.id || j.benar !== null);
     if (selesai) s.status = "selesai";
     return ok({ status: "dicatat", selesai });
@@ -910,6 +910,58 @@ describe("data halaman pilih subtes", () => {
     assert.deepEqual(await cek(siswa), [true, false]);
     assert.deepEqual(await cek({ ...siswa, ...anonA }), [true, true]);
     assert.deepEqual(await cek({ sesi: { userId: MENTOR, role: "mentor" }, ...anonA }), [false, false]);
+  });
+});
+
+describe("ketersediaan subtes & sesi berjalan", () => {
+  const muat = async (siapa: Siapa) => {
+    const { kuki, kepala } = dariHalaman(siapa);
+    const r = await halaman.muatHalamanPilih(kuki, kepala);
+    assert.ok(r.status === "ok");
+    return r;
+  };
+
+  it("tiap subtes hanya membawa boolean tersedia (minimal 1 soal terpublikasi), tanpa jumlah soal", async () => {
+    db.subtes.push({ id: uuid(4), nama: "Penalaran Matematika", kategori: "tps" });
+    db.soal_bank.push({ id: uuid(91), subtes_id: uuid(4), status: "draf" });
+    const r = await muat({});
+    assert.deepEqual(r.subtes, [
+      { id: SUBTES_A, nama: "Penalaran Umum", tersedia: true },
+      { id: uuid(4), nama: "Penalaran Matematika", tersedia: false },
+      { id: SUBTES_B, nama: "Literasi", tersedia: true },
+    ]);
+  });
+
+  it("sesi berjalan milik pemanggil saja, dengan hitungan jawaban dan tanpa isi soal", async () => {
+    assert.deepEqual([(await muat({})).berjalan, (await muat({})).adaJawaban], [[], false]);
+    const sesiId = (await mulai(anonA)).body.sesiId;
+    let r = await muat(anonA);
+    const awal = { sesiId, subtes: { id: SUBTES_A, nama: "Penalaran Umum" }, dijawab: 0, jumlahSoal: 3 };
+    assert.deepEqual([r.berjalan, r.adaJawaban, r.kuota.sisa], [[awal], false, 0]);
+
+    await jawab(anonA, sesiId, PG, { opsi: "A" });
+    r = await muat(anonA);
+    assert.deepEqual([r.berjalan, r.adaJawaban], [[{ ...awal, dijawab: 1 }], true]);
+    assert.doesNotMatch(JSON.stringify(r), /RAHASIA|BOCOR|kunci|pembahasan/);
+
+    for (const asing of [siswa, { anon: ANON_B }]) {
+      const x = await muat(asing);
+      assert.deepEqual([x.berjalan, x.adaJawaban], [[], false]);
+    }
+
+    await jawab(anonA, sesiId, MAJEMUK, { per_baris: { p1: 0, p2: 1 } });
+    await jawab(anonA, sesiId, ISIAN, { rumpang: { r1: "1/2", r2: "x" } });
+    r = await muat(anonA);
+    assert.deepEqual([r.berjalan, r.adaJawaban], [[], true]);
+  });
+
+  it("gagal baca tabel = status gagal, bukan dianggap tidak punya sesi", async () => {
+    for (const tabel of ["soal_bank", "latihan_sesi"]) {
+      fake.gagal.add(tabel);
+      const { kuki, kepala } = dariHalaman(anonA);
+      assert.equal((await halaman.muatHalamanPilih(kuki, kepala)).status, "gagal", tabel);
+      fake.gagal.delete(tabel);
+    }
   });
 });
 
