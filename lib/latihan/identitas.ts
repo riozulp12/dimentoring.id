@@ -3,6 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { COOKIE_ANON_LATIHAN } from "@/lib/latihan/cookieAnon";
 import type { TipePemilik } from "@/lib/shared/latihan/kuota";
 
 /**
@@ -10,8 +11,7 @@ import type { TipePemilik } from "@/lib/shared/latihan/kuota";
  * pengunjung anonim (cookie bertanda tangan). Tidak pernah dari body/URL.
  */
 
-/** Awalan __Host-: browser hanya menerimanya dengan Secure, Path=/, tanpa Domain (subdomain tidak bisa menanam). */
-export const COOKIE_ANON_LATIHAN = "__Host-dm_latihan_anon";
+export { COOKIE_ANON_LATIHAN };
 export const UMUR_COOKIE_ANON_DETIK = 90 * 24 * 60 * 60;
 
 export interface Pemilik {
@@ -52,8 +52,12 @@ export function bacaTokenAnon(token: string | undefined | null): string | null {
   return umur <= UMUR_COOKIE_ANON_DETIK && umur >= -SELISIH_JAM_DETIK ? anonId : null;
 }
 
-export const anonDariCookie = (request: NextRequest): string | null =>
-  bacaTokenAnon(request.cookies.get(COOKIE_ANON_LATIHAN)?.value);
+/** Cukup `get` — dipenuhi request.cookies (route) maupun cookies() (server component). */
+export interface Kuki {
+  get(nama: string): { value: string } | undefined;
+}
+
+export const anonDariCookie = (kuki: Kuki): string | null => bacaTokenAnon(kuki.get(COOKIE_ANON_LATIHAN)?.value);
 
 export function pemilikAnonBaru(): Pemilik {
   return { tipe: "anon", id: randomUUID() };
@@ -85,13 +89,15 @@ export async function siswaAktif(userId: string): Promise<string | null | "gagal
 }
 
 /** null = tidak punya identitas apa pun (belum pernah latihan, tidak login sebagai siswa). */
-export async function bacaPemilik(request: NextRequest): Promise<Pemilik | null | "gagal"> {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+export async function pemilikDariKuki(kuki: Kuki): Promise<Pemilik | null | "gagal"> {
+  const session = verifySessionToken(kuki.get(SESSION_COOKIE_NAME)?.value);
   if (session) {
     const siswa = await siswaAktif(session.userId);
     if (siswa === "gagal") return "gagal";
     if (siswa) return { tipe: "siswa", id: siswa };
   }
-  const anonId = anonDariCookie(request);
+  const anonId = anonDariCookie(kuki);
   return anonId ? { tipe: "anon", id: anonId } : null;
 }
+
+export const bacaPemilik = (request: NextRequest) => pemilikDariKuki(request.cookies);

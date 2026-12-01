@@ -29,6 +29,8 @@ export interface SidebarMenuItem {
   lockedForPendingMentor?: boolean;
   /** Menu ini menuju fitur yang bisa digembok (lib/shared/fiturSegera.ts): kalau belum dibuka, tampil lencana "Segera hadir". Tetap bisa diklik. */
   fiturId?: FiturSegeraId;
+  /** Hanya tampil bila saklar Latihan Siswa menyala (lihat menuSidebar). */
+  butuhLatihan?: boolean;
   /** Alamat lain yang juga menandai item ini aktif (halaman yang digabung dalam satu menu). */
   aktifJuga?: string[];
 }
@@ -60,6 +62,7 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
         { icon: "dashboard", label: "Dashboard", href: "/dashboard/siswa" },
         { icon: "assessment", label: "Assessment Prediksi PTN", href: "/assessment" },
         { icon: "kelas", label: "Kelas Saya", href: "/kelas" },
+        { icon: "assessment", label: "Latihan Soal", href: "/latihan", butuhLatihan: true },
         { icon: "tryout", label: "Try Out", href: "/tryout", fiturId: "tryout" },
       ],
     },
@@ -120,6 +123,11 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
     },
   ],
 };
+
+/** Menu satu role sesudah item yang saklarnya mati dibuang. Saklar dibaca di server. */
+export function menuSidebar(role: SidebarRole, { latihanAktif = false }: { latihanAktif?: boolean } = {}): SidebarMenuGroup[] {
+  return sidebarMenus[role].map((g) => ({ ...g, items: g.items.filter((i) => latihanAktif || !i.butuhLatihan) }));
+}
 
 /** Item bawah (Pengaturan/Keluar) — sama polanya di semua role, cuma href beda. */
 export const sidebarBottomMenus: Record<SidebarRole, SidebarMenuItem[]> = {

@@ -11,7 +11,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 const JENDELA_MS = 60 * 60 * 1000;
 const SIMPAN_MS = 24 * 60 * 60 * 1000;
 
-export function ambilIp(request: NextRequest): string | null {
+export function ambilIp(request: Pick<NextRequest, "headers">): string | null {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || request.headers.get("x-real-ip")?.trim() || null;
 }

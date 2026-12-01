@@ -1,0 +1,110 @@
+/**
+ * Logika layar latihan di browser — modul MURNI (fetch disuntikkan). Tidak ada
+ * penilaian di sini: benar/salah, kunci, dan kuota selalu dari server.
+ */
+
+export type JawabanSiswa = { opsi: string } | { per_baris: Record<string, number> } | { rumpang: Record<string, string> };
+
+export const PESAN_STOK_KOSONG = "Soal subtes ini belum tersedia, coba subtes lain.";
+export const PESAN_PUTUS = "Tidak bisa terhubung. Cek internetmu lalu coba lagi.";
+const PESAN_GAGAL = "Ada gangguan. Coba lagi sebentar, ya.";
+const PESAN_KLAIM_GAGAL = "Latihanmu sebelumnya belum tersimpan ke akun. Coba lagi, ya.";
+
+export type AksiMulai =
+  | { aksi: "buka"; sesiId: string }
+  | { aksi: "masuk" }
+  | { aksi: "paket" }
+  | { aksi: "pesan"; teks: string };
+
+type Obj = Record<string, unknown>;
+const objek = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
+const daftar = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(objek) : []);
+
+/** Terjemahkan respons POST /api/latihan/mulai menjadi langkah berikutnya. */
+export function tafsirMulai(status: number, body: unknown): AksiMulai {
+  const b = objek(body);
+  if (status === 200 && typeof b.sesiId === "string") return { aksi: "buka", sesiId: b.sesiId };
+  if (b.kode === "kuota_habis") return { aksi: b.perluLogin === true ? "masuk" : "paket" };
+  if (b.kode === "batas_pengunjung_baru") return { aksi: "masuk" };
+  if (b.kode === "soal_belum_tersedia") return { aksi: "pesan", teks: PESAN_STOK_KOSONG };
+  return { aksi: "pesan", teks: typeof b.error === "string" ? b.error : PESAN_GAGAL };
+}
+
+export type Ambil = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** POST JSON; null = jaringan putus. Content-Type wajib (penjaga CSRF server). */
+export async function kirimJson(ambil: Ambil, url: string, isi: unknown): Promise<{ status: number; body: unknown } | null> {
+  try {
+    const r = await ambil(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(isi) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sesudah login, latihan anonim harus pindah ke akun SEBELUM latihan baru dimulai.
+ * klaim() berbagi satu permintaan; bila gagal, pemanggilan berikutnya mencoba lagi.
+ */
+export function buatAlurLatihan({ ambil, perluKlaim }: { ambil: Ambil; perluKlaim: boolean }) {
+  let berjalan: Promise<boolean> | null = null;
+  function klaim(): Promise<boolean> {
+    if (!perluKlaim) return Promise.resolve(true);
+    berjalan ??= kirimJson(ambil, "/api/latihan/klaim", {}).then((r) => {
+      const ok = r?.status === 200;
+      if (!ok) berjalan = null;
+      return ok;
+    });
+    return berjalan;
+  }
+  async function mulai(subtesId: string): Promise<AksiMulai> {
+    if (!(await klaim())) return { aksi: "pesan", teks: PESAN_KLAIM_GAGAL };
+    const r = await kirimJson(ambil, "/api/latihan/mulai", { subtesId });
+    return r ? tafsirMulai(r.status, r.body) : { aksi: "pesan", teks: PESAN_PUTUS };
+  }
+  return { klaim, mulai };
+}
+
+/** true = semua bagian soal sudah diisi (server tetap memvalidasi sendiri). */
+export function jawabanLengkap(tipe: string, konten: unknown, jawaban: JawabanSiswa | null): boolean {
+  const j = objek(jawaban);
+  const isi = objek(konten);
+  if (tipe === "pilihan_ganda") return typeof j.opsi === "string";
+  if (tipe === "majemuk_kompleks") {
+    const pilih = objek(j.per_baris);
+    return daftar(isi.pernyataan).every((p) => typeof pilih[p.id as string] === "number");
+  }
+  const terisi = objek(j.rumpang);
+  return daftar(isi.rumpang).every((r) => String(terisi[r.id as string] ?? "").trim() !== "");
+}
+
+export interface BarisIsi {
+  /** Kosong untuk pilihan ganda (satu baris saja). */
+  label: string;
+  teks: string;
+  /** true = teks dari soal (boleh memuat rumus/gambar); false = ketikan siswa, tampil apa adanya. */
+  kaya: boolean;
+}
+
+/** Jawaban siswa ATAU kunci (bentuknya sama kecuali isian: kunci berisi `diterima`). */
+export function barisIsi(tipe: string, konten: unknown, sumber: unknown): BarisIsi[] {
+  const isi = objek(konten);
+  const s = objek(sumber);
+  if (tipe === "pilihan_ganda") {
+    const opsi = daftar(isi.opsi).find((o) => o.label === s.opsi);
+    return [{ label: "", teks: opsi ? `${opsi.label}. ${opsi.teks}` : "(kosong)", kaya: true }];
+  }
+  if (tipe === "majemuk_kompleks") {
+    const kolom = Array.isArray(isi.label_kolom) ? isi.label_kolom.map(String) : [];
+    return daftar(isi.pernyataan).map((p, i) => {
+      const k = objek(s.per_baris)[p.id as string];
+      return { label: `Pernyataan ${i + 1}`, teks: k === 0 || k === 1 ? kolom[k] || `Kolom ${k + 1}` : "(kosong)", kaya: false };
+    });
+  }
+  return daftar(isi.rumpang).map((r, i) => {
+    const v = objek(s.rumpang)[r.id as string];
+    const diterima = objek(v).diterima;
+    const teks = Array.isArray(diterima) ? diterima.filter((d) => String(d).trim() !== "").join(" atau ") : String(v ?? "");
+    return { label: `Kotak ${i + 1}`, teks: teks || "(kosong)", kaya: false };
+  });
+}

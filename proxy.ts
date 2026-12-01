@@ -7,6 +7,7 @@ import {
   buatAtribusiDariUrl,
   serializeAtribusi,
 } from "@/lib/shared/atribusi";
+import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /**
  * Dua tugas, sengaja terpisah:
@@ -25,6 +26,13 @@ function isAssessmentPath(pathname: string): boolean {
 }
 
 export function proxy(request: NextRequest) {
+  // Saklar Latihan Siswa mati: alihkan ke alamat tak dikenal supaya statusnya benar-benar 404
+  // (notFound() di halaman saja berstatus 200 karena app/loading.tsx sudah mulai streaming).
+  const path = request.nextUrl.pathname;
+  if ((path === "/latihan" || path.startsWith("/latihan/")) && !isLatihanSiswaAktif()) {
+    return NextResponse.rewrite(new URL("/_tidak-ditemukan", request.url));
+  }
+
   const response = NextResponse.next();
 
   if (isAssessmentPath(request.nextUrl.pathname)) {

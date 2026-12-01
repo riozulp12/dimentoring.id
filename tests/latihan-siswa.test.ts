@@ -16,6 +16,7 @@ import { BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } 
 import { createHmac } from "node:crypto";
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { bacaTokenAnon, buatTokenAnon, COOKIE_ANON_LATIHAN } from "@/lib/latihan/identitas";
+import { buatAlurLatihan } from "@/lib/shared/latihan/klien";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SUBTES_A = uuid(1);
@@ -34,7 +35,9 @@ type Rute = {
   baca: typeof import("@/app/api/latihan/[sesiId]/route");
   jawab: typeof import("@/app/api/latihan/[sesiId]/jawab/route");
   klaim: typeof import("@/app/api/latihan/klaim/route");
+  kuota: typeof import("@/app/api/latihan/kuota/route");
 };
+let halaman: typeof import("@/lib/latihan/halaman");
 let rute: Rute;
 let db: Db;
 let fake: ReturnType<typeof buatFakeSupabase>;
@@ -57,7 +60,11 @@ function bangunDb(): Db {
     ...isi,
   });
   return {
-    subtes: [{ id: SUBTES_A, nama: "Penalaran Umum" }, { id: SUBTES_B, nama: "Literasi" }, { id: SUBTES_KOSONG, nama: "Kosong" }],
+    subtes: [
+      { id: SUBTES_B, nama: "Literasi", kategori: "literasi" },
+      { id: SUBTES_A, nama: "Penalaran Umum", kategori: "tps" },
+      { id: SUBTES_KOSONG, nama: "Kosong", kategori: "tka_elektif" },
+    ],
     soal_bank: [
       soal(PG, SUBTES_A, {
         tipe: "pilihan_ganda",
@@ -206,7 +213,9 @@ before(async () => {
     baca: await import("@/app/api/latihan/[sesiId]/route"),
     jawab: await import("@/app/api/latihan/[sesiId]/jawab/route"),
     klaim: await import("@/app/api/latihan/klaim/route"),
+    kuota: await import("@/app/api/latihan/kuota/route"),
   };
+  halaman = await import("@/lib/latihan/halaman");
 });
 
 beforeEach(() => {
@@ -428,6 +437,91 @@ describe("klaim anonim", () => {
     const r = await klaim(siswa);
     assert.deepEqual([r.status, r.body.dipindahkan], [200, 0]);
     assert.equal(panggilan("latihan_klaim_anon").length, 0);
+  });
+});
+
+/** Seperti browser: cookie anonim hilang bila respons menghapusnya dengan atribut yang sah untuk __Host-. */
+const sesudah = (siapa: Siapa, res: Response): Siapa => {
+  const hapus = res.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_ANON_LATIHAN}=;`));
+  const sah = !!hapus && [/Max-Age=0/i, /Secure/i, /Path=\/(;|$)/i].every((p) => p.test(hapus)) && !/Domain=/i.test(hapus);
+  return sah ? { ...siswa, ...siapa, anon: undefined } : siapa;
+};
+
+/** Satu kunjungan /latihan lalu pilih subtes: flag dari server, permintaan klien ke rute asli. */
+async function kunjungi(siapa: Siapa) {
+  let kini = siapa;
+  const kuki = permintaan(kini);
+  const data = await halaman.muatHalamanPilih(kuki.cookies, kuki.headers);
+  assert.ok(data.status === "ok");
+  const urutan: string[] = [];
+  const alur = buatAlurLatihan({
+    perluKlaim: data.perluKlaim,
+    ambil: async (url, init) => {
+      urutan.push(url);
+      const rutenya = url === "/api/latihan/klaim" ? rute.klaim : rute.mulai;
+      const res = await rutenya.POST(permintaan(kini, JSON.parse(String(init?.body))));
+      kini = sesudah(kini, res);
+      return res;
+    },
+  });
+  const aksi = await alur.mulai(SUBTES_A);
+  return { perluKlaim: data.perluKlaim, urutan, aksi, siapa: kini };
+}
+
+describe("cookie anonim sesudah klaim", () => {
+  it("klaim berhasil menghapus cookie anonim; kunjungan kedua tidak memanggil klaim", async () => {
+    await mulai(anonA);
+    const satu = await kunjungi({ ...siswa, ...anonA });
+    assert.deepEqual(satu.urutan, ["/api/latihan/klaim", "/api/latihan/mulai"]);
+    assert.equal(satu.siapa.anon, undefined);
+    const dua = await kunjungi(satu.siapa);
+    assert.equal(dua.perluKlaim, false);
+    assert.deepEqual(dua.urutan, ["/api/latihan/mulai"]);
+    assert.equal(panggilan("latihan_klaim_anon").length, 1);
+  });
+
+  it("berhasil dengan 0 sesi dipindahkan (kosong atau jatah akun penuh) tetap menghapus cookie", async () => {
+    for (const isi of [() => {}, () => (isiSesi(KUOTA_LATIHAN.TOTAL, "siswa", SISWA), isiSesi(1, "anon", ANON_A))]) {
+      isi();
+      const r = await klaim({ ...siswa, ...anonA });
+      assert.deepEqual([r.status, r.body.dipindahkan], [200, 0]);
+      assert.equal(sesudah({ ...siswa, ...anonA }, r.res).anon, undefined);
+    }
+  });
+
+  it("klaim gagal (database, batas laju, bukan siswa) mempertahankan cookie; latihan tidak dimulai", async () => {
+    await mulai(anonA);
+    const asli = fake.rpcHandlers.latihan_klaim_anon;
+    fake.rpcHandlers.latihan_klaim_anon = () => ({ data: null, error: { message: "galat tiruan" } });
+    // Batas 0 = pembacaan kuota oleh halaman, bukan mulai latihan.
+    const dimulai = () => panggilan("latihan_mulai").filter((p) => p.args.p_batas_total !== 0).length;
+    const sebelum = dimulai();
+    const r = await kunjungi({ ...siswa, ...anonA });
+    assert.deepEqual([r.urutan, r.aksi.aksi, r.siapa.anon], [["/api/latihan/klaim"], "pesan", ANON_A]);
+    assert.equal(dimulai(), sebelum);
+
+    fake.rpcHandlers.latihan_klaim_anon = asli;
+    laju.set(`latihan-klaim:siswa:${SISWA}`, { jumlah: BATAS_LAJU_LATIHAN.klaim.perPemilik, jendela: 3600 });
+    const ditahan = await klaim({ ...siswa, ...anonA });
+    const mentor = await klaim({ sesi: { userId: MENTOR, role: "mentor" }, ...anonA });
+    assert.deepEqual([ditahan.status, mentor.status], [429, 403]);
+    for (const x of [ditahan, mentor]) assert.equal(x.res.headers.get("set-cookie"), null);
+  });
+
+  it("klaim lalu logout: pengunjung baru dihitung pada batas per IP; token lama tetap habis jatahnya", async () => {
+    await mulai(anonA);
+    await klaim({ ...siswa, ...anonA });
+    const { GET } = await import("@/app/api/auth/logout/route");
+    await GET(new NextRequest("http://localhost/api/auth/logout"));
+    assert.equal((await mulai(anonA)).body.kode, "kuota_habis");
+
+    const baru = await mulai({});
+    assert.equal(baru.status, 200);
+    assert.match(baru.res.headers.get("set-cookie") ?? "", new RegExp(`^${COOKIE_ANON_LATIHAN}=`));
+    const kunci = [...laju.keys()].find((k) => k.startsWith("latihan-anon-baru:ip:"))!;
+    assert.equal(laju.get(kunci)!.jumlah, 1);
+    laju.set(kunci, { jumlah: BATAS_ANON_BARU.perIp, jendela: BATAS_ANON_BARU.jendelaDetik });
+    assert.equal((await mulai({})).status, 429);
   });
 });
 
@@ -753,5 +847,102 @@ describe("migrasi (statis)", () => {
 
   it("schema.sql memuat salinan migrasi yang sama", () => {
     assert.ok(readFileSync("db/schema.sql", "utf8").replace(/\r\n/g, "\n").endsWith(sql));
+  });
+});
+
+// ---- B2: sisa kuota & data halaman siswa --------------------------------------
+
+const kuota = async (siapa: Siapa) => hasil(await rute.kuota.GET(permintaan(siapa)));
+/** Kuki & header seperti yang diterima server component. */
+const dariHalaman = (siapa: Siapa) => {
+  const r = permintaan(siapa);
+  return { kuki: r.cookies, kepala: r.headers };
+};
+
+describe("GET /api/latihan/kuota", () => {
+  it("pengunjung baru: sisa penuh, tanpa cookie baru, tanpa memanggil latihan_mulai", async () => {
+    const r = await kuota({});
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.kuota, { terpakai: 0, batas: KUOTA_LATIHAN.ANON, sisa: KUOTA_LATIHAN.ANON });
+    assert.equal(r.res.headers.get("set-cookie"), null);
+    assert.equal(r.res.headers.get("cache-control"), "private, no-store");
+    assert.equal(panggilan("latihan_mulai").length, 0);
+  });
+
+  it("menghitung pemakaian per pemilik tanpa membuat sesi, juga saat ada sesi berjalan", async () => {
+    await mulai(anonA);
+    assert.deepEqual((await kuota(anonA)).body.kuota, { terpakai: 1, batas: 1, sisa: 0 });
+    isiSesi(3, "siswa", SISWA);
+    assert.deepEqual((await kuota(siswa)).body.kuota, { terpakai: 3, batas: 7, sisa: 4 });
+    isiSesi(9, "siswa", SISWA);
+    assert.equal((await kuota(siswa)).body.kuota.sisa, 0);
+    assert.equal(db.latihan_sesi.length, 13);
+    assert.ok(panggilan("latihan_mulai").slice(1).every((p) => p.args.p_batas_total === 0));
+  });
+
+  it("flag mati = 404; memakai batas laju atomik", async () => {
+    await kuota(anonA);
+    assert.ok([...laju.keys()].some((k) => k === `latihan-baca:anon:${ANON_A}`));
+    laju.set(`latihan-baca:anon:${ANON_A}`, { jumlah: BATAS_LAJU_LATIHAN.baca.perPemilik, jendela: 3600 });
+    assert.equal((await kuota(anonA)).status, 429);
+    process.env.LATIHAN_SISWA_AKTIF = "";
+    assert.equal((await kuota(anonA)).status, 404);
+  });
+});
+
+describe("data halaman pilih subtes", () => {
+  it("hanya subtes SNBT (tps & literasi), urut; sisa kuota ikut", async () => {
+    const { kuki, kepala } = dariHalaman({});
+    const r = await halaman.muatHalamanPilih(kuki, kepala);
+    assert.ok(r.status === "ok");
+    assert.deepEqual(r.subtes.map((s) => s.nama), ["Penalaran Umum", "Literasi"]);
+    assert.deepEqual([r.kuota.sisa, r.siswa, r.perluKlaim], [1, false, false]);
+  });
+
+  it("perluKlaim hanya untuk siswa login yang masih membawa cookie anonim", async () => {
+    const cek = async (siapa: Siapa) => {
+      const { kuki, kepala } = dariHalaman(siapa);
+      const r = await halaman.muatHalamanPilih(kuki, kepala);
+      assert.ok(r.status === "ok");
+      return [r.siswa, r.perluKlaim];
+    };
+    assert.deepEqual(await cek(anonA), [false, false]);
+    assert.deepEqual(await cek(siswa), [true, false]);
+    assert.deepEqual(await cek({ ...siswa, ...anonA }), [true, true]);
+    assert.deepEqual(await cek({ sesi: { userId: MENTOR, role: "mentor" }, ...anonA }), [false, false]);
+  });
+});
+
+describe("data halaman latihan (muatan RSC)", () => {
+  const muat = async (siapa: Siapa, sesiId: string) => {
+    const { kuki, kepala } = dariHalaman(siapa);
+    return halaman.muatHalamanSesi(kuki, kepala, sesiId);
+  };
+
+  it("soal belum dijawab tidak membawa kunci, pembahasan, atau gambar pembahasan", async () => {
+    const sesi = (await mulai(anonA)).body.sesiId;
+    const awal = await muat(anonA, sesi);
+    assert.ok(awal.status === "ok");
+    assert.equal(awal.sesi.soal.length, 3);
+    const kirim = JSON.stringify(awal);
+    assert.doesNotMatch(kirim, /RAHASIA|BOCOR|pembahasan|"kunci"/);
+    assert.ok(!ditandatangani.includes("pembahasan.png"));
+
+    await jawab(anonA, sesi, MAJEMUK, { per_baris: { p1: 0, p2: 1 } });
+    const lanjut = await muat(anonA, sesi);
+    assert.ok(lanjut.status === "ok");
+    const isi = JSON.stringify(lanjut);
+    assert.match(isi, /RAHASIA-2 pembahasan/);
+    assert.doesNotMatch(isi, /RAHASIA-1|RAHASIA-3/);
+    for (const s of lanjut.sesi.soal) assert.equal(s.hasil === null, s.soalId !== MAJEMUK);
+  });
+
+  it("bukan pemilik / id ngawur = tidak_ada; flag batas laju dihormati", async () => {
+    const sesi = (await mulai(anonA)).body.sesiId;
+    for (const [siapa, id] of [[{}, sesi], [{ anon: ANON_B }, sesi], [anonA, "bukan-uuid"], [anonA, uuid(9)]] as const) {
+      assert.equal((await muat(siapa, id)).status, "tidak_ada");
+    }
+    laju.set(`latihan-baca:anon:${ANON_A}`, { jumlah: BATAS_LAJU_LATIHAN.baca.perPemilik, jendela: 3600 });
+    assert.equal((await muat(anonA, sesi)).status, "terlalu_sering");
   });
 });

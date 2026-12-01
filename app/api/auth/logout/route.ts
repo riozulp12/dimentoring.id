@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { clearReturnToCookie } from "@/lib/auth/returnToCookie";
+import { hapusCookieAnon } from "@/lib/latihan/cookieAnon";
 
 /**
  * Logout — hapus session cookie, redirect ke landing page. Dipakai sebagai
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
     maxAge: 0,
   });
   clearReturnToCookie(response);
+  hapusCookieAnon(response);
 
   return response;
 }

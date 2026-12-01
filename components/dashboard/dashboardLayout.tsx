@@ -17,6 +17,8 @@ type DashboardLayoutProps = {
   menuItems: AccountMenuItem[];
   /** Level gamifikasi referral (mis. "Rookie Referrer") — ditampilkan di item "Profil" dropdown akun. */
   referralLevel?: string | null;
+  /** Saklar Latihan Siswa, dibaca server (menu sidebar siswa). */
+  latihanAktif?: boolean;
   children: React.ReactNode;
 };
 
@@ -28,6 +30,7 @@ function DashboardChrome({
   avatarUrl,
   menuItems,
   referralLevel,
+  latihanAktif,
   children,
 }: DashboardLayoutProps) {
   // Mobile: drawer show/hide penuh. Desktop: collapse ke icon-only. Satu
@@ -52,6 +55,7 @@ function DashboardChrome({
         isOpen={mobileOpen}
         collapsed={collapsed}
         onClose={() => setMobileOpen(false)}
+        latihanAktif={latihanAktif}
       />
       <Header
         title={title}
@@ -80,6 +84,7 @@ export default function DashboardLayout({
   avatarUrl,
   menuItems,
   referralLevel,
+  latihanAktif,
   children,
 }: DashboardLayoutProps) {
   return (
@@ -92,6 +97,7 @@ export default function DashboardLayout({
         avatarUrl={avatarUrl}
         menuItems={menuItems}
         referralLevel={referralLevel}
+        latihanAktif={latihanAktif}
       >
         {children}
       </DashboardChrome>

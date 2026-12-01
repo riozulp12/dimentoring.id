@@ -85,11 +85,11 @@ async function catatLaju(kunci: string, batas: number, jendelaDetik: number): Pr
   return data;
 }
 
-const ipTersamar = (request: NextRequest) => hashIp(ambilIp(request) ?? "tidak-diketahui");
+const ipTersamar = (request: Pick<NextRequest, "headers">) => hashIp(ambilIp(request) ?? "tidak-diketahui");
 
 /** null = boleh lanjut; selain itu respons 429/500 yang harus dikembalikan. */
 export async function tahanLaju(
-  request: NextRequest,
+  request: Pick<NextRequest, "headers">,
   aksi: keyof typeof BATAS_LAJU_LATIHAN,
   pemilik: Pemilik | null,
 ): Promise<NextResponse | null> {

@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
+import { notFound } from "next/navigation";
+import PilihSubtes from "@/components/latihan/PilihSubtes";
+import Terhalang from "@/components/latihan/Terhalang";
+import Footer from "@/components/sections/Footer";
+import Navbar from "@/components/ui/Navbar";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
+import { muatHalamanPilih } from "@/lib/latihan/halaman";
+import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
+
+export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id" };
+// Saklar dibaca per permintaan, bukan dibekukan saat build.
+export const dynamic = "force-dynamic";
+
+export default async function LatihanPage() {
+  if (!isLatihanSiswaAktif()) notFound();
+  const [kuki, kepala] = await Promise.all([cookies(), headers()]);
+  const session = verifySessionToken(kuki.get(SESSION_COOKIE_NAME)?.value);
+  const [navbarProps, data] = await Promise.all([getNavbarProps(session), muatHalamanPilih(kuki, kepala)]);
+
+  return (
+    <div className="flex w-full flex-col">
+      <Navbar {...navbarProps} />
+      <main className="mx-auto flex min-h-[60vh] w-full max-w-[720px] flex-col gap-4 px-4 py-8 sm:px-6">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold text-black">Latihan Soal</h1>
+          <p className="text-base text-muted">Pilih satu subtes. Tiap latihan berisi 5 soal, lengkap dengan pembahasan.</p>
+        </div>
+        {data.status === "ok" ? (
+          <PilihSubtes subtes={data.subtes} kuota={data.kuota} siswa={data.siswa} perluKlaim={data.perluKlaim} />
+        ) : (
+          <Terhalang status={data.status} />
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}

@@ -8,18 +8,20 @@ import { LABEL_KESULITAN, LABEL_TIPE } from "@/lib/shared/studio-soal/formSoal";
 import { LABEL_STATUS_SOAL, type StatusSoal } from "@/lib/shared/studio-soal/studioMentor";
 import { penandaGambar, petaGambarSoal, type MediaTampil } from "@/lib/shared/studio-soal/gambar";
 import type { BlokStimulus, TipeSoal } from "@/lib/shared/studio-soal/tipe";
+import type { JawabanSiswa } from "@/lib/shared/latihan/klien";
 
 /**
  * Satu soal seperti dilihat siswa (bacaan, redaksi, pilihan/pernyataan/kotak
  * isian). Murni presentasi: tanpa data fetching.
  *
  *  - mode "siswa": jenis prop TIDAK memuat kunci & pembahasan, dan cabang ini
- *    hanya meneruskan tipe, redaksi, dan konten. Jawaban hanya state lokal.
+ *    hanya meneruskan tipe, redaksi, dan konten. Jawaban disimpan lokal dan
+ *    dilaporkan lewat `onUbah`; `terkunci` + `jawaban` untuk soal yang sudah dijawab.
  *  - mode "admin": metadata + coba jawab & periksa (nilaiJawaban, di browser,
  *    untuk pratinjau saja) + tombol buka kunci & pembahasan.
  *
- * Belum dipakai layar siswa sungguhan; di sana kunci tidak boleh ikut terkirim
- * dari server, bukan sekadar tidak dirender.
+ * Di layar siswa (components/latihan) kunci tidak ikut terkirim dari server,
+ * bukan sekadar tidak dirender.
  */
 
 type Obj = Record<string, unknown>;
@@ -53,8 +55,14 @@ interface PropsBersama {
   /** Gambar yang alamatnya sudah diselesaikan server, per media_id. Komponen tidak memanggil Storage. */
   media?: Record<string, MediaTampil>;
 }
+interface PropsJawaban {
+  /** Isian awal (dibaca sekali saat soal dipasang). */
+  jawaban?: unknown;
+  onUbah?: (jawaban: JawabanSiswa) => void;
+  terkunci?: boolean;
+}
 export type PropsTampilanSoal =
-  | (PropsBersama & { mode: "siswa"; soal: SoalSiswa; metadata?: never })
+  | (PropsBersama & PropsJawaban & { mode: "siswa"; soal: SoalSiswa; metadata?: never })
   | (PropsBersama & { mode: "admin"; soal: SoalAdminTampil; metadata: MetadataSoal; awalTampilKunci?: boolean });
 
 const daftar = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -62,7 +70,18 @@ const daftar = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 export default function TampilanSoal(props: PropsTampilanSoal) {
   if (props.mode === "siswa") {
     const { tipe, redaksi, konten } = props.soal;
-    return <LembarSiswa tipe={tipe} redaksi={redaksi} konten={konten} stimulus={props.stimulus ?? null} media={props.media} />;
+    return (
+      <LembarSiswa
+        tipe={tipe}
+        redaksi={redaksi}
+        konten={konten}
+        stimulus={props.stimulus ?? null}
+        media={props.media}
+        jawaban={props.jawaban}
+        onUbah={props.onUbah}
+        terkunci={props.terkunci}
+      />
+    );
   }
   const m = props.metadata;
   const baris: [string, string][] = [
@@ -102,7 +121,10 @@ function LembarSiswa({
   konten,
   stimulus,
   media,
-}: {
+  jawaban,
+  onUbah,
+  terkunci = false,
+}: PropsJawaban & {
   tipe: string;
   redaksi: string;
   konten: Obj;
@@ -113,12 +135,27 @@ function LembarSiswa({
   const diSoal = new Set(penandaGambar(redaksi));
   const semua = petaGambarSoal(konten, media);
   const gambar = semua && Object.fromEntries(Object.entries(semua).filter(([kode]) => diSoal.has(kode)));
-  const [opsi, setOpsi] = useState<string | null>(null);
-  const [perBaris, setPerBaris] = useState<Record<string, number>>({});
-  const [isian, setIsian] = useState<Record<string, string>>({});
+  const awal = (jawaban ?? {}) as { opsi?: string; per_baris?: Record<string, number>; rumpang?: Record<string, string> };
+  const [opsi, setOpsi] = useState<string | null>(awal.opsi ?? null);
+  const [perBaris, setPerBaris] = useState<Record<string, number>>(awal.per_baris ?? {});
+  const [isian, setIsian] = useState<Record<string, string>>(awal.rumpang ?? {});
+  const pilihOpsi = (label: string) => {
+    setOpsi(label);
+    onUbah?.({ opsi: label });
+  };
+  const pilihBaris = (id: string, kolom: number) => {
+    const baru = { ...perBaris, [id]: kolom };
+    setPerBaris(baru);
+    onUbah?.({ per_baris: baru });
+  };
+  const isiRumpang = (id: string, nilai: string) => {
+    const baru = { ...isian, [id]: nilai };
+    setIsian(baru);
+    onUbah?.({ rumpang: baru });
+  };
   const label = daftar<string>(konten.label_kolom);
   const jenisRumpang = new Map(daftar<{ id: string; jenis: string }>(konten.rumpang).map((r) => [r.id, r.jenis]));
-  const tombol = (aktif: boolean) => (aktif ? "border-primary bg-primary-soft" : "border-line bg-white hover:border-primary");
+  const tombol = (aktif: boolean) => (aktif ? "border-primary bg-primary-soft" : "border-line bg-white enabled:hover:border-primary");
 
   return (
     <div className="flex flex-col gap-4">
@@ -138,10 +175,12 @@ function LembarSiswa({
                   jenisRumpang.has(id) ? (
                     <input
                       value={isian[id] ?? ""}
-                      onChange={(e) => setIsian((p) => ({ ...p, [id]: e.target.value }))}
+                      onChange={(e) => isiRumpang(id, e.target.value)}
+                      disabled={terkunci}
+                      maxLength={200}
                       inputMode={jenisRumpang.get(id) === "angka" ? "decimal" : "text"}
                       aria-label={`Jawaban kotak ${id}`}
-                      className="mx-1 w-28 rounded-[8px] border border-subtle px-2 py-0.5 text-sm outline-none focus:border-primary"
+                      className="mx-1 w-28 rounded-[8px] border border-subtle px-2 py-2 text-base outline-none focus:border-primary disabled:bg-surface-muted"
                     />
                   ) : null
               : undefined
@@ -157,8 +196,9 @@ function LembarSiswa({
               type="button"
               role="radio"
               aria-checked={opsi === o.label}
-              onClick={() => setOpsi(o.label)}
-              className={`flex items-start gap-3 rounded-[12px] border px-3 py-2 text-left text-sm transition-colors ${tombol(opsi === o.label)}`}
+              onClick={() => pilihOpsi(o.label)}
+              disabled={terkunci}
+              className={`flex min-h-12 items-start gap-3 rounded-[12px] border px-3 py-3 text-left text-sm transition-colors ${tombol(opsi === o.label)}`}
             >
               <span className="font-medium">{o.label}.</span>
               <TeksKaya teks={o.teks} className="flex-1" sebaris />
@@ -182,8 +222,9 @@ function LembarSiswa({
                     type="button"
                     role="radio"
                     aria-checked={perBaris[p.id] === k}
-                    onClick={() => setPerBaris((prev) => ({ ...prev, [p.id]: k }))}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    onClick={() => pilihBaris(p.id, k)}
+                    disabled={terkunci}
+                    className={`min-h-11 rounded-full border px-5 py-2 text-sm font-medium transition-colors ${
                       perBaris[p.id] === k ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-black"
                     }`}
                   >
