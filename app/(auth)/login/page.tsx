@@ -6,6 +6,7 @@ import Link from "next/link";
 import Button from "@/components/ui/Button";
 import InputField from "@/components/ui/InputField";
 import Mascot from "@/components/ui/Mascot";
+import BelumTerverifikasi from "@/components/auth/BelumTerverifikasi";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { signInWithGoogleIdToken } from "@/lib/auth/signInWithGoogleIdToken";
@@ -43,6 +44,8 @@ function LoginPageInner() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Akun baru yang belum mengklik tautan verifikasi.
+  const [belumVerifikasi, setBelumVerifikasi] = useState(false);
 
   useEffect(() => {
     document.title = "Login | Dimentoring.id";
@@ -66,6 +69,7 @@ function LoginPageInner() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
+    setBelumVerifikasi(false);
     setIsSubmitting(true);
 
     try {
@@ -82,6 +86,12 @@ function LoginPageInner() {
         }),
       });
       const json = await response.json();
+
+      if (json.reason === "email_belum_terverifikasi") {
+        setBelumVerifikasi(true);
+        setIsSubmitting(false);
+        return;
+      }
 
       if (!response.ok || !json.success) {
         setSubmitError(json.error ?? "Gagal login. Coba lagi nanti.");
@@ -187,6 +197,7 @@ function LoginPageInner() {
                   value={email}
                   onChange={(event) => {
                     setSubmitError(null);
+                    setBelumVerifikasi(false);
                     setEmail(event.target.value);
                   }}
                 />
@@ -223,6 +234,8 @@ function LoginPageInner() {
                 </div>
               </div>
             </div>
+
+            {belumVerifikasi ? <BelumTerverifikasi email={email.trim()} lanjut={returnToPath ?? undefined} /> : null}
 
             {submitError ? (
               <p className="w-full text-center text-xs leading-[1.5] tracking-[-0.24px] text-[#E70A0A] sm:text-sm sm:tracking-[-0.28px]">

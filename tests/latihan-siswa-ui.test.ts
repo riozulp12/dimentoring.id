@@ -234,6 +234,7 @@ const propsPilih = (sisa: number, siswa = false, lain: Record<string, unknown> =
   perluKlaim: false,
   berjalan: [],
   adaJawaban: false,
+  perluVerifikasi: false,
   ...lain,
 });
 const KARTU_MASUK = "./components/latihan/KartuMasuk.tsx";

@@ -12,6 +12,12 @@ import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { linkPendingAssessment } from "@/lib/assessment/linkPendingAssessment";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
 import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
+import { periksaTurnstile, turnstileAktif } from "@/lib/auth/turnstile";
+import { buatTokenVerifikasi, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
+import { kirimTautanVerifikasi } from "@/lib/email/kirimEmailVerifikasi";
+import { catatLaju } from "@/lib/latihan/http";
+import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
+import { JEDA_KIRIM_ULANG_DETIK } from "@/lib/shared/verifikasiEmail";
 
 /**
  * Register API — PRD Bagian 7.0.2 DIREVISI TOTAL (Agustus 2026): "Akun Dulu,
@@ -26,8 +32,9 @@ import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
  * dipakai bareng app/api/auth/google-callback/route.ts secara paralel, bukan
  * dipanggil dari situ — akun Google dibuat langsung di rute itu).
  *
- * BR-15 (direvisi September 2026, Bagian 7.0.3): verifikasi akun DITUNDA ke Fase 2.
- * Akun langsung dibuat berstatus `verified`, tanpa generate/kirim verification token.
+ * BR-15: tanpa saklar, akun langsung `verified` tanpa email apa pun. Saklar
+ * VERIFIKASI_EMAIL_AKTIF (lib/auth/verifikasiEmail.ts) menahan sesi sampai tautan di
+ * email diklik. Turnstile (lib/auth/turnstile.ts) aktif bila kedua kuncinya terpasang.
  */
 
 interface RegisterRequestBody {
@@ -45,14 +52,16 @@ interface RegisterRequestBody {
   /** Path internal tujuan setelah onboarding (alur "Daftar Sekarang" kelas) —
    * dititipkan ke cookie, lihat lib/auth/returnToCookie.ts. Divalidasi di sana. */
   returnTo?: string;
+  /** Token widget Turnstile (sekali pakai). */
+  captchaToken?: unknown;
 }
 
 function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function errorResponse(message: string, status: number) {
-  return NextResponse.json({ success: false, error: message }, { status });
+function errorResponse(message: string, status: number, kode?: string) {
+  return NextResponse.json({ success: false, error: message, kode }, { status });
 }
 
 export async function POST(request: NextRequest) {
@@ -75,6 +84,16 @@ export async function POST(request: NextRequest) {
   if (!body.password || body.password.length < 8) {
     return errorResponse("Password minimal 8 karakter.", 400);
   }
+
+  // ---- Pemeriksaan keamanan (Turnstile), sebelum menulis apa pun ----
+  if (turnstileAktif()) {
+    const hasil = await periksaTurnstile(body.captchaToken, ambilIp(request));
+    if (hasil === "gagal") {
+      return errorResponse("Pemeriksaan keamanan sedang tidak bisa dihubungi. Coba lagi sebentar, ya.", 503, "captcha");
+    }
+    if (hasil === "ditolak") return errorResponse("Pemeriksaan keamanan belum berhasil. Coba lagi, ya.", 400, "captcha");
+  }
+  const perluVerifikasi = verifikasiEmailAktif();
 
   const warnings: string[] = [];
 
@@ -105,7 +124,8 @@ export async function POST(request: NextRequest) {
         nama: namaLengkap,
         email,
         password_hash: passwordHash,
-        status_verifikasi_akun: "verified",
+        // Verifikasi aktif: akun menunggu klik tautan; selain itu langsung verified (BR-15).
+        status_verifikasi_akun: perluVerifikasi ? "unverified" : "verified",
         kode_referral: ownReferralCode,
         utm_source: utmSource,
         utm_campaign: utmCampaign,
@@ -190,6 +210,35 @@ export async function POST(request: NextRequest) {
   // diisi sebelum akun ini dibuat, supaya usahanya tidak hilang percuma.
   const trialId = request.cookies.get(TRIAL_COOKIE_NAME)?.value ?? null;
   await linkPendingAssessment(body.pendingAssessmentId, trialId, userId);
+
+  // ---- Verifikasi email aktif: tanpa sesi sampai tautan di email diklik. ----
+  if (perluVerifikasi) {
+    const token = await buatTokenVerifikasi(userId, "daftar");
+    if (!token) {
+      // Tanpa token akun ini tidak akan pernah bisa diverifikasi: batalkan.
+      await rollbackUser();
+      return errorResponse("Gagal menyiapkan verifikasi email. Coba lagi nanti.", 500);
+    }
+    // Mulai jeda kirim ulang untuk alamat ini (gagal mencatat tidak menggagalkan daftar).
+    await catatLaju(`verifikasi-jeda:${hashIp(email)}`, 1, JEDA_KIRIM_ULANG_DETIK);
+    const emailTerkirim = await kirimTautanVerifikasi({
+      email,
+      nama: namaLengkap,
+      token,
+      lanjut: body.returnTo,
+      asal: request.nextUrl.origin,
+    });
+    return NextResponse.json(
+      {
+        success: true,
+        perluVerifikasi: true,
+        email,
+        emailTerkirim,
+        warnings: warnings.length > 0 ? warnings : undefined,
+      },
+      { status: 201 },
+    );
+  }
 
   // ---- Auto-login (PRD 7.0.2: "TIDAK perlu login manual lagi setelah register").
   // Role belum ditentukan — session sementara "unassigned" sampai /lengkapi-profil

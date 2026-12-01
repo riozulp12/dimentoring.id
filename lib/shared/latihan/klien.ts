@@ -30,6 +30,7 @@ export type AksiMulai =
   | { aksi: "masuk" }
   | { aksi: "paket" }
   | { aksi: "batas_akun"; teks: string }
+  | { aksi: "verifikasi"; teks: string }
   | { aksi: "pesan"; teks: string };
 
 type Obj = Record<string, unknown>;
@@ -43,6 +44,7 @@ export function tafsirMulai(status: number, body: unknown): AksiMulai {
   if (b.kode === "kuota_habis") return { aksi: b.perluLogin === true ? "masuk" : "paket" };
   if (b.kode === "batas_pengunjung_baru") return { aksi: "masuk" };
   if (b.kode === "batas_akun_baru" && typeof b.error === "string") return { aksi: "batas_akun", teks: b.error };
+  if (b.kode === "email_belum_terverifikasi" && typeof b.error === "string") return { aksi: "verifikasi", teks: b.error };
   if (b.kode === "soal_belum_tersedia") return { aksi: "pesan", teks: PESAN_STOK_KOSONG };
   return { aksi: "pesan", teks: typeof b.error === "string" ? b.error : PESAN_GAGAL };
 }
@@ -72,7 +74,8 @@ export function buatAlurLatihan({ ambil, perluKlaim }: { ambil: Ambil; perluKlai
       if (r?.status === 200) return true;
       berjalan = null;
       const aksi = r ? tafsirMulai(r.status, r.body) : null;
-      return aksi?.aksi === "batas_akun" ? aksi : { aksi: "pesan", teks: PESAN_KLAIM_GAGAL };
+      const khusus = aksi?.aksi === "batas_akun" || aksi?.aksi === "verifikasi";
+      return khusus ? aksi : { aksi: "pesan", teks: PESAN_KLAIM_GAGAL };
     });
     return berjalan;
   }

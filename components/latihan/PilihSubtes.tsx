@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import KartuBatasAkun from "@/components/latihan/KartuBatasAkun";
+import BannerVerifikasi from "@/components/latihan/BannerVerifikasi";
 import KartuMasuk from "@/components/latihan/KartuMasuk";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SisaKuota } from "@/lib/latihan/server";
@@ -16,6 +17,7 @@ export default function PilihSubtes({
   perluKlaim,
   berjalan,
   adaJawaban,
+  perluVerifikasi,
 }: {
   subtes: SubtesPilihan[];
   kuota: SisaKuota;
@@ -23,9 +25,11 @@ export default function PilihSubtes({
   perluKlaim: boolean;
   berjalan: SesiBerjalan[];
   adaJawaban: boolean;
+  perluVerifikasi: boolean;
 }) {
   const router = useRouter();
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
+  const [ditolakVerifikasi, setDitolakVerifikasi] = useState(false);
   const [batasAkun, setBatasAkun] = useState<string | null>(null);
   const [kosong, setKosong] = useState<{ id: string; teks: string } | null>(null);
   const [memuatId, setMemuatId] = useState<string | null>(null);
@@ -41,6 +45,7 @@ export default function PilihSubtes({
       if (batal) return;
       if (hasil === true) router.refresh();
       else if (hasil.aksi === "batas_akun") setBatasAkun(hasil.teks);
+      else if (hasil.aksi === "verifikasi") setDitolakVerifikasi(true);
     });
     return () => {
       batal = true;
@@ -64,6 +69,7 @@ export default function PilihSubtes({
     if (r.aksi === "masuk") setMintaMasuk(true);
     else if (r.aksi === "kosong") setKosong({ id: s.id, teks: r.teks });
     else if (r.aksi === "batas_akun") setBatasAkun(r.teks);
+    else if (r.aksi === "verifikasi") setDitolakVerifikasi(true);
     else setPesan(r.teks);
     setMemuatId(null);
   }
@@ -100,6 +106,8 @@ export default function PilihSubtes({
           </Link>
         </p>
       ) : null}
+
+      {perluVerifikasi || ditolakVerifikasi ? <BannerVerifikasi /> : null}
 
       {batasAkun ? <KartuBatasAkun teks={batasAkun} /> : null}
 

@@ -10,6 +10,7 @@ import {
 import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
+import { menungguVerifikasiDaftar, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 
 /**
  * Login API — PRD Bagian 7.0.1 (Login) & Bagian 7.0.6 (multi-role).
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
   // ---- Cari user & verifikasi password (pesan error SENGAJA generik, lihat di bawah) ----
   const { data: user, error: userQueryError } = await supabaseServer
     .from("users")
-    .select("id, email, password_hash, profiling_selesai")
+    .select("id, email, password_hash, profiling_selesai, status_verifikasi_akun")
     .eq("email", email)
     .maybeSingle();
 
@@ -81,6 +82,14 @@ export async function POST(request: NextRequest) {
 
   if (!user || !passwordValid) {
     return errorResponse("Email atau password salah.", 401);
+  }
+
+  // Hanya akun yang didaftarkan saat verifikasi aktif dan belum mengklik tautannya
+  // (diperiksa sesudah password benar, supaya tidak membocorkan keberadaan akun).
+  if (verifikasiEmailAktif()) {
+    const menunggu = await menungguVerifikasiDaftar(user.id as string, user.status_verifikasi_akun);
+    if (menunggu === "gagal") return errorResponse("Gagal memproses login. Coba lagi nanti.", 500);
+    if (menunggu) return errorResponse("Emailmu belum diverifikasi.", 403, { reason: "email_belum_terverifikasi" });
   }
 
   const previousSession = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);

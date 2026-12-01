@@ -12,6 +12,7 @@ import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
 import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
 import { verifikasiTokenGoogle } from "@/lib/auth/verifikasiTokenGoogle";
+import { menungguVerifikasiDaftar, tandaiTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 
 /**
  * Bridge "Google OAuth sukses -> session aplikasi kita" — dipanggil dari
@@ -45,6 +46,24 @@ function errorResponse(message: string, status: number, extra?: Record<string, u
   return NextResponse.json({ success: false, error: message, ...extra }, { status });
 }
 
+/**
+ * Masuk Google membuktikan pemilik email. Bila akunnya daftar-email yang belum
+ * pernah diverifikasi, password yang dipasang pendaftar dibuang dulu: bisa jadi
+ * bukan pemilik email ini yang mendaftarkannya. Gagal = akun tetap belum terbukti.
+ */
+async function buktikanLewatGoogle(userId: string, statusAkun: unknown): Promise<void> {
+  const menunggu = await menungguVerifikasiDaftar(userId, statusAkun);
+  if (menunggu === "gagal") return;
+  if (menunggu) {
+    const { error } = await supabaseServer.from("users").update({ password_hash: null }).eq("id", userId);
+    if (error) {
+      console.error("[google-callback] buang password akun belum terverifikasi gagal:", error);
+      return;
+    }
+  }
+  await tandaiTerbukti(userId);
+}
+
 export async function POST(request: NextRequest) {
   let body: GoogleCallbackBody;
   try {
@@ -66,7 +85,7 @@ export async function POST(request: NextRequest) {
 
   const { data: existingUser, error: userQueryError } = await supabaseServer
     .from("users")
-    .select("id, profiling_selesai")
+    .select("id, profiling_selesai, status_verifikasi_akun")
     .eq("email", email)
     .maybeSingle();
 
@@ -81,6 +100,7 @@ export async function POST(request: NextRequest) {
   if (existingUser) {
     userId = existingUser.id as string;
     profilingSelesai = existingUser.profiling_selesai as boolean;
+    if (verifikasiEmailAktif()) await buktikanLewatGoogle(userId, existingUser.status_verifikasi_akun);
   } else {
     // ---- Belum pernah daftar -> buat akun baru (register implisit). ----
     const namaLengkap = identitas.nama || email.split("@")[0];

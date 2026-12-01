@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { hashPassword } from "@/lib/auth/password";
 import { consumePasswordResetToken, validatePasswordResetToken } from "@/lib/auth/passwordResetToken";
+import { tandaiTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 
 /**
  * Submit password baru lewat link Reset Password — PRD Bagian 7.0.3 lanjutan
@@ -49,6 +50,8 @@ export async function POST(request: NextRequest) {
   }
 
   await consumePasswordResetToken(token);
+  // Tautan reset datang lewat email: sekaligus bukti kepemilikan email.
+  if (verifikasiEmailAktif()) await tandaiTerbukti(validation.userId);
 
   return NextResponse.json({ success: true });
 }

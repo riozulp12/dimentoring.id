@@ -5,6 +5,8 @@ import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
 import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, JENDELA_LAJU_DETIK } from "@/lib/shared/latihan/kuota";
 import type { Pemilik } from "@/lib/latihan/identitas";
 import { kuotaLatihan } from "@/lib/latihan/server";
+import { emailTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
+import { PESAN_PERLU_VERIFIKASI } from "@/lib/shared/verifikasiEmail";
 
 /** Bentuk respons & penjaga bersama rute /api/latihan/*. Tidak ada respons yang boleh di-cache. */
 
@@ -73,7 +75,7 @@ export async function bacaBody(request: NextRequest): Promise<Record<string, unk
 }
 
 /** Hitung & catat secara atomik di database (db/add_latihan_siswa.sql). Galat = tidak diloloskan. */
-async function catatLaju(kunci: string, batas: number, jendelaDetik: number): Promise<boolean | "gagal"> {
+export async function catatLaju(kunci: string, batas: number, jendelaDetik: number): Promise<boolean | "gagal"> {
   const { data, error } = await supabaseServer.rpc("latihan_batas_laju", {
     p_kunci: kunci,
     p_batas: batas,
@@ -105,6 +107,14 @@ export async function tahanLaju(
     if (!boleh) return gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
   }
   return null;
+}
+
+/** Saat verifikasi email aktif, latihan butuh email akun yang terbukti. null = boleh. */
+export async function tahanBelumTerverifikasi(siswaId: string): Promise<NextResponse | null> {
+  if (!verifikasiEmailAktif()) return null;
+  const terbukti = await emailTerbukti(siswaId);
+  if (terbukti === "gagal") return galatServer();
+  return terbukti ? null : gagal(PESAN_PERLU_VERIFIKASI, 403, { kode: "email_belum_terverifikasi" });
 }
 
 /**
