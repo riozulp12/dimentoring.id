@@ -87,6 +87,29 @@ export function buatEmailResetPassword(isi: IsiEmailResetPassword, opsi: OpsiTam
   return { subjek: SUBJEK_RESET_PASSWORD, html, teks };
 }
 
+// ---- Verifikasi email pendaftaran -------------------------------------------
+
+export interface IsiEmailVerifikasi {
+  nama: string;
+  tautan: string;
+}
+
+export const SUBJEK_VERIFIKASI = "Verifikasi email Dimentoring";
+
+export function buatEmailVerifikasi(isi: IsiEmailVerifikasi, opsi: OpsiTampilanEmail = {}): HasilEmail {
+  const { html, teks } = renderEmailLayout({
+    namaEvent: "Verifikasi Email",
+    paragrafPendukung: "Satu langkah lagi sebelum akunmu siap dipakai.",
+    namaPenerima: isi.nama,
+    pembuka: "Klik tombol di bawah untuk memastikan email ini memang milikmu.",
+    isi: [{ label: "Masa berlaku tautan", nilai: "24 jam" }],
+    tombol: { label: "Verifikasi Email", url: isi.tautan },
+    catatan: "Kalau kamu tidak mendaftar di Dimentoring, abaikan saja email ini dan jangan klik tombolnya.",
+    asetBaseUrl: opsi.asetBaseUrl,
+  });
+  return { subjek: SUBJEK_VERIFIKASI, html, teks };
+}
+
 // ---- Pembayaran berhasil -> Siswa (bukti pembayaran) ------------------------
 // Dikirim dari lib/email/kirimEmailPembayaranBerhasil.ts lewat
 // lib/notifikasi/pembayaranBerhasil.ts, hanya pada eksekusi PERTAMA setelah lunas.

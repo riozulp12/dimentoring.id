@@ -29,5 +29,11 @@ export const BATAS_LAJU_LATIHAN = {
   klaim: { perPemilik: 20, perIp: 120 },
 } as const;
 
+/**
+ * Akun siswa BARU (belum pernah punya sesi latihan) per IP, dihitung pada pemakaian pertamanya:
+ * penahan akun buatan massal untuk menambah jatah. Jendela tetap per jam dan per hari.
+ */
+export const BATAS_AKUN_BARU = { perJam: 5, perHari: 15 } as const;
+
 /** Identitas anonim BARU per IP: penahan pengurasan bank soal dengan membuang cookie. */
 export const BATAS_ANON_BARU = { perIp: 30,jendelaDetik: 24 * 60 * 60 } as const;

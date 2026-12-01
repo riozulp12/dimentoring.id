@@ -234,6 +234,7 @@ const propsPilih = (sisa: number, siswa = false, lain: Record<string, unknown> =
   perluKlaim: false,
   berjalan: [],
   adaJawaban: false,
+  perluVerifikasi: false,
   ...lain,
 });
 const KARTU_MASUK = "./components/latihan/KartuMasuk.tsx";
@@ -445,5 +446,28 @@ describe("kartu latihan di dashboard", () => {
     ]) {
       assert.doesNotMatch(baca(b), /KartuLatihan/, b);
     }
+  });
+});
+
+// ---- Batas akun baru ------------------------------------------------------------
+
+describe("batas akun baru di layar", () => {
+  const PESAN = "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti atau hubungi kami lewat WhatsApp.";
+  const ditahan: [number, unknown] = [429, { success: false, kode: "batas_akun_baru", error: PESAN }];
+  const aksi = { aksi: "batas_akun", teks: PESAN };
+
+  it("mulai maupun klaim yang ditahan menghasilkan kartu khusus; klaim ditahan tidak memulai latihan", async () => {
+    assert.deepEqual(tafsirMulai(...ditahan), aksi);
+    const t = ambilTiruan({ [KLAIM]: ditahan, [MULAI]: berhasil });
+    assert.deepEqual(await buatAlurLatihan({ ambil: t.ambil, perluKlaim: true }).mulai("sub"), aksi);
+    assert.deepEqual(t.urutan, [KLAIM]);
+  });
+
+  it("kartu: pesan ramah tanpa angka batas dan tombol WhatsApp", () => {
+    const html = render("./components/latihan/KartuBatasAkun.tsx", { teks: PESAN });
+    assert.match(html, /Coba lagi nanti atau hubungi kami lewat WhatsApp\./);
+    assert.match(html, /href="https:\/\/wa\.me\/6282225982026\?text=[^"]+"[^>]*>Hubungi lewat WhatsApp</);
+    assert.match(html, /rel="noopener noreferrer"/);
+    assert.doesNotMatch(html.replace(/<[^>]+>/g, " "), /\d/);
   });
 });

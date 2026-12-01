@@ -13,6 +13,7 @@ import {
 import type { Pemilik } from "@/lib/latihan/identitas";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
+import { emailTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /**
@@ -40,6 +41,8 @@ export type DataPilih =
       siswa: boolean;
       /** Siswa login yang browsernya masih membawa latihan anonim. */
       perluKlaim: boolean;
+      /** Siswa yang emailnya belum terbukti (verifikasi email aktif): tampilkan ajakan. */
+      perluVerifikasi: boolean;
     })
   | Terhalang;
 
@@ -51,7 +54,11 @@ export async function muatHalamanPilih(kuki: Kuki, kepala: Kepala): Promise<Data
   const [subtes, ringkasan] = await Promise.all([daftarSubtesLatihan(), ringkasanLatihan(pemilik)]);
   if (subtes === "gagal" || ringkasan === "gagal") return { status: "gagal" };
   const siswa = pemilik?.tipe === "siswa";
-  return { status: "ok", subtes, ...ringkasan, siswa, perluKlaim: siswa && anonDariCookie(kuki) !== null };
+  const perluVerifikasi =
+    pemilik?.tipe === "siswa" && verifikasiEmailAktif() && (await emailTerbukti(pemilik.id)) === false;
+  // Selama belum terverifikasi server menolak klaim, jadi jangan memintanya.
+  const perluKlaim = siswa && !perluVerifikasi && anonDariCookie(kuki) !== null;
+  return { status: "ok", subtes, ...ringkasan, siswa, perluKlaim, perluVerifikasi };
 }
 
 export interface DataKartuLatihan {

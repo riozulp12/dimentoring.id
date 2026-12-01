@@ -6,7 +6,9 @@ import {
   gagal,
   galatServer,
   sukses,
+  tahanAkunBaru,
   tahanAnonBaru,
+  tahanBelumTerverifikasi,
   tahanLaju,
   tidakAktif,
   tolakLintasSitus,
@@ -34,6 +36,10 @@ export async function POST(request: NextRequest) {
   if (!dikenal) {
     const penuh = await tahanAnonBaru(request);
     if (penuh) return penuh;
+  } else if (dikenal.tipe === "siswa") {
+    // Verifikasi dulu: akun yang belum terbukti tidak memakan jatah akun baru per IP.
+    const ditahan = (await tahanBelumTerverifikasi(dikenal.id)) ?? (await tahanAkunBaru(request, dikenal.id));
+    if (ditahan) return ditahan;
   }
   const pemilik = dikenal ?? pemilikAnonBaru();
   const response = await jalankan(pemilik, subtesId);

@@ -2,8 +2,17 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { hapusCookieAnon } from "@/lib/latihan/cookieAnon";
 import { anonDariCookie, siswaAktif } from "@/lib/latihan/identitas";
-import { gagal, galatServer, sukses, tahanLaju, tidakAktif, tolakLintasSitus } from "@/lib/latihan/http";
-import { klaimLatihanAnon } from "@/lib/latihan/server";
+import {
+  gagal,
+  galatServer,
+  sukses,
+  tahanAkunBaru,
+  tahanBelumTerverifikasi,
+  tahanLaju,
+  tidakAktif,
+  tolakLintasSitus,
+} from "@/lib/latihan/http";
+import { klaimLatihanAnon, kuotaLatihan } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 import { KUOTA_LATIHAN } from "@/lib/shared/latihan/kuota";
 
@@ -22,9 +31,19 @@ export async function POST(request: NextRequest) {
   if (!siswa) return gagal("Hanya akun Siswa yang bisa menyimpan latihan.", 403);
   const tahan = await tahanLaju(request, "klaim", { tipe: "siswa", id: siswa });
   if (tahan) return tahan;
+  const belum = await tahanBelumTerverifikasi(siswa);
+  if (belum) return belum;
 
   const anonId = anonDariCookie(request.cookies);
   if (!anonId) return sukses({ dipindahkan: 0, tersisa: 0 });
+
+  // Klaim yang membawa latihan = pemakaian pertama akun baru; klaim kosong tidak dihitung.
+  const bawaan = await kuotaLatihan({ tipe: "anon", id: anonId });
+  if (bawaan === "gagal") return galatServer();
+  if (bawaan.terpakai > 0) {
+    const penuh = await tahanAkunBaru(request, siswa);
+    if (penuh) return penuh;
+  }
 
   const r = await klaimLatihanAnon(anonId, siswa);
   if (r === "gagal") return galatServer();

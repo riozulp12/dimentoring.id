@@ -163,7 +163,7 @@ describe("file statis", () => {
     }
   });
 
-  it(".env.example cuma placeholder tanpa nilai (4 payment + bendera Lead Capture + saklar Jadi Mentor + email Resend + WhatsApp Fonnte + saklar Latihan Siswa), tanpa variabel Midtrans", () => {
+  it(".env.example cuma placeholder tanpa nilai (4 payment + bendera Lead Capture + saklar Jadi Mentor + email Resend + WhatsApp Fonnte + saklar Latihan Siswa + pengaman pendaftaran), tanpa variabel Midtrans", () => {
     const lines = readFileSync(".env.example", "utf8")
       .split(/\r?\n/)
       .filter((line) => line.trim() && !line.trim().startsWith("#"));
@@ -179,6 +179,9 @@ describe("file statis", () => {
       "EMAIL_FROM_ADDRESS=",
       "EMAIL_FROM_NAME=",
       "EMAIL_REPLY_TO=",
+      "NEXT_PUBLIC_TURNSTILE_SITE_KEY=",
+      "TURNSTILE_SECRET_KEY=",
+      "VERIFIKASI_EMAIL_AKTIF=",
       "FONNTE_TOKEN=",
       "WA_NOTIF_ENABLED=",
       "WA_NOTIF_BATAS_HARIAN=",

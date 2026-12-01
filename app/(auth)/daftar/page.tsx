@@ -6,7 +6,9 @@ import Link from "next/link";
 import Button from "@/components/ui/Button";
 import InputField from "@/components/ui/InputField";
 import Mascot from "@/components/ui/Mascot";
+import CekEmail from "@/components/auth/CekEmail";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import Turnstile from "@/components/auth/Turnstile";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { signInWithGoogleIdToken } from "@/lib/auth/signInWithGoogleIdToken";
 import { safeInternalPath } from "@/lib/auth/safeInternalPath";
@@ -18,6 +20,9 @@ import { HREF_KEBIJAKAN_PRIVASI } from "@/lib/shared/kebijakan";
  * dengan Google". Wizard profiling (role/kelas/mapel/PTN/dst) PINDAH ke
  * /lengkapi-profil, dikerjakan SETELAH auto-login di sini, bukan di halaman ini.
  */
+
+/** Kosong = tanpa widget, form berjalan seperti biasa. */
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
 function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -51,6 +56,16 @@ function RegisterPageInner() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [putaranCaptcha, setPutaranCaptcha] = useState(0);
+  // Terisi = verifikasi email aktif: akun dibuat, menunggu tautan di email diklik.
+  const [cekEmail, setCekEmail] = useState<{ email: string; terkirim: boolean } | null>(null);
+
+  /** Token Turnstile sekali pakai: sesudah dikirim, minta yang baru. */
+  function mintaCaptchaBaru() {
+    setCaptchaToken(null);
+    setPutaranCaptcha((n) => n + 1);
+  }
 
   useEffect(() => {
     document.title = "Daftar | Dimentoring.id";
@@ -87,6 +102,7 @@ function RegisterPageInner() {
           utmSource,
           utmCampaign,
           returnTo,
+          captchaToken: captchaToken ?? undefined,
         }),
       });
       const json = await response.json();
@@ -94,6 +110,14 @@ function RegisterPageInner() {
       if (!response.ok || !json.success) {
         setSubmitError(json.error ?? "Gagal mendaftar. Coba lagi nanti.");
         setIsSubmitting(false);
+        mintaCaptchaBaru();
+        return;
+      }
+
+      if (json.perluVerifikasi) {
+        setCekEmail({ email: json.email, terkirim: json.emailTerkirim === true });
+        setIsSubmitting(false);
+        mintaCaptchaBaru();
         return;
       }
 
@@ -103,6 +127,7 @@ function RegisterPageInner() {
     } catch {
       setSubmitError("Gagal terhubung ke server. Periksa koneksi internet kamu.");
       setIsSubmitting(false);
+      mintaCaptchaBaru();
     }
   }
 
@@ -155,125 +180,149 @@ function RegisterPageInner() {
         </div>
 
         <div className="flex w-full max-w-[500px] flex-col items-center gap-4 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-5 shadow-[1px_2px_4px_0px_rgba(0,0,0,0.1)] sm:gap-5 sm:rounded-[24px] sm:px-8 sm:py-7 lg:gap-6 lg:rounded-[28px] lg:px-10 lg:py-8">
-          <div className="flex w-full flex-col items-center gap-1 text-center">
-            <h1 className="w-full text-lg leading-[1.5] font-semibold tracking-[-0.36px] text-black sm:text-xl lg:text-2xl">
-              Buat Akun Dimentoring
-            </h1>
-            <p className="text-xs leading-[1.5] tracking-[-0.24px] text-[#7E7C7C] sm:text-sm sm:tracking-[-0.28px]">
-              Cuma butuh email & password — sisanya nanti aja
-            </p>
-          </div>
-
-          <form className="flex w-full flex-col items-center gap-3 sm:gap-4" onSubmit={handleSubmit}>
-            <div className="flex w-full flex-col gap-2.5 sm:gap-3 lg:gap-4">
-              <div className="flex w-full flex-col gap-1.5">
-                <label htmlFor="daftar-email" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
-                  Email
-                </label>
-                <InputField
-                  type="text"
-                  size="md"
-                  id="daftar-email"
-                  inputMode="email"
-                  placeholder="Email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </div>
-              <div className="flex w-full flex-col gap-1.5">
-                <label htmlFor="daftar-nama" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
-                  Nama Lengkap
-                </label>
-                <InputField
-                  type="text"
-                  size="md"
-                  id="daftar-nama"
-                  placeholder="Nama Lengkap"
-                  value={namaLengkap}
-                  onChange={(event) => setNamaLengkap(event.target.value)}
-                />
-              </div>
-              <div className="flex w-full flex-col gap-1.5">
-                <label htmlFor="daftar-password" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
-                  Password
-                </label>
-                <InputField
-                  type="password"
-                  size="md"
-                  id="daftar-password"
-                  placeholder="Password (min. 8 karakter)"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </div>
-              <div className="flex w-full flex-col gap-1.5">
-                <label htmlFor="daftar-referral" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
-                  Kode Referral (Opsional)
-                </label>
-                <InputField
-                  type="text"
-                  size="md"
-                  id="daftar-referral"
-                  placeholder="Masukkan kode referral temenmu kalo punya"
-                  value={kodeReferral}
-                  onChange={(event) => setKodeReferral(event.target.value)}
-                />
-              </div>
-            </div>
-
-            {submitError ? (
-              <p className="w-full text-center text-xs leading-[1.5] tracking-[-0.24px] text-[#E70A0A] sm:text-sm sm:tracking-[-0.28px]">
-                {submitError}
-              </p>
-            ) : null}
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              className="w-full"
-              disabled={isSubmitting || isGoogleLoading}
-            >
-              {isSubmitting ? "Memproses..." : "Daftar"}
-            </Button>
-
-            <p className="w-full text-center text-xs leading-[1.5] tracking-[-0.24px] text-[#7E7C7C] sm:text-sm sm:tracking-[-0.28px]">
-              Dengan mendaftar, kamu menyetujui{" "}
-              <Link
-                href={HREF_KEBIJAKAN_PRIVASI}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-[#081EEA]"
-              >
-                Kebijakan Privasi
-              </Link>{" "}
-              kami
-            </p>
-
-            <div className="flex w-full items-center justify-center gap-3 sm:gap-4">
-              <div className="h-px flex-1 bg-[#E3E3E3]" />
-              <p className="text-sm leading-[1.5] tracking-[-0.28px] text-[#7E7C7C]">Atau</p>
-              <div className="h-px flex-1 bg-[#E3E3E3]" />
-            </div>
-
-            <GoogleSignInButton
-              text="signup_with"
-              onCredential={handleGoogleCredential}
-              disabled={isSubmitting || isGoogleLoading}
+          {cekEmail ? (
+            <CekEmail
+              email={cekEmail.email}
+              terkirim={cekEmail.terkirim}
+              lanjut={returnTo}
+              onGantiEmail={() => {
+                setCekEmail(null);
+                setEmail("");
+              }}
             />
-            {isGoogleLoading ? (
-              <p className="w-full text-center text-xs leading-[1.5] tracking-[-0.24px] text-[#7E7C7C] sm:text-sm">
-                Memproses login Google...
-              </p>
-            ) : null}
+          ) : (
+            <>
+              <div className="flex w-full flex-col items-center gap-1 text-center">
+                <h1 className="w-full text-lg leading-[1.5] font-semibold tracking-[-0.36px] text-black sm:text-xl lg:text-2xl">
+                  Buat Akun Dimentoring
+                </h1>
+                <p className="text-xs leading-[1.5] tracking-[-0.24px] text-[#7E7C7C] sm:text-sm sm:tracking-[-0.28px]">
+                  Cuma butuh email & password — sisanya nanti aja
+                </p>
+              </div>
 
-            <p className="flex w-full flex-wrap items-center justify-center gap-1.5 text-center text-xs leading-[1.5] tracking-[-0.24px] sm:text-sm sm:tracking-[-0.28px]">
-              <span className="text-black">Sudah Punya Akun?</span>
-              <Link href={loginHref} className="font-medium text-[#081EEA]">
-                Login
-              </Link>
-            </p>
-          </form>
+              {/* Google paling atas: tercepat, tanpa password dan tanpa verifikasi tambahan. */}
+              <div className="flex w-full flex-col items-center gap-3 rounded-[16px] border-2 border-primary-line bg-primary-soft p-4">
+                <p className="text-center text-sm font-semibold text-black sm:text-base">
+                  Cara tercepat: Daftar dengan Google, tanpa password
+                </p>
+                <GoogleSignInButton
+                  text="signup_with"
+                  onCredential={handleGoogleCredential}
+                  disabled={isSubmitting || isGoogleLoading}
+                />
+                {isGoogleLoading ? (
+                  <p className="w-full text-center text-xs leading-[1.5] tracking-[-0.24px] text-[#7E7C7C] sm:text-sm">
+                    Memproses login Google...
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex w-full items-center justify-center gap-3 sm:gap-4">
+                <div className="h-px flex-1 bg-[#E3E3E3]" />
+                <p className="text-sm leading-[1.5] tracking-[-0.28px] text-[#7E7C7C]">atau daftar pakai email</p>
+                <div className="h-px flex-1 bg-[#E3E3E3]" />
+              </div>
+
+              <form className="flex w-full flex-col items-center gap-3 sm:gap-4" onSubmit={handleSubmit}>
+                <div className="flex w-full flex-col gap-2.5 sm:gap-3 lg:gap-4">
+                  <div className="flex w-full flex-col gap-1.5">
+                    <label htmlFor="daftar-email" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
+                      Email
+                    </label>
+                    <InputField
+                      type="text"
+                      size="md"
+                      id="daftar-email"
+                      inputMode="email"
+                      placeholder="Email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                  </div>
+                  <div className="flex w-full flex-col gap-1.5">
+                    <label htmlFor="daftar-nama" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
+                      Nama Lengkap
+                    </label>
+                    <InputField
+                      type="text"
+                      size="md"
+                      id="daftar-nama"
+                      placeholder="Nama Lengkap"
+                      value={namaLengkap}
+                      onChange={(event) => setNamaLengkap(event.target.value)}
+                    />
+                  </div>
+                  <div className="flex w-full flex-col gap-1.5">
+                    <label htmlFor="daftar-password" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
+                      Password
+                    </label>
+                    <InputField
+                      type="password"
+                      size="md"
+                      id="daftar-password"
+                      placeholder="Password (min. 8 karakter)"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                  </div>
+                  <div className="flex w-full flex-col gap-1.5">
+                    <label htmlFor="daftar-referral" className="w-full text-xs leading-[1.5] font-medium tracking-[-0.24px] text-black sm:text-sm">
+                      Kode Referral (Opsional)
+                    </label>
+                    <InputField
+                      type="text"
+                      size="md"
+                      id="daftar-referral"
+                      placeholder="Masukkan kode referral temenmu kalo punya"
+                      value={kodeReferral}
+                      onChange={(event) => setKodeReferral(event.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {submitError ? (
+                  <p className="w-full text-center text-xs leading-[1.5] tracking-[-0.24px] text-[#E70A0A] sm:text-sm sm:tracking-[-0.28px]">
+                    {submitError}
+                  </p>
+                ) : null}
+
+                {TURNSTILE_SITE_KEY ? (
+                  <Turnstile siteKey={TURNSTILE_SITE_KEY} putaran={putaranCaptcha} onToken={setCaptchaToken} />
+                ) : null}
+
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="md"
+                  className="w-full"
+                  disabled={isSubmitting || isGoogleLoading || (!!TURNSTILE_SITE_KEY && !captchaToken)}
+                >
+                  {isSubmitting ? "Memproses..." : "Daftar"}
+                </Button>
+
+                <p className="w-full text-center text-xs leading-[1.5] tracking-[-0.24px] text-[#7E7C7C] sm:text-sm sm:tracking-[-0.28px]">
+                  Dengan mendaftar, kamu menyetujui{" "}
+                  <Link
+                    href={HREF_KEBIJAKAN_PRIVASI}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#081EEA]"
+                  >
+                    Kebijakan Privasi
+                  </Link>{" "}
+                  kami
+                </p>
+
+                <p className="flex w-full flex-wrap items-center justify-center gap-1.5 text-center text-xs leading-[1.5] tracking-[-0.24px] sm:text-sm sm:tracking-[-0.28px]">
+                  <span className="text-black">Sudah Punya Akun?</span>
+                  <Link href={loginHref} className="font-medium text-[#081EEA]">
+                    Login
+                  </Link>
+                </p>
+              </form>
+            </>
+          )}
         </div>
       </div>
     </main>

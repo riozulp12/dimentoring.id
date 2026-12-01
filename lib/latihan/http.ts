@@ -2,8 +2,11 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
-import { BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, JENDELA_LAJU_DETIK } from "@/lib/shared/latihan/kuota";
+import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, JENDELA_LAJU_DETIK } from "@/lib/shared/latihan/kuota";
 import type { Pemilik } from "@/lib/latihan/identitas";
+import { kuotaLatihan } from "@/lib/latihan/server";
+import { emailTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
+import { PESAN_PERLU_VERIFIKASI } from "@/lib/shared/verifikasiEmail";
 
 /** Bentuk respons & penjaga bersama rute /api/latihan/*. Tidak ada respons yang boleh di-cache. */
 
@@ -72,7 +75,7 @@ export async function bacaBody(request: NextRequest): Promise<Record<string, unk
 }
 
 /** Hitung & catat secara atomik di database (db/add_latihan_siswa.sql). Galat = tidak diloloskan. */
-async function catatLaju(kunci: string, batas: number, jendelaDetik: number): Promise<boolean | "gagal"> {
+export async function catatLaju(kunci: string, batas: number, jendelaDetik: number): Promise<boolean | "gagal"> {
   const { data, error } = await supabaseServer.rpc("latihan_batas_laju", {
     p_kunci: kunci,
     p_batas: batas,
@@ -102,6 +105,39 @@ export async function tahanLaju(
     const boleh = await catatLaju(d.kunci, d.batas, JENDELA_LAJU_DETIK);
     if (boleh === "gagal") return galatServer();
     if (!boleh) return gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+  }
+  return null;
+}
+
+/** Saat verifikasi email aktif, latihan butuh email akun yang terbukti. null = boleh. */
+export async function tahanBelumTerverifikasi(siswaId: string): Promise<NextResponse | null> {
+  if (!verifikasiEmailAktif()) return null;
+  const terbukti = await emailTerbukti(siswaId);
+  if (terbukti === "gagal") return galatServer();
+  return terbukti ? null : gagal(PESAN_PERLU_VERIFIKASI, 403, { kode: "email_belum_terverifikasi" });
+}
+
+/**
+ * Dipanggil tepat sebelum pemakaian pertama sebuah akun siswa (mulai, atau klaim yang membawa
+ * latihan). Akun yang sudah punya sesi tidak dihitung. null = boleh.
+ */
+export async function tahanAkunBaru(request: NextRequest, siswaId: string): Promise<NextResponse | null> {
+  const kuota = await kuotaLatihan({ tipe: "siswa", id: siswaId });
+  if (kuota === "gagal") return galatServer();
+  if (kuota.terpakai > 0) return null;
+  const ip = ipTersamar(request);
+  const jendela = [
+    { nama: "jam", batas: BATAS_AKUN_BARU.perJam, detik: 60 * 60 },
+    { nama: "hari", batas: BATAS_AKUN_BARU.perHari, detik: 24 * 60 * 60 },
+  ];
+  for (const j of jendela) {
+    const boleh = await catatLaju(`latihan-akun-baru-${j.nama}:ip:${ip}`, j.batas, j.detik);
+    if (boleh === "gagal") return galatServer();
+    if (!boleh) {
+      return gagal("Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti atau hubungi kami lewat WhatsApp.", 429, {
+        kode: "batas_akun_baru",
+      });
+    }
   }
   return null;
 }

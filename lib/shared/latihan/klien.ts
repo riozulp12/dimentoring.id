@@ -29,6 +29,8 @@ export type AksiMulai =
   | { aksi: "buka"; sesiId: string }
   | { aksi: "masuk" }
   | { aksi: "paket" }
+  | { aksi: "batas_akun"; teks: string }
+  | { aksi: "verifikasi"; teks: string }
   | { aksi: "pesan"; teks: string };
 
 type Obj = Record<string, unknown>;
@@ -41,6 +43,8 @@ export function tafsirMulai(status: number, body: unknown): AksiMulai {
   if (status === 200 && typeof b.sesiId === "string") return { aksi: "buka", sesiId: b.sesiId };
   if (b.kode === "kuota_habis") return { aksi: b.perluLogin === true ? "masuk" : "paket" };
   if (b.kode === "batas_pengunjung_baru") return { aksi: "masuk" };
+  if (b.kode === "batas_akun_baru" && typeof b.error === "string") return { aksi: "batas_akun", teks: b.error };
+  if (b.kode === "email_belum_terverifikasi" && typeof b.error === "string") return { aksi: "verifikasi", teks: b.error };
   if (b.kode === "soal_belum_tersedia") return { aksi: "pesan", teks: PESAN_STOK_KOSONG };
   return { aksi: "pesan", teks: typeof b.error === "string" ? b.error : PESAN_GAGAL };
 }
@@ -60,20 +64,24 @@ export async function kirimJson(ambil: Ambil, url: string, isi: unknown): Promis
 /**
  * Sesudah login, latihan anonim harus pindah ke akun SEBELUM latihan baru dimulai.
  * klaim() berbagi satu permintaan; bila gagal, pemanggilan berikutnya mencoba lagi.
+ * Hasilnya true, atau langkah yang harus ditampilkan sebagai ganti memulai latihan.
  */
 export function buatAlurLatihan({ ambil, perluKlaim }: { ambil: Ambil; perluKlaim: boolean }) {
-  let berjalan: Promise<boolean> | null = null;
-  function klaim(): Promise<boolean> {
+  let berjalan: Promise<true | AksiMulai> | null = null;
+  function klaim(): Promise<true | AksiMulai> {
     if (!perluKlaim) return Promise.resolve(true);
-    berjalan ??= kirimJson(ambil, "/api/latihan/klaim", {}).then((r) => {
-      const ok = r?.status === 200;
-      if (!ok) berjalan = null;
-      return ok;
+    berjalan ??= kirimJson(ambil, "/api/latihan/klaim", {}).then((r): true | AksiMulai => {
+      if (r?.status === 200) return true;
+      berjalan = null;
+      const aksi = r ? tafsirMulai(r.status, r.body) : null;
+      const khusus = aksi?.aksi === "batas_akun" || aksi?.aksi === "verifikasi";
+      return khusus ? aksi : { aksi: "pesan", teks: PESAN_KLAIM_GAGAL };
     });
     return berjalan;
   }
   async function mulai(subtesId: string): Promise<AksiMulai> {
-    if (!(await klaim())) return { aksi: "pesan", teks: PESAN_KLAIM_GAGAL };
+    const diklaim = await klaim();
+    if (diklaim !== true) return diklaim;
     const r = await kirimJson(ambil, "/api/latihan/mulai", { subtesId });
     return r ? tafsirMulai(r.status, r.body) : { aksi: "pesan", teks: PESAN_PUTUS };
   }
