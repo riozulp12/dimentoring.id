@@ -36,6 +36,7 @@ export function buatFakeSupabase(db: Db) {
     private op: Op = "select";
     private values: Row | Row[] | null = null;
     private satuBaris = false;
+    private batas: number | undefined;
 
     constructor(private table: string) {}
 
@@ -75,6 +76,10 @@ export function buatFakeSupabase(db: Db) {
     order() {
       return this;
     }
+    limit(n: number) {
+      this.batas = n;
+      return this;
+    }
     maybeSingle() {
       this.satuBaris = true;
       return this;
@@ -111,7 +116,7 @@ export function buatFakeSupabase(db: Db) {
         log.push({ op: "delete", table: this.table, rows: cocok.map((r) => ({ ...r })) });
         for (const row of cocok) rows.splice(rows.indexOf(row), 1);
       }
-      return { data: this.satuBaris ? (cocok[0] ?? null) : cocok, error: null };
+      return { data: this.satuBaris ? (cocok[0] ?? null) : cocok.slice(0, this.batas), error: null };
     }
   }
 

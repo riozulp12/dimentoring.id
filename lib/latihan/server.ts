@@ -8,11 +8,13 @@ import type { Pemilik } from "@/lib/latihan/identitas";
 import { nilaiJawaban } from "@/lib/shared/studio-soal/nilaiJawaban";
 import type { BlokStimulus } from "@/lib/shared/studio-soal/tipe";
 import { bersihkanJawaban } from "@/lib/shared/latihan/jawaban";
+import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
 import { batasKuota, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
 
 /**
- * Latihan siswa di server. Tabel latihan_* hanya disentuh lewat RPC; soal & kunci
- * dibaca dengan service_role. "gagal" = galat database (sudah dicatat di log).
+ * Latihan siswa di server. Tabel latihan_* hanya DITULIS lewat RPC (satu-satunya baca
+ * langsung: progresLatihan); soal & kunci dibaca dengan service_role.
+ * "gagal" = galat database (sudah dicatat di log).
  */
 
 interface BarisJawaban {
@@ -83,17 +85,79 @@ const URUTAN_SUBTES = [
   "Penalaran Matematika",
 ];
 
-/** Subtes SNBT (kategori tps & literasi). */
-export async function daftarSubtesLatihan(): Promise<{ id: string; nama: string }[] | "gagal"> {
+/** Subtes SNBT (kategori tps & literasi) beserta ada tidaknya soal terpublikasi. */
+export async function daftarSubtesLatihan(): Promise<SubtesPilihan[] | "gagal"> {
+  const gagal = (galat: unknown) => {
+    console.error("[latihan] baca subtes gagal:", galat);
+    return "gagal" as const;
+  };
   const { data, error } = await supabaseServer.from("subtes").select("id, nama").in("kategori", ["tps", "literasi"]);
-  if (error) {
-    console.error("[latihan] baca subtes gagal:", error);
-    return "gagal";
-  }
+  if (error) return gagal(error);
+  const subtes = (data ?? []) as { id: string; nama: string }[];
+  // Cukup satu baris per subtes: yang dibutuhkan hanya ada/tidak, bukan jumlahnya.
+  const contoh = await Promise.all(
+    subtes.map(({ id }) =>
+      supabaseServer.from("soal_bank").select("id").eq("subtes_id", id).eq("status", "terpublikasi").limit(1),
+    ),
+  );
+  const rusak = contoh.find((r) => r.error);
+  if (rusak) return gagal(rusak.error);
   const urut = (nama: string) => (URUTAN_SUBTES.indexOf(nama) + 1 || URUTAN_SUBTES.length + 1);
-  return ((data ?? []) as { id: string; nama: string }[])
-    .map(({ id, nama }) => ({ id, nama }))
+  return subtes
+    .map(({ id, nama }, i) => ({ id, nama, tersedia: (contoh[i].data?.length ?? 0) > 0 }))
     .sort((a, b) => urut(a.nama) - urut(b.nama) || a.nama.localeCompare(b.nama));
+}
+
+export interface ProgresLatihan {
+  /** Terbaru lebih dulu. */
+  berjalan: SesiBerjalan[];
+  /** Ada jawaban tercatat di latihan mana pun milik pemilik ini. */
+  adaJawaban: boolean;
+}
+
+/**
+ * Latihan berjalan satu pemilik. Dibaca langsung dari tabel dengan service_role (tanpa
+ * migrasi/RPC baru dan tanpa rute API), SELALU difilter pemilik. Hanya id & hitungan:
+ * isi jawaban, kunci, dan pembahasan tidak pernah dibaca.
+ */
+export async function progresLatihan(pemilik: Pemilik | null): Promise<ProgresLatihan | "gagal"> {
+  const kosong: ProgresLatihan = { berjalan: [], adaJawaban: false };
+  if (!pemilik) return kosong;
+  const gagal = (galat: unknown) => {
+    console.error("[latihan] baca progres gagal:", galat);
+    return "gagal" as const;
+  };
+  const s = await supabaseServer
+    .from("latihan_sesi")
+    .select("id, subtes_id, status, jumlah_soal")
+    .eq("pemilik_tipe", pemilik.tipe)
+    .eq("pemilik_id", pemilik.id)
+    .order("dibuat_pada", { ascending: false });
+  if (s.error) return gagal(s.error);
+  const sesi = (s.data ?? []) as { id: string; subtes_id: string; status: string; jumlah_soal: number }[];
+  if (sesi.length === 0) return kosong;
+
+  const jalan = sesi.filter((x) => x.status === "berjalan");
+  const [j, t] = await Promise.all([
+    supabaseServer
+      .from("latihan_jawaban")
+      .select("sesi_id")
+      .in("sesi_id", sesi.map((x) => x.id))
+      .not("dijawab_pada", "is", null),
+    supabaseServer.from("subtes").select("id, nama").in("id", jalan.map((x) => x.subtes_id)),
+  ]);
+  if (j.error || t.error) return gagal(j.error ?? t.error);
+  const terjawab = (j.data ?? []) as { sesi_id: string }[];
+  const nama = new Map(((t.data ?? []) as { id: string; nama: string }[]).map((x) => [x.id, x.nama]));
+  return {
+    berjalan: jalan.map((x) => ({
+      sesiId: x.id,
+      subtes: { id: x.subtes_id, nama: nama.get(x.subtes_id) ?? "Latihan" },
+      dijawab: terjawab.filter((a) => a.sesi_id === x.id).length,
+      jumlahSoal: x.jumlah_soal,
+    })),
+    adaJawaban: terjawab.length > 0,
+  };
 }
 
 export type HasilMulai =

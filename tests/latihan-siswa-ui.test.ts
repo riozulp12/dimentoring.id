@@ -224,14 +224,90 @@ describe("alur klien", () => {
 
 const PILIH = "./components/latihan/PilihSubtes.tsx";
 const SESI = "./components/latihan/LatihanSesi.tsx";
-const propsPilih = (sisa: number, siswa = false) => ({
-  subtes: [{ id: "a", nama: "Penalaran Umum" }],
+const PU = { id: "a", nama: "Penalaran Umum", tersedia: true };
+const PM = { id: "b", nama: "Penalaran Matematika", tersedia: false };
+const jalan = { sesiId: "s9", subtes: { id: "a", nama: "Penalaran Umum" }, dijawab: 0, jumlahSoal: 5 };
+const propsPilih = (sisa: number, siswa = false, lain: Record<string, unknown> = {}) => ({
+  subtes: [PU],
   kuota: { terpakai: (siswa ? 7 : 1) - sisa, batas: siswa ? 7 : 1, sisa },
   siswa,
   perluKlaim: false,
+  berjalan: [],
+  adaJawaban: false,
+  ...lain,
+});
+const KARTU_MASUK = "./components/latihan/KartuMasuk.tsx";
+const adaGoogle = { NEXT_PUBLIC_GOOGLE_CLIENT_ID: "uji.apps.googleusercontent.com" };
+
+describe("memilih subtes", () => {
+  it("subtes tanpa soal: pesan ramah, tanpa klaim maupun mulai (sebelum cek kuota)", async () => {
+    const t = ambilTiruan({ [KLAIM]: [200, {}], [MULAI]: berhasil });
+    const aksi = await buatAlurLatihan({ ambil: t.ambil, perluKlaim: true }).pilih(PM, []);
+    assert.deepEqual(aksi, { aksi: "kosong", teks: "Soal Penalaran Matematika belum tersedia. Coba subtes lain." });
+    assert.deepEqual(t.urutan, []);
+  });
+
+  it("subtes dengan sesi berjalan langsung dilanjutkan, juga bila soalnya sudah tidak tersedia", async () => {
+    const t = ambilTiruan({});
+    const alur = buatAlurLatihan({ ambil: t.ambil, perluKlaim: false });
+    for (const s of [PU, { ...PU, tersedia: false }]) assert.deepEqual(await alur.pilih(s, [jalan]), { aksi: "buka", sesiId: "s9" });
+    assert.deepEqual(t.urutan, []);
+  });
+
+  it("jatah anonim terpakai sesi berjalan: diminta menyelesaikan dulu, bukan diajak masuk", async () => {
+    const habis: [number, unknown] = [403, { success: false, kode: "kuota_habis", perluLogin: true }];
+    const alur = () => buatAlurLatihan({ ambil: ambilTiruan({ [MULAI]: habis }).ambil, perluKlaim: false });
+    const lain = { id: "c", nama: "Literasi", tersedia: true };
+    assert.deepEqual(await alur().pilih(lain, [jalan]), {
+      aksi: "pesan",
+      teks: "Selesaikan dulu latihan Penalaran Umum yang belum selesai, ya.",
+    });
+    assert.deepEqual(await alur().pilih(lain, []), { aksi: "masuk" });
+  });
 });
 
 describe("layar pilih subtes", () => {
+  it("subtes tanpa soal diberi lencana, bukan ajakan Mulai", () => {
+    const html = render(PILIH, propsPilih(1, false, { subtes: [PM] }));
+    assert.match(html, /Belum tersedia/);
+    assert.doesNotMatch(html, /Mulai/);
+    assert.match(html, /aria-live="polite"/);
+  });
+
+  it("sesi berjalan 0 jawaban: kartu Lanjutkan, label jelas, tanpa ajakan masuk", () => {
+    const html = render(PILIH, propsPilih(0, false, { berjalan: [jalan] }));
+    assert.match(html, /Latihanmu belum selesai: Penalaran Umum, 0 dari 5 soal dijawab/);
+    assert.match(html, /href="\/latihan\/s9"[^>]*>Lanjutkan/);
+    assert.match(html, />Sisa 0 dari 1 latihan, 1 sedang berjalan</);
+    assert.doesNotMatch(html, /Masuk dulu|Mulai/);
+    assert.ok((html.match(/Lanjutkan/g) ?? []).length >= 2, "kartu subtes ikut menampilkan Lanjutkan");
+    assert.ok(html.indexOf("Latihanmu belum selesai") < html.indexOf("<ul"), "kartu di atas daftar");
+  });
+
+  it("siswa dengan sesi berjalan tidak disebut kehabisan jatah", () => {
+    const html = render(PILIH, propsPilih(0, true, { berjalan: [jalan] }));
+    assert.doesNotMatch(html, /sudah habis/);
+  });
+
+  it("teks ajakan masuk mengikuti ada tidaknya jawaban tercatat", () => {
+    const belum = render(PILIH, propsPilih(0));
+    assert.match(belum, /Masuk dulu untuk lanjut latihan gratis/);
+    assert.match(belum, /Dapat sampai 7 latihan gratis\./);
+    assert.doesNotMatch(belum, /tersimpan di akunmu/);
+    const sudah = render(PILIH, propsPilih(0, false, { adaJawaban: true }));
+    assert.match(sudah, /Latihan yang sudah kamu kerjakan ikut tersimpan di akunmu\./);
+    assert.doesNotMatch(sudah, /Dapat sampai/);
+  });
+
+  it("tanpa client ID Google: hanya masuk pakai email, tanpa teks galat", () => {
+    const tanpa = render(KARTU_MASUK, { adaJawaban: false }, { NEXT_PUBLIC_GOOGLE_CLIENT_ID: "" });
+    assert.doesNotMatch(tanpa, /belum dikonfigurasi|NEXT_PUBLIC|Atau masuk/);
+    assert.match(tanpa, /href="\/login\?returnTo=%2Flatihan"[^>]*>Masuk pakai email/);
+    const dengan = render(KARTU_MASUK, { adaJawaban: false }, adaGoogle);
+    assert.match(dengan, /Atau masuk pakai email/);
+    assert.doesNotMatch(dengan, /belum dikonfigurasi/);
+  });
+
   it("menampilkan sisa latihan; anonim yang habis diajak masuk", () => {
     const ada = render(PILIH, propsPilih(1));
     assert.match(ada, /Sisa 1 dari 1 latihan/);
@@ -286,5 +362,88 @@ describe("layar latihan", () => {
     assert.match(html, /Jawaban yang benar/);
     assert.match(html, /href="\/latihan"[^>]*>Latihan lagi/);
     assert.match(html, /href="https:\/\/wa\.me\/1\?text=halo"/);
+  });
+});
+
+// ---- Landing: section latihan & try out ----------------------------------------
+
+const TRYOUT = "./components/sections/TryoutCTA.tsx";
+const landing = (flag: string, fiturBuka = "") =>
+  render(TRYOUT, {}, { LATIHAN_SISWA_AKTIF: flag, NEXT_PUBLIC_FITUR_SEGERA_BUKA: fiturBuka });
+const TOMBOL_TRYOUT = '<a href="/tryout"><button type="button" class="inline-flex items-center justify-center rounded-[18px] font-medium leading-[1.5] whitespace-nowrap transition-[filter,border-color] duration-150 ease-out disabled:cursor-not-allowed disabled:pointer-events-none px-6 py-2.5 sm:px-7 lg:px-8 text-base tracking-[-0.48px] bg-[#081EEA] text-white border border-solid border-transparent drop-shadow-[2px_2px_0px_#000000] hover:border-white hover:drop-shadow-[0px_0px_5px_#000000] active:border-white active:drop-shadow-[2px_2px_0px_#000000] disabled:bg-[#E3E3E3] disabled:text-[#7E7C7C] disabled:border-transparent disabled:drop-shadow-[2px_2px_0px_#000000]">Mulai Try Out</button></a>';
+/** Markup section sebelum ada Latihan Soal. */
+const SECTION_LAMA =
+  '<section class="flex w-full flex-col items-center gap-6 bg-[#F9FAFF] px-5 py-10 text-center sm:gap-8 sm:px-8 sm:py-12 md:px-12 lg:px-[120px] lg:py-16"><div class="flex w-[643px] max-w-full flex-col items-center gap-3 sm:gap-5"><h2 class="text-lg leading-[1.5] font-semibold tracking-[-0.36px] text-black sm:text-xl">Uji Kesiapanmu Lewat <span class="text-[#081EEA]">Try Out</span></h2><p class="text-base leading-[1.5] tracking-[-0.36px] text-[#7E7C7C]">Latihan soal dan simulasi ujian sungguhan biar kamu makin percaya diri menghadapi hari-H</p></div><div class="flex flex-col items-center gap-3"><span class="inline-flex w-fit shrink-0 items-center rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary">Segera hadir</span>' +
+  TOMBOL_TRYOUT +
+  "</div></section>";
+const teksSaja = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+describe("section landing", () => {
+  it("flag mati: markup persis seperti sebelumnya", () => {
+    for (const nilai of ["", "TRUE"]) assert.equal(landing(nilai), SECTION_LAMA);
+  });
+
+  it("flag nyala: dua kartu, tautan latihan, tombol try out tidak berubah", () => {
+    const html = landing("true");
+    const teks = teksSaja(html);
+    for (const t of [
+      "Asah Kemampuanmu Lewat Latihan dan Try Out",
+      "Mulai dari latihan soal gratis, lalu uji kesiapanmu lewat try out.",
+      "Latihan Soal Gratis",
+      "5 soal per latihan, langsung ada pembahasan. Pilih subtes yang kamu mau.",
+      "Simulasi ujian sungguhan biar kamu makin percaya diri menghadapi hari-H.",
+    ]) {
+      assert.ok(teks.includes(t), t);
+    }
+    assert.equal((html.match(/<article/g) ?? []).length, 2);
+    assert.match(html, />Gratis</);
+    assert.match(html, />Segera hadir</);
+    assert.match(html, /<a [^>]*href="\/latihan"[^>]*>Coba Latihan<\/a>/);
+    assert.ok(html.includes(TOMBOL_TRYOUT));
+    assert.match(html, /grid-cols-1[^"]*sm:grid-cols-2/);
+  });
+
+  it("lencana Segera hadir mengikuti saklar fitur try out", () => {
+    assert.doesNotMatch(landing("true", "tryout"), /Segera hadir/);
+  });
+});
+
+// ---- Dashboard siswa ------------------------------------------------------------
+
+describe("kartu latihan di dashboard", () => {
+  const KARTU = "./components/latihan/KartuLatihan.tsx";
+  const kartu = (sisa: number, berjalan: unknown = null) =>
+    render(KARTU, { kuota: { terpakai: 7 - sisa, batas: 7, sisa }, berjalan });
+
+  it("latihan berjalan: ringkasan dan tombol Lanjutkan", () => {
+    const html = kartu(0, { ...jalan, dijawab: 2 });
+    assert.match(html, />Sisa 0 dari 7 latihan</);
+    assert.match(html, /Latihanmu belum selesai: Penalaran Umum, 2 dari 5 dijawab/);
+    assert.match(html, /href="\/latihan\/s9"[^>]*>Lanjutkan</);
+    assert.doesNotMatch(html, /\/latihan\/paket|sudah habis/);
+  });
+
+  it("tanpa latihan berjalan: Mulai Latihan, atau ke paket bila jatah habis", () => {
+    const ada = kartu(4);
+    assert.match(ada, />Sisa 4 dari 7 latihan</);
+    assert.match(ada, /href="\/latihan"[^>]*>Mulai Latihan</);
+    const habis = kartu(0);
+    assert.match(habis, /Jatah latihan gratismu sudah habis/);
+    assert.match(habis, /href="\/latihan\/paket"[^>]*>Lihat Pilihan Lanjut</);
+    assert.doesNotMatch(habis, /Mulai Latihan/);
+  });
+
+  it("dipasang hanya di Dashboard Siswa, dan hanya bila datanya ada", () => {
+    const baca = (b: string) => readFileSync(b, "utf8");
+    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? <KartuLatihan \{\.\.\.latihan\} \/> : null\}/);
+    assert.match(baca("app/(protected)/dashboard/siswa/page.tsx"), /muatKartuLatihan\(cookieStore\)/);
+    for (const b of [
+      "components/dashboard/MentorDashboardOverview.tsx",
+      "components/dashboard/AdminDashboardOverview.tsx",
+      "app/(protected)/dashboard/mentor/page.tsx",
+      "app/(protected)/dashboard/admin/page.tsx",
+    ]) {
+      assert.doesNotMatch(baca(b), /KartuLatihan/, b);
+    }
   });
 });

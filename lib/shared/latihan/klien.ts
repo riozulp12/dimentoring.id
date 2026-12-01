@@ -10,6 +10,21 @@ export const PESAN_PUTUS = "Tidak bisa terhubung. Cek internetmu lalu coba lagi.
 const PESAN_GAGAL = "Ada gangguan. Coba lagi sebentar, ya.";
 const PESAN_KLAIM_GAGAL = "Latihanmu sebelumnya belum tersimpan ke akun. Coba lagi, ya.";
 
+export interface SubtesPilihan {
+  id: string;
+  nama: string;
+  /** true = minimal 1 soal terpublikasi. Jumlah soal tidak pernah dikirim ke browser. */
+  tersedia: boolean;
+}
+
+/** Latihan yang belum selesai milik pemanggil; hanya hitungan, tanpa isi soal. */
+export interface SesiBerjalan {
+  sesiId: string;
+  subtes: { id: string; nama: string };
+  dijawab: number;
+  jumlahSoal: number;
+}
+
 export type AksiMulai =
   | { aksi: "buka"; sesiId: string }
   | { aksi: "masuk" }
@@ -62,7 +77,19 @@ export function buatAlurLatihan({ ambil, perluKlaim }: { ambil: Ambil; perluKlai
     const r = await kirimJson(ambil, "/api/latihan/mulai", { subtesId });
     return r ? tafsirMulai(r.status, r.body) : { aksi: "pesan", teks: PESAN_PUTUS };
   }
-  return { klaim, mulai };
+  /** Satu ketukan pada kartu subtes. Lanjutan dan "belum tersedia" diputuskan sebelum jatah diperiksa. */
+  async function pilih(subtes: SubtesPilihan, berjalan: SesiBerjalan[]): Promise<AksiMulai | { aksi: "kosong"; teks: string }> {
+    const lanjutan = berjalan.find((s) => s.subtes.id === subtes.id);
+    if (lanjutan) return { aksi: "buka", sesiId: lanjutan.sesiId };
+    if (!subtes.tersedia) return { aksi: "kosong", teks: `Soal ${subtes.nama} belum tersedia. Coba subtes lain.` };
+    const r = await mulai(subtes.id);
+    // Jatah terpakai latihan yang masih jalan: bukan saatnya mengajak masuk.
+    if (r.aksi === "masuk" && berjalan.length > 0) {
+      return { aksi: "pesan", teks: `Selesaikan dulu latihan ${berjalan[0].subtes.nama} yang belum selesai, ya.` };
+    }
+    return r;
+  }
+  return { klaim, mulai, pilih };
 }
 
 /** true = semua bagian soal sudah diisi (server tetap memvalidasi sendiri). */
