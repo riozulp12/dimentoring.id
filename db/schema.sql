@@ -291,14 +291,17 @@ CREATE TABLE admin_invitations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     invited_by_id UUID NOT NULL REFERENCES users(id),
     label TEXT,                        -- catatan opsional, mis. "untuk Amrul"
-    token TEXT NOT NULL UNIQUE,
+    token TEXT UNIQUE,                 -- lama; tidak diisi lagi (yang disimpan token_hash)
     expired_at TIMESTAMPTZ NOT NULL,
     used_at TIMESTAMPTZ,
     used_by_id UUID REFERENCES users(id),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    email_target TEXT,                 -- satu-satunya email yang boleh memakai undangan (trim + lowercase)
+    token_hash TEXT                    -- SHA-256 token
 );
 
 CREATE INDEX idx_admin_invitations_token ON admin_invitations(token);
+CREATE UNIQUE INDEX idx_admin_invitations_token_hash ON admin_invitations(token_hash);
 
 -- Field mapel_tersulit (array Student, FR onboarding Langkah 3) dinormalisasi jadi join table
 CREATE TABLE user_mapel_tersulit (

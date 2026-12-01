@@ -38,6 +38,7 @@ export default function UndangAdminClient({
   const [invitations, setInvitations] = useState(initialInvitations);
   const [formOpen, setFormOpen] = useState(false);
   const [label, setLabel] = useState("");
+  const [emailTarget, setEmailTarget] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdLink, setCreatedLink] = useState<string | null>(null);
@@ -47,6 +48,7 @@ export default function UndangAdminClient({
 
   function openCreateForm() {
     setLabel("");
+    setEmailTarget("");
     setSubmitError(null);
     setCreatedLink(null);
     setCopied(false);
@@ -66,7 +68,7 @@ export default function UndangAdminClient({
       const response = await fetch("/api/admin/buat-undangan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: label.trim() || undefined }),
+        body: JSON.stringify({ label: label.trim() || undefined, email: emailTarget }),
       });
       const json = await response.json();
       if (!response.ok || !json.success) {
@@ -201,7 +203,9 @@ export default function UndangAdminClient({
             <div className="flex flex-col gap-1">
               <p className="text-lg font-semibold text-black">Undangan berhasil dibuat</p>
               <p className="text-sm text-[#7E7C7C]">
-                Share link ini manual lewat WA/email ke calon Admin baru. Link berlaku 48 jam.
+                Share link ini manual lewat WA/email ke calon Admin baru. Link berlaku 48 jam dan hanya bisa
+                dipakai oleh <span className="font-medium break-all text-black">{emailTarget.trim().toLowerCase()}</span>.
+                Salin sekarang: link ini hanya ditampilkan sekali.
               </p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -219,6 +223,21 @@ export default function UndangAdminClient({
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <h2 className="text-lg font-semibold text-black">Buat Undangan Baru</h2>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="undangan-email" className="text-sm font-medium text-black">
+                Email calon Admin
+              </label>
+              <InputField
+                id="undangan-email"
+                type="text"
+                inputMode="email"
+                size="md"
+                required
+                placeholder="nama@contoh.com"
+                value={emailTarget}
+                onChange={(e) => setEmailTarget(e.target.value)}
+              />
+            </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-black">Label (opsional)</label>
               <InputField

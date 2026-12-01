@@ -1,10 +1,11 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 import { getHonorBulanIni, TIPE_KELAS_LABEL, type HonorKelasBreakdown } from "@/lib/mentor/getHonorData";
 import { getReferralHistory, getReferralStats, getRewardHistory } from "@/lib/referral/getReferralData";
 import { getAvailableRewardCatalog, getRedemptionHistory } from "@/lib/reward/getRewardCatalogData";
+import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import PageTitle from "@/components/dashboard/PageTitle";
 import ReferralSummary from "@/components/shared/ReferralSummary";
 
@@ -42,7 +43,7 @@ export default async function HonorPage() {
     redirect("/dashboard/mentor");
   }
 
-  const [honor, stats, referralHistory, rewardHistory, rewardCatalog, redemptionHistory, headersList] =
+  const [honor, stats, referralHistory, rewardHistory, rewardCatalog, redemptionHistory] =
     await Promise.all([
       getHonorBulanIni(session.userId),
       getReferralStats(session.userId),
@@ -50,12 +51,9 @@ export default async function HonorPage() {
       getRewardHistory(session.userId),
       getAvailableRewardCatalog(),
       getRedemptionHistory(session.userId),
-      headers(),
     ]);
 
-  const host = headersList.get("host") ?? "localhost:3000";
-  const protocol = host.startsWith("localhost") ? "http" : "https";
-  const referralLink = stats.kodeReferral ? `${protocol}://${host}/r/${stats.kodeReferral}` : "";
+  const referralLink = stats.kodeReferral ? `${basisUrlTautan()}/r/${stats.kodeReferral}` : "";
 
   return (
     <>

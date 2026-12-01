@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -70,28 +71,64 @@ export interface ValidAdminInvitation {
   invitedById: string;
 }
 
+/** Hanya hash yang disimpan; token asli cuma ada di tautan yang dibagikan. */
+export function hashTokenUndangan(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
 /**
- * Validasi token undangan — dipakai DUA tempat: app/(auth)/daftar-admin/page.tsx
- * (tampilkan/sembunyikan form) DAN app/api/auth/daftar-admin/route.ts (validasi
- * ULANG di server saat submit — jangan pernah percaya validasi client saja).
- * Valid HANYA kalau token ada, belum dipakai (used_at IS NULL), dan belum
- * kadaluarsa (expired_at > now) — "Batalkan" di halaman Undang Admin cuma
- * meng-set expired_at=now(), jadi otomatis ditolak lewat kondisi yang sama.
+ * Pemeriksaan awal token undangan — dipakai halaman /daftar-admin (tampilkan
+ * form atau tidak) dan route daftar-admin sebelum memproses isian. Valid HANYA
+ * kalau hash token cocok, punya email target, belum dipakai, dan belum
+ * kadaluarsa ("Batalkan" meng-set expired_at=now()). Penentu akhirnya tetap
+ * klaimUndanganAdmin. Kolom belum ada di database = query galat = ditolak.
  */
 export async function validateAdminInvitationToken(token: string): Promise<ValidAdminInvitation | null> {
   const { data, error } = await supabaseServer
     .from("admin_invitations")
-    .select("id, invited_by_id, used_at, expired_at")
-    .eq("token", token)
+    .select("id, invited_by_id, used_at, expired_at, email_target")
+    .eq("token_hash", hashTokenUndangan(token))
     .maybeSingle();
 
   if (error) {
     console.error("[validateAdminInvitationToken] query failed:", JSON.stringify(error, null, 2));
     return null;
   }
-  if (!data) return null;
-  if (data.used_at) return null;
+  if (!data || !data.email_target || data.used_at) return null;
   if (new Date(data.expired_at as string).getTime() <= Date.now()) return null;
 
   return { id: data.id as string, invitedById: data.invited_by_id as string };
+}
+
+/**
+ * Pakai undangan: SATU UPDATE bersyarat, jadi dari dua permintaan bersamaan
+ * hanya satu yang mendapat baris. `email` harus sudah di-trim + lowercase.
+ */
+export async function klaimUndanganAdmin(token: string, email: string): Promise<ValidAdminInvitation | null> {
+  const kini = new Date().toISOString();
+  const { data, error } = await supabaseServer
+    .from("admin_invitations")
+    .update({ used_at: kini })
+    .eq("token_hash", hashTokenUndangan(token))
+    .eq("email_target", email)
+    .is("used_at", null)
+    .gt("expired_at", kini)
+    .select("id, invited_by_id");
+
+  if (error) {
+    console.error("[klaimUndanganAdmin] update failed:", JSON.stringify(error, null, 2));
+    return null;
+  }
+  const baris = data?.[0];
+  return baris ? { id: baris.id as string, invitedById: baris.invited_by_id as string } : null;
+}
+
+/** Akun gagal dibuat: undangan dibuka lagi supaya bisa dicoba ulang. */
+export async function lepasKlaimUndanganAdmin(id: string): Promise<void> {
+  const { error } = await supabaseServer
+    .from("admin_invitations")
+    .update({ used_at: null })
+    .eq("id", id)
+    .is("used_by_id", null);
+  if (error) console.error("[lepasKlaimUndanganAdmin] update failed:", JSON.stringify(error, null, 2));
 }
