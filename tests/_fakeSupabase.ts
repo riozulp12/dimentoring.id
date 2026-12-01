@@ -10,7 +10,7 @@
 
 export type Row = Record<string, unknown>;
 export type Db = Record<string, Row[]>;
-type Hasil = { data: Row[] | Row | null; error: { message: string } | null };
+type Hasil = { data: Row[] | Row | null; error: { message: string } | null; count?: number };
 export type Op = "select" | "insert" | "update" | "delete";
 export interface CatatanTulis {
   op: Exclude<Op, "select">;
@@ -37,10 +37,12 @@ export function buatFakeSupabase(db: Db) {
     private values: Row | Row[] | null = null;
     private satuBaris = false;
     private batas: number | undefined;
+    private denganCount = false;
 
     constructor(private table: string) {}
 
-    select() {
+    select(_kolom?: string, opsi?: { count?: string }) {
+      if (opsi?.count === "exact") this.denganCount = true;
       return this;
     }
     insert(values: Row | Row[]) {
@@ -73,7 +75,19 @@ export function buatFakeSupabase(db: Db) {
       this.filters.push((row) => (row[column] as string | number) > value);
       return this;
     }
-    not(column: string, _operator: string, value: unknown) {
+    ilike(column: string, pola: string) {
+      const harfiah = pola.split("%").map((bagian) => bagian.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&"));
+      const regex = new RegExp(`^${harfiah.join(".*")}$`, "i");
+      this.filters.push((row) => regex.test(String(row[column] ?? "")));
+      return this;
+    }
+    not(column: string, operator: string, value: unknown) {
+      if (operator === "ilike") {
+        this.ilike(column, value as string);
+        const cocokPola = this.filters.pop()!;
+        this.filters.push((row) => !cocokPola(row));
+        return this;
+      }
       this.filters.push((row) => (row[column] ?? null) !== value);
       return this;
     }
@@ -120,7 +134,11 @@ export function buatFakeSupabase(db: Db) {
         log.push({ op: "delete", table: this.table, rows: cocok.map((r) => ({ ...r })) });
         for (const row of cocok) rows.splice(rows.indexOf(row), 1);
       }
-      return { data: this.satuBaris ? (cocok[0] ?? null) : cocok.slice(0, this.batas), error: null };
+      return {
+        data: this.satuBaris ? (cocok[0] ?? null) : cocok.slice(0, this.batas),
+        error: null,
+        ...(this.denganCount ? { count: cocok.length } : {}),
+      };
     }
   }
 
