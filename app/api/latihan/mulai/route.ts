@@ -6,6 +6,7 @@ import {
   gagal,
   galatServer,
   sukses,
+  tahanAkunBaru,
   tahanAnonBaru,
   tahanLaju,
   tidakAktif,
@@ -33,6 +34,9 @@ export async function POST(request: NextRequest) {
 
   if (!dikenal) {
     const penuh = await tahanAnonBaru(request);
+    if (penuh) return penuh;
+  } else if (dikenal.tipe === "siswa") {
+    const penuh = await tahanAkunBaru(request, dikenal.id);
     if (penuh) return penuh;
   }
   const pemilik = dikenal ?? pemilikAnonBaru();

@@ -2,8 +2,9 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
-import { BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, JENDELA_LAJU_DETIK } from "@/lib/shared/latihan/kuota";
+import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, JENDELA_LAJU_DETIK } from "@/lib/shared/latihan/kuota";
 import type { Pemilik } from "@/lib/latihan/identitas";
+import { kuotaLatihan } from "@/lib/latihan/server";
 
 /** Bentuk respons & penjaga bersama rute /api/latihan/*. Tidak ada respons yang boleh di-cache. */
 
@@ -102,6 +103,31 @@ export async function tahanLaju(
     const boleh = await catatLaju(d.kunci, d.batas, JENDELA_LAJU_DETIK);
     if (boleh === "gagal") return galatServer();
     if (!boleh) return gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+  }
+  return null;
+}
+
+/**
+ * Dipanggil tepat sebelum pemakaian pertama sebuah akun siswa (mulai, atau klaim yang membawa
+ * latihan). Akun yang sudah punya sesi tidak dihitung. null = boleh.
+ */
+export async function tahanAkunBaru(request: NextRequest, siswaId: string): Promise<NextResponse | null> {
+  const kuota = await kuotaLatihan({ tipe: "siswa", id: siswaId });
+  if (kuota === "gagal") return galatServer();
+  if (kuota.terpakai > 0) return null;
+  const ip = ipTersamar(request);
+  const jendela = [
+    { nama: "jam", batas: BATAS_AKUN_BARU.perJam, detik: 60 * 60 },
+    { nama: "hari", batas: BATAS_AKUN_BARU.perHari, detik: 24 * 60 * 60 },
+  ];
+  for (const j of jendela) {
+    const boleh = await catatLaju(`latihan-akun-baru-${j.nama}:ip:${ip}`, j.batas, j.detik);
+    if (boleh === "gagal") return galatServer();
+    if (!boleh) {
+      return gagal("Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti atau hubungi kami lewat WhatsApp.", 429, {
+        kode: "batas_akun_baru",
+      });
+    }
   }
   return null;
 }

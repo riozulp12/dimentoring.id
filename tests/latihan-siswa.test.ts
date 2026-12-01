@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { before, beforeEach, describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
-import { BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
+import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
 import { createHmac } from "node:crypto";
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { bacaTokenAnon, buatTokenAnon, COOKIE_ANON_LATIHAN } from "@/lib/latihan/identitas";
@@ -384,7 +384,10 @@ describe("kuota", () => {
     await mulai(anonA);
     await mulai(siswa);
     assert.deepEqual(
-      panggilan("latihan_mulai").map((p) => [p.args.p_pemilik_tipe, p.args.p_batas_total, p.args.p_jumlah]),
+      // Batas 0 = pembacaan jatah (cek akun baru), bukan mulai latihan.
+      panggilan("latihan_mulai")
+        .filter((p) => p.args.p_batas_total !== 0)
+        .map((p) => [p.args.p_pemilik_tipe, p.args.p_batas_total, p.args.p_jumlah]),
       [["anon", KUOTA_LATIHAN.ANON, SOAL_PER_LATIHAN], ["siswa", KUOTA_LATIHAN.TOTAL, SOAL_PER_LATIHAN]],
     );
   });
@@ -738,6 +741,76 @@ describe("batas identitas anonim baru per IP", () => {
   it("body tidak valid tidak memakan jatah identitas", async () => {
     assert.equal((await mulai({}, "bukan-uuid")).status, 400);
     assert.ok([...laju.keys()].every((k) => !k.startsWith("latihan-anon-baru:")));
+  });
+});
+
+describe("batas akun baru per IP (latihan pertama)", () => {
+  const akun = (n: number): Siapa => {
+    const id = uuid(300 + n);
+    if (!db.user_roles.some((r) => r.user_id === id)) db.user_roles.push({ user_id: id, role_type: "student", status: "active" });
+    return { sesi: { userId: id, role: "student" } };
+  };
+  const kunciIp = (jendela: "jam" | "hari") => [...laju.keys()].filter((k) => k.startsWith(`latihan-akun-baru-${jendela}:ip:`));
+  const penuhi = async () => {
+    for (let i = 1; i <= BATAS_AKUN_BARU.perJam; i++) assert.equal((await mulai(akun(i))).status, 200, `akun ke-${i}`);
+  };
+
+  it("akun ke-6 dalam satu jam dari IP yang sama ditahan, tanpa angka batas", async () => {
+    assert.deepEqual([BATAS_AKUN_BARU.perJam, BATAS_AKUN_BARU.perHari], [5, 15]);
+    await penuhi();
+    const r = await mulai(akun(6));
+    assert.deepEqual([r.status, r.body.kode], [429, "batas_akun_baru"]);
+    assert.equal(r.body.error, "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti atau hubungi kami lewat WhatsApp.");
+    assert.doesNotMatch(r.teks, /(5|15)/);
+    assert.equal(db.latihan_sesi.length, BATAS_AKUN_BARU.perJam);
+    assert.deepEqual([laju.get(kunciIp("jam")[0])!.jendela, laju.get(kunciIp("hari")[0])!.jendela], [3600, 86400]);
+    assert.ok(!kunciIp("jam")[0].includes("10.0.0.1"));
+    assert.equal((await mulai(akun(7), SUBTES_A, { ip: "10.0.0.2" })).status, 200);
+  });
+
+  it("akun lama, sesi berjalan, dan pengunjung anonim tidak terkena", async () => {
+    await penuhi();
+    // Akun ke-1 sudah punya sesi: melanjutkan maupun memulai subtes lain tidak dihitung lagi.
+    assert.equal((await mulai(akun(1))).body.dilanjutkan, true);
+    assert.equal((await mulai(akun(1), SUBTES_B)).status, 200);
+    isiSesi(1, "siswa", SISWA);
+    assert.equal((await mulai(siswa)).status, 200);
+    assert.equal((await mulai(anonA)).status, 200);
+    assert.equal(laju.get(kunciIp("jam")[0])!.jumlah, BATAS_AKUN_BARU.perJam);
+  });
+
+  it("batas harian berlaku walau batas per jam sudah longgar lagi", async () => {
+    await mulai(akun(1));
+    laju.set(kunciIp("hari")[0], { jumlah: BATAS_AKUN_BARU.perHari, jendela: 86400 });
+    laju.delete(kunciIp("jam")[0]);
+    assert.equal((await mulai(akun(2))).body.kode, "batas_akun_baru");
+  });
+
+  it("klaim pertama dihitung dan ditahan juga; cookie dipertahankan", async () => {
+    await penuhi();
+    await mulai(anonA);
+    const baru = { ...akun(6), ...anonA };
+    const r = await klaim(baru);
+    assert.deepEqual([r.status, r.body.kode], [429, "batas_akun_baru"]);
+    assert.equal(r.res.headers.get("set-cookie"), null);
+    assert.equal(panggilan("latihan_klaim_anon").length, 0);
+  });
+
+  it("satu akun dihitung sekali (klaim yang memindahkan latihan, lalu mulai); klaim kosong tidak dihitung", async () => {
+    await klaim({ ...akun(2), anon: ANON_B });
+    assert.deepEqual(kunciIp("jam"), []);
+    await mulai(anonA);
+    await klaim({ ...akun(1), ...anonA });
+    await mulai(akun(1), SUBTES_B);
+    assert.equal(laju.get(kunciIp("jam")[0])!.jumlah, 1);
+  });
+
+  it("galat penghitung = ditolak, tidak diloloskan", async () => {
+    const asli = fake.rpcHandlers.latihan_batas_laju;
+    fake.rpcHandlers.latihan_batas_laju = (a) =>
+      String(a.p_kunci).startsWith("latihan-akun-baru") ? { data: null, error: { message: "galat tiruan" } } : asli(a);
+    assert.equal((await mulai(akun(1))).status, 500);
+    assert.equal(db.latihan_sesi.length, 0);
   });
 });
 
