@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseServer } from "@/lib/supabase/server";
 import { hashPassword } from "@/lib/auth/password";
-import { consumePasswordResetToken, validatePasswordResetToken } from "@/lib/auth/passwordResetToken";
+import { klaimPasswordResetToken, validatePasswordResetToken } from "@/lib/auth/passwordResetToken";
+import { ubahAkunDanCabutSesi } from "@/lib/auth/sesiAktif";
 import { tandaiTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 
 /**
@@ -39,19 +39,21 @@ export async function POST(request: NextRequest) {
 
   const passwordHash = await hashPassword(password);
 
-  const { error: updateError } = await supabaseServer
-    .from("users")
-    .update({ password_hash: passwordHash })
-    .eq("id", validation.userId);
+  // Klaim dulu: hanya permintaan yang memenangkan klaim boleh mengganti password.
+  const klaim = await klaimPasswordResetToken(token);
+  if (!klaim.ok) {
+    return errorResponse(klaim.error, 400);
+  }
+
+  const { error: updateError } = await ubahAkunDanCabutSesi(klaim.userId, { password_hash: passwordHash });
 
   if (updateError) {
     console.error("[reset-password] update password failed:", updateError);
-    return errorResponse("Gagal menyimpan password baru. Coba lagi nanti.", 500);
+    return errorResponse("Gagal menyimpan password baru. Minta link reset baru, lalu coba lagi.", 500);
   }
 
-  await consumePasswordResetToken(token);
   // Tautan reset datang lewat email: sekaligus bukti kepemilikan email.
-  if (verifikasiEmailAktif()) await tandaiTerbukti(validation.userId);
+  if (verifikasiEmailAktif()) await tandaiTerbukti(klaim.userId);
 
   return NextResponse.json({ success: true });
 }

@@ -516,7 +516,7 @@ describe("bukti kepemilikan lewat Google dan reset password", () => {
     nyalakanVerifikasi();
     await daftar();
     const id = pengguna("baru@contoh.id").id;
-    db.password_reset_tokens.push({ token: "reset-1", user_id: id, used_at: null, expired_at: new Date(Date.now() + 60_000).toISOString() });
+    db.password_reset_tokens.push({ token_hash: sha("reset-1"), user_id: id, used_at: null, expired_at: new Date(Date.now() + 60_000).toISOString() });
     assert.equal((await panggil("reset", { token: "reset-1", password: "password-baru-1" })).status, 200);
     assert.equal(pengguna("baru@contoh.id").status_verifikasi_akun, "verified");
     assert.equal((await panggil("login", { email: "baru@contoh.id", password: "password-baru-1" })).status, 200);
