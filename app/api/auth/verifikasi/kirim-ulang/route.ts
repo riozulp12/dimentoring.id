@@ -101,7 +101,6 @@ export async function POST(request: NextRequest) {
     nama: akun.nama,
     token,
     lanjut: body.lanjut,
-    asal: request.nextUrl.origin,
   });
   if (!terkirim) return galat(GALAT_SERVER, 502);
   return beres(sesi ? "Tautannya sudah kami kirim ke email akunmu." : GENERIK);

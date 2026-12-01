@@ -9,7 +9,8 @@ import { validasiSebaranSesi } from "@/lib/shared/sebaranSesiSubtes";
 import { generateOrderId } from "@/lib/payment/generateOrderId";
 import { getPaymentProvider } from "@/lib/payment/provider";
 import { MayarError } from "@/lib/payment/mayar";
-import { computeExpiredAt, computeTagihan, parseFeeBorneByCustomer, resolveAppBaseUrl } from "@/lib/payment/mayarLogic";
+import { computeExpiredAt, computeTagihan, parseFeeBorneByCustomer } from "@/lib/payment/mayarLogic";
+import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import { validateJadwalPilihan } from "@/lib/shared/jadwalPilihan";
 import { cekKetersediaanCheckout } from "@/lib/shared/slotTerisi";
 import { getKetersediaanKelas } from "@/lib/jadwal/slotTerisi";
@@ -230,7 +231,7 @@ export async function POST(request: NextRequest) {
     // tetap harga final. Lihat docs/Checklist_Fitur_Dimentoring.md.
     console.warn("[payment/create] PAYMENT_FEE_BORNE_BY_CUSTOMER=true diabaikan: tidak didukung Request Payment Mayar.");
   }
-  const appBaseUrl = resolveAppBaseUrl(process.env.APP_BASE_URL, request.nextUrl.origin);
+  const appBaseUrl = basisUrlTautan();
   const provider = getPaymentProvider();
 
   let paymentId: string | null = null;

@@ -226,7 +226,6 @@ export async function POST(request: NextRequest) {
       nama: namaLengkap,
       token,
       lanjut: body.returnTo,
-      asal: request.nextUrl.origin,
     });
     return NextResponse.json(
       {

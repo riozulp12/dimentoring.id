@@ -1,7 +1,7 @@
 import "server-only";
 import { Resend } from "resend";
 import { buatEmailVerifikasi, SUBJEK_VERIFIKASI } from "@/lib/email/templateEmail";
-import { resolveAppBaseUrl } from "@/lib/payment/mayarLogic";
+import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import { safeInternalPath } from "@/lib/auth/safeInternalPath";
 
 /** Pengirim sama dengan email Reset Password (domain sudah terverifikasi di Resend). */
@@ -13,9 +13,8 @@ export async function kirimTautanVerifikasi(isi: {
   nama: string;
   token: string;
   lanjut: unknown;
-  asal: string;
 }): Promise<boolean> {
-  const url = new URL("/verifikasi", resolveAppBaseUrl(process.env.APP_BASE_URL, isi.asal));
+  const url = new URL("/verifikasi", basisUrlTautan());
   url.searchParams.set("token", isi.token);
   const lanjut = typeof isi.lanjut === "string" ? safeInternalPath(isi.lanjut) : null;
   if (lanjut) url.searchParams.set("lanjut", lanjut);
