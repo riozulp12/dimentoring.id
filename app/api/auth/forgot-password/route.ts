@@ -2,16 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { createPasswordResetToken } from "@/lib/auth/passwordResetToken";
 import { kirimEmailResetPassword } from "@/lib/email/kirimEmailResetPassword";
+import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 
 /**
  * Minta link Reset Password — PRD Bagian 7.0.3 lanjutan (Lupa Password).
  *
- * Anti-enumeration (pola sama dengan app/api/auth/login/route.ts): response
- * SELALU sukses generik kalau email tidak ditemukan — TIDAK boleh membocorkan
- * apakah suatu email terdaftar. Beda dengan kegagalan Resend (bukan soal
- * privasi, murni kegagalan operasional) yang WAJIB dilaporkan jelas ke user
- * supaya mereka tahu harus coba lagi, bukan menganggu-anggu nunggu email yang
- * tidak pernah dikirim.
+ * Anti-enumeration (pola sama dengan app/api/auth/login/route.ts): balasan
+ * email terdaftar dan tidak terdaftar HARUS sama, termasuk saat pengiriman
+ * gagal. Tautan reset selalu memakai basis URL dari konfigurasi server.
  */
 
 function isValidEmail(value: string) {
@@ -37,6 +35,12 @@ export async function POST(request: NextRequest) {
     return errorResponse("Email tidak valid.", 400);
   }
 
+  // Diperiksa SEBELUM mencari email, supaya galatnya sama untuk siapa pun.
+  if (!process.env.RESEND_API_KEY) {
+    console.error("[forgot-password] RESEND_API_KEY belum diset.");
+    return errorResponse("Layanan email belum dikonfigurasi. Coba lagi nanti.", 502);
+  }
+
   const { data: user, error: userQueryError } = await supabaseServer
     .from("users")
     .select("id, nama, email")
@@ -54,27 +58,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, message: GENERIC_SUCCESS_MESSAGE });
   }
 
-  let token: string;
+  // Kegagalan sesudah titik ini hanya dicatat: balasan galat khusus email
+  // terdaftar akan membocorkan bahwa email itu terdaftar.
   try {
-    token = await createPasswordResetToken(user.id as string);
+    const token = await createPasswordResetToken(user.id as string);
+    // Pengirim sudah mencatat sendiri alasan kegagalannya.
+    await kirimEmailResetPassword({
+      email: user.email as string,
+      nama: user.nama as string,
+      resetLink: `${basisUrlTautan()}/reset-password?token=${token}`,
+    });
   } catch (error) {
     console.error("[forgot-password] createPasswordResetToken failed:", error);
-    return errorResponse("Gagal memproses permintaan. Coba lagi nanti.", 500);
-  }
-
-  const resetLink = new URL(`/reset-password?token=${token}`, request.url).toString();
-
-  const sendResult = await kirimEmailResetPassword({
-    email: user.email as string,
-    nama: user.nama as string,
-    resetLink,
-  });
-
-  // Kegagalan Resend BUKAN masalah privasi (email memang terdaftar) — beri
-  // tahu jelas supaya user tahu harus coba lagi, jangan biarkan mereka
-  // menunggu email yang tidak pernah terkirim (instruksi eksplisit).
-  if (!sendResult.success) {
-    return errorResponse(sendResult.error, 502);
   }
 
   return NextResponse.json({ success: true, message: GENERIC_SUCCESS_MESSAGE });

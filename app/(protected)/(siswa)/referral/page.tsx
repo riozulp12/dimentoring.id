@@ -1,8 +1,9 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { getReferralHistory, getReferralStats, getRewardHistory } from "@/lib/referral/getReferralData";
 import { getAvailableRewardCatalog, getRedemptionHistory } from "@/lib/reward/getRewardCatalogData";
+import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import PageTitle from "@/components/dashboard/PageTitle";
 import ReferralSummary from "@/components/shared/ReferralSummary";
 
@@ -15,21 +16,17 @@ export default async function ReferralPage() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const [stats, referralHistory, rewardHistory, rewardCatalog, redemptionHistory, headersList] = await Promise.all([
+  const [stats, referralHistory, rewardHistory, rewardCatalog, redemptionHistory] = await Promise.all([
     getReferralStats(session.userId),
     getReferralHistory(session.userId),
     getRewardHistory(session.userId),
     getAvailableRewardCatalog(),
     getRedemptionHistory(session.userId),
-    headers(),
   ]);
 
-  // Link referral butuh domain lengkap — dihitung dari header request (bukan
-  // window.location di client) supaya benar di domain manapun tanpa hydration
-  // mismatch, dan tetap konsisten sebagai Server Component.
-  const host = headersList.get("host") ?? "localhost:3000";
-  const protocol = host.startsWith("localhost") ? "http" : "https";
-  const referralLink = stats.kodeReferral ? `${protocol}://${host}/r/${stats.kodeReferral}` : "";
+  // Link referral butuh domain lengkap — dari konfigurasi server (bukan header
+  // permintaan atau window.location), tanpa hydration mismatch.
+  const referralLink = stats.kodeReferral ? `${basisUrlTautan()}/r/${stats.kodeReferral}` : "";
 
   return (
     <>
