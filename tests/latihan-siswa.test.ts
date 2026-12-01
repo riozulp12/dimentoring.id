@@ -16,6 +16,7 @@ import { BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } 
 import { createHmac } from "node:crypto";
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { bacaTokenAnon, buatTokenAnon, COOKIE_ANON_LATIHAN } from "@/lib/latihan/identitas";
+import { buatAlurLatihan } from "@/lib/shared/latihan/klien";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SUBTES_A = uuid(1);
@@ -436,6 +437,91 @@ describe("klaim anonim", () => {
     const r = await klaim(siswa);
     assert.deepEqual([r.status, r.body.dipindahkan], [200, 0]);
     assert.equal(panggilan("latihan_klaim_anon").length, 0);
+  });
+});
+
+/** Seperti browser: cookie anonim hilang bila respons menghapusnya dengan atribut yang sah untuk __Host-. */
+const sesudah = (siapa: Siapa, res: Response): Siapa => {
+  const hapus = res.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_ANON_LATIHAN}=;`));
+  const sah = !!hapus && [/Max-Age=0/i, /Secure/i, /Path=\/(;|$)/i].every((p) => p.test(hapus)) && !/Domain=/i.test(hapus);
+  return sah ? { ...siswa, ...siapa, anon: undefined } : siapa;
+};
+
+/** Satu kunjungan /latihan lalu pilih subtes: flag dari server, permintaan klien ke rute asli. */
+async function kunjungi(siapa: Siapa) {
+  let kini = siapa;
+  const kuki = permintaan(kini);
+  const data = await halaman.muatHalamanPilih(kuki.cookies, kuki.headers);
+  assert.ok(data.status === "ok");
+  const urutan: string[] = [];
+  const alur = buatAlurLatihan({
+    perluKlaim: data.perluKlaim,
+    ambil: async (url, init) => {
+      urutan.push(url);
+      const rutenya = url === "/api/latihan/klaim" ? rute.klaim : rute.mulai;
+      const res = await rutenya.POST(permintaan(kini, JSON.parse(String(init?.body))));
+      kini = sesudah(kini, res);
+      return res;
+    },
+  });
+  const aksi = await alur.mulai(SUBTES_A);
+  return { perluKlaim: data.perluKlaim, urutan, aksi, siapa: kini };
+}
+
+describe("cookie anonim sesudah klaim", () => {
+  it("klaim berhasil menghapus cookie anonim; kunjungan kedua tidak memanggil klaim", async () => {
+    await mulai(anonA);
+    const satu = await kunjungi({ ...siswa, ...anonA });
+    assert.deepEqual(satu.urutan, ["/api/latihan/klaim", "/api/latihan/mulai"]);
+    assert.equal(satu.siapa.anon, undefined);
+    const dua = await kunjungi(satu.siapa);
+    assert.equal(dua.perluKlaim, false);
+    assert.deepEqual(dua.urutan, ["/api/latihan/mulai"]);
+    assert.equal(panggilan("latihan_klaim_anon").length, 1);
+  });
+
+  it("berhasil dengan 0 sesi dipindahkan (kosong atau jatah akun penuh) tetap menghapus cookie", async () => {
+    for (const isi of [() => {}, () => (isiSesi(KUOTA_LATIHAN.TOTAL, "siswa", SISWA), isiSesi(1, "anon", ANON_A))]) {
+      isi();
+      const r = await klaim({ ...siswa, ...anonA });
+      assert.deepEqual([r.status, r.body.dipindahkan], [200, 0]);
+      assert.equal(sesudah({ ...siswa, ...anonA }, r.res).anon, undefined);
+    }
+  });
+
+  it("klaim gagal (database, batas laju, bukan siswa) mempertahankan cookie; latihan tidak dimulai", async () => {
+    await mulai(anonA);
+    const asli = fake.rpcHandlers.latihan_klaim_anon;
+    fake.rpcHandlers.latihan_klaim_anon = () => ({ data: null, error: { message: "galat tiruan" } });
+    // Batas 0 = pembacaan kuota oleh halaman, bukan mulai latihan.
+    const dimulai = () => panggilan("latihan_mulai").filter((p) => p.args.p_batas_total !== 0).length;
+    const sebelum = dimulai();
+    const r = await kunjungi({ ...siswa, ...anonA });
+    assert.deepEqual([r.urutan, r.aksi.aksi, r.siapa.anon], [["/api/latihan/klaim"], "pesan", ANON_A]);
+    assert.equal(dimulai(), sebelum);
+
+    fake.rpcHandlers.latihan_klaim_anon = asli;
+    laju.set(`latihan-klaim:siswa:${SISWA}`, { jumlah: BATAS_LAJU_LATIHAN.klaim.perPemilik, jendela: 3600 });
+    const ditahan = await klaim({ ...siswa, ...anonA });
+    const mentor = await klaim({ sesi: { userId: MENTOR, role: "mentor" }, ...anonA });
+    assert.deepEqual([ditahan.status, mentor.status], [429, 403]);
+    for (const x of [ditahan, mentor]) assert.equal(x.res.headers.get("set-cookie"), null);
+  });
+
+  it("klaim lalu logout: pengunjung baru dihitung pada batas per IP; token lama tetap habis jatahnya", async () => {
+    await mulai(anonA);
+    await klaim({ ...siswa, ...anonA });
+    const { GET } = await import("@/app/api/auth/logout/route");
+    await GET(new NextRequest("http://localhost/api/auth/logout"));
+    assert.equal((await mulai(anonA)).body.kode, "kuota_habis");
+
+    const baru = await mulai({});
+    assert.equal(baru.status, 200);
+    assert.match(baru.res.headers.get("set-cookie") ?? "", new RegExp(`^${COOKIE_ANON_LATIHAN}=`));
+    const kunci = [...laju.keys()].find((k) => k.startsWith("latihan-anon-baru:ip:"))!;
+    assert.equal(laju.get(kunci)!.jumlah, 1);
+    laju.set(kunci, { jumlah: BATAS_ANON_BARU.perIp, jendela: BATAS_ANON_BARU.jendelaDetik });
+    assert.equal((await mulai({})).status, 429);
   });
 });
 

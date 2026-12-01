@@ -73,7 +73,10 @@ export function pasangCookieAnon(response: NextResponse, anonId: string): void {
   });
 }
 
-/** Dipakai saat logout, supaya orang berikutnya di perangkat yang sama tidak mewarisi latihannya. */
+/**
+ * Dipakai sesudah klaim berhasil (tak ada lagi yang perlu diklaim) dan saat logout
+ * (orang berikutnya di perangkat yang sama tidak mewarisi latihannya).
+ */
 export function hapusCookieAnon(response: NextResponse): void {
   // Atribut __Host- (Secure, Path=/) wajib ikut, kalau tidak browser menolak penghapusannya.
   response.cookies.set(COOKIE_ANON_LATIHAN, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 });

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
-import { anonDariCookie, siswaAktif } from "@/lib/latihan/identitas";
+import { anonDariCookie, hapusCookieAnon, siswaAktif } from "@/lib/latihan/identitas";
 import { gagal, galatServer, sukses, tahanLaju, tidakAktif, tolakLintasSitus } from "@/lib/latihan/http";
 import { klaimLatihanAnon } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
@@ -27,9 +27,13 @@ export async function POST(request: NextRequest) {
 
   const r = await klaimLatihanAnon(anonId, siswa);
   if (r === "gagal") return galatServer();
-  return sukses({
+  const response = sukses({
     dipindahkan: r.dipindahkan,
     tersisa: r.tersisa,
     kuota: { terpakai: r.terpakai, batas: KUOTA_LATIHAN.TOTAL },
   });
+  // Klaim berhasil (walau 0 sesi): tidak ada lagi yang perlu diklaim dari browser ini.
+  // Bila gagal, cookie dipertahankan supaya bisa dicoba lagi.
+  hapusCookieAnon(response);
+  return response;
 }
