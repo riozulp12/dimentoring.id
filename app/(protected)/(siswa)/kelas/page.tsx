@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken, type SessionRole } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, type SessionRole } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getKelasSaya, getRekomendasiKelas, type KelasSayaItem } from "@/lib/siswa/getKelasSayaData";
 import { getKelasKatalog, type KelasCardPreview } from "@/lib/dashboard/getProgramData";
@@ -88,7 +89,7 @@ export default async function KelasSayaPage({
   const { error } = await searchParams;
 
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   // (protected)/layout.tsx sudah memastikan session ada — di sini cuma jaga
   // supaya role LAIN tidak bisa buka halaman ini lewat URL.

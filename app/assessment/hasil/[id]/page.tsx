@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { harusTampilLeadCapture, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
 import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan, URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
@@ -123,7 +124,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
   const { id } = await params;
 
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   const trialId = cookieStore.get(TRIAL_COOKIE_NAME)?.value ?? null;
   const navbarProps = await getNavbarProps(session);
 

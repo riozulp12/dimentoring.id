@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getPengaturanData } from "@/lib/pengaturan/getPengaturanData";
 import { getNotifWaMentor } from "@/lib/pengaturan/notifWaMentor";
 import PageTitle from "@/components/dashboard/PageTitle";
@@ -11,7 +12,7 @@ import PengaturanClient from "@/components/pengaturan/PengaturanClient";
  * Bagian 8 BR-14/BR-25, Bagian 13). */
 export default async function PengaturanPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) redirect("/login");
 
   const data = await getPengaturanData(session.userId);

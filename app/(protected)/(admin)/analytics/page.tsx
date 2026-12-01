@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import {
   getCampaignList,
   getMarketingStats,
@@ -15,7 +16,7 @@ import AnalyticsClient from "@/components/admin/AnalyticsClient";
 /** "Analytics" (Admin) — PRD Bagian 13 (utm_source/utm_campaign, iklan_campaign, pengeluaran_bisnis, enrollments+kelas). */
 export default async function AnalyticsPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

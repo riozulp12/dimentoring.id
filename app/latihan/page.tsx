@@ -6,7 +6,8 @@ import PilihSubtes from "@/components/latihan/PilihSubtes";
 import Terhalang from "@/components/latihan/Terhalang";
 import Footer from "@/components/sections/Footer";
 import Navbar from "@/components/ui/Navbar";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { muatHalamanPilih } from "@/lib/latihan/halaman";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function LatihanPage() {
   if (!isLatihanSiswaAktif()) notFound();
   const [kuki, kepala] = await Promise.all([cookies(), headers()]);
-  const session = verifySessionToken(kuki.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
   const [navbarProps, data] = await Promise.all([getNavbarProps(session), muatHalamanPilih(kuki, kepala)]);
 
   return (

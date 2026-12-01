@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 
 /** Tandai SATU notifikasi dibaca — scoped ke user_id sesi supaya user tidak
  * bisa menandai/menyentuh notifikasi milik orang lain lewat manipulasi id. */
@@ -10,7 +11,7 @@ function errorResponse(message: string, status: number) {
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return errorResponse("Belum login.", 401);
 
   const { id } = await params;

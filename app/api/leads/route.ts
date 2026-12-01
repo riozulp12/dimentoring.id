@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { bacaAtribusi } from "@/lib/shared/atribusi";
 import { normalisasiNoWa } from "@/lib/shared/noWa";
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
     return suksesResponse();
   }
 
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   const trialRaw = request.cookies.get(TRIAL_COOKIE_NAME)?.value ?? null;
   const trialId = trialRaw && UUID_RE.test(trialRaw) ? trialRaw : null;
 

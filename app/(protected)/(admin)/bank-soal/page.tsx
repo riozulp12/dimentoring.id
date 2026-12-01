@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import PageTitle from "@/components/dashboard/PageTitle";
 import Button from "@/components/ui/Button";
 import DaftarBatchImpor from "@/components/admin/DaftarBatchImpor";
@@ -36,7 +37,7 @@ function Pilih({ nama, label, nilai, pilihan }: { nama: string; label: string; n
 /** "Bank Soal" (Admin) — daftar soal dengan filter, dan batch impor soal Buatan Sendiri. */
 export default async function BankSoalPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const cookie = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const session = verifySessionToken(cookie);
+  const session = await bacaSesi(cookie);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

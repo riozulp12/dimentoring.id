@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { validateKodePromoInput, type KodePromoInputBody } from "@/lib/admin/validateKodePromoInput";
 
 /** Edit/Hapus Kode Promo — PRD Bagian 13 (kode_promo). */
@@ -9,8 +10,8 @@ function errorResponse(message: string, status: number) {
   return NextResponse.json({ success: false, error: message }, { status });
 }
 
-function requireAdmin(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+async function requireAdmin(request: NextRequest) {
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return { session: null, error: errorResponse("Belum login.", 401) };
   if (session.role !== "admin") {
     return { session: null, error: errorResponse("Cuma Admin yang bisa mengelola kode promo.", 403) };
@@ -19,7 +20,7 @@ function requireAdmin(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ kodePromoId: string }> }) {
-  const { error: authError } = requireAdmin(request);
+  const { error: authError } = await requireAdmin(request);
   if (authError) return authError;
 
   const { kodePromoId } = await params;
@@ -87,7 +88,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ kodePromoId: string }> }) {
-  const { error: authError } = requireAdmin(request);
+  const { error: authError } = await requireAdmin(request);
   if (authError) return authError;
 
   const { kodePromoId } = await params;

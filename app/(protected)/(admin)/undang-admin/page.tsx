@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getAdminInvitations } from "@/lib/admin/adminInvitations";
 import PageTitle from "@/components/dashboard/PageTitle";
@@ -9,7 +10,7 @@ import UndangAdminClient from "@/components/admin/UndangAdminClient";
 /** "Undang Admin" — PRD Bagian 8 BR-3, Bagian 13 (admin_invitations). */
 export default async function UndangAdminPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/session";
+import { bacaSesi, ubahAkunDanCabutSesi } from "@/lib/auth/sesiAktif";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 
 /**
@@ -10,9 +11,9 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
  * yang SAMA dengan Register — satu fungsi hash/compare dipakai di semua
  * jalur auth, bukan diimplementasi ulang.
  *
- * Sukses TIDAK menghapus/reissue session cookie — sesi yang sedang aktif
- * (signed independen dari password_hash) tetap berlaku, user tidak
- * auto-logout.
+ * Sukses membatalkan semua sesi yang sudah terbit (sesi_valid_sejak), lalu
+ * menerbitkan sesi baru untuk perangkat ini — pengguna tidak auto-logout di
+ * sini, tapi harus login ulang di perangkat lain.
  */
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -28,7 +29,7 @@ function errorResponse(message: string, status: number) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return errorResponse("Belum login.", 401);
 
   let body: GantiPasswordBody;
@@ -79,15 +80,20 @@ export async function PATCH(request: NextRequest) {
   }
 
   const newHash = await hashPassword(passwordBaru);
-  const { error: updateError } = await supabaseServer
-    .from("users")
-    .update({ password_hash: newHash })
-    .eq("id", session.userId);
+  const { error: updateError } = await ubahAkunDanCabutSesi(session.userId, { password_hash: newHash });
 
   if (updateError) {
     console.error("[pengaturan/ganti-password] update failed:", updateError);
     return errorResponse("Gagal menyimpan password baru. Coba lagi nanti.", 500);
   }
 
-  return NextResponse.json({ success: true });
+  const response = NextResponse.json({ success: true });
+  response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId: session.userId, role: session.role }), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  return response;
 }

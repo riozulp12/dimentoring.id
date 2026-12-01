@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { validatePtnJurusanInput, type PtnJurusanInputBody } from "@/lib/admin/validatePtnJurusanInput";
 
 /** Edit data PTN (ptn_jurusan) — PRD Bagian 7.4.2/BR-28, Bagian 13 (Admin, Kelola Assessment). */
@@ -13,7 +14,7 @@ const DUPLICATE_ERROR_MESSAGE =
   "Data untuk kombinasi ini sudah ada, edit yang sudah ada alih-alih tambah baru.";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) {
     return errorResponse("Belum login.", 401);
   }

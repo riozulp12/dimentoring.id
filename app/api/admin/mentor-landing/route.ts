@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 
 /**
  * Foto Mentor untuk Landing Page (Admin) — PRD Bagian 4.3 #6, Bagian 13
@@ -23,7 +24,7 @@ function errorResponse(message: string, status: number) {
 }
 
 async function requireAdmin(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return { session: null, error: errorResponse("Belum login.", 401) };
   if (session.role !== "admin") {
     return { session: null, error: errorResponse("Cuma Admin yang bisa mengelola foto landing page Mentor.", 403) };

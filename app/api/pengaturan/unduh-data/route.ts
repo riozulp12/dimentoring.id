@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 
 /**
  * Unduh Data Saya — PRD 8 Section 4a (Pengaturan). Kolom `users` di-SELECT
@@ -35,7 +36,7 @@ const USER_EXPORT_COLUMNS = [
 ].join(", ");
 
 export async function GET(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) {
     return NextResponse.json({ success: false, error: "Belum login." }, { status: 401 });
   }

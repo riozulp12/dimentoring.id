@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { SESSION_COOKIE_NAME, verifySessionToken, type SessionRole } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME, type SessionRole } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 import { getAccountMenuData } from "@/lib/dashboard/getAccountMenuData";
 import { getAccountMenuItems } from "@/lib/dashboard/getAccountMenuItems";
@@ -24,7 +25,7 @@ const SESSION_ROLE_TO_SIDEBAR_ROLE: Record<Exclude<SessionRole, "unassigned">, S
 
 export default async function ProtectedLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   if (!session) {
     redirect("/login");

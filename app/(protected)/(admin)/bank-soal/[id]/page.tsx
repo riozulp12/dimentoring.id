@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import PageTitle from "@/components/dashboard/PageTitle";
 import DetailSoalAdmin from "@/components/admin/DetailSoalAdmin";
 import { pesanKelas } from "@/components/studio-soal/gaya";
@@ -13,7 +14,7 @@ import { isUuid } from "@/lib/shared/studio-soal/formSoal";
 /** Pratinjau satu soal di Bank Soal (Admin). Kunci jawaban hanya sampai ke Admin aktif. */
 export default async function DetailSoalPage({ params }: { params: Promise<{ id: string }> }) {
   const cookie = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const session = verifySessionToken(cookie);
+  const session = await bacaSesi(cookie);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

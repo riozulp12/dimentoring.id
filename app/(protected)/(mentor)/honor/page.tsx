@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 import { getHonorBulanIni, TIPE_KELAS_LABEL, type HonorKelasBreakdown } from "@/lib/mentor/getHonorData";
 import { getReferralHistory, getReferralStats, getRewardHistory } from "@/lib/referral/getReferralData";
@@ -32,7 +33,7 @@ function BreakdownRow({ item }: { item: HonorKelasBreakdown }) {
 
 export default async function HonorPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "mentor") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

@@ -1,7 +1,8 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 import { hitungJarakKm } from "@/lib/shared/haversine";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 
 /**
  * Data layer pendaftaran & penugasan mentor MANUAL oleh Admin (PRD 7.5.10).
@@ -39,7 +40,7 @@ export async function hasRoleAktif(userId: string, role: "admin" | "student" | "
 export async function requireAdminAktif(
   cookieValue: string | undefined,
 ): Promise<{ ok: true; adminId: string } | { ok: false; status: number; error: string }> {
-  const session = verifySessionToken(cookieValue);
+  const session = await bacaSesi(cookieValue);
   if (!session) return { ok: false, status: 401, error: "Belum login." };
   if (session.role !== "admin") return { ok: false, status: 403, error: "Cuma Admin yang bisa melakukan ini." };
   const aktif = await hasRoleAktif(session.userId, "admin");

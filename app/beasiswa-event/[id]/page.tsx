@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps, type NavbarSessionProps } from "@/lib/dashboard/getNavbarProps";
 import { getKontenInfoLainnya } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { formatDeadline } from "@/lib/shared/formatDeadline";
@@ -51,7 +52,7 @@ export default async function BeasiswaEventDetailPage({ params }: PageProps) {
   const { id } = await params;
 
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!UUID_RE.test(id)) {
     return <NotFoundState navbarProps={await getNavbarProps(session)} />;
   }

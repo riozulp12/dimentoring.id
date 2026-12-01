@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getKontenInfoList } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { NAMA_BEASISWA_EVENT } from "@/lib/shared/kontenInfoLabels";
@@ -16,7 +17,7 @@ import BeasiswaEventListClient from "@/components/beasiswa-event/BeasiswaEventLi
  */
 export default async function BeasiswaEventPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   // navbarProps & items independen satu sama lain — Promise.all supaya
   // tidak menunggu bergantian.

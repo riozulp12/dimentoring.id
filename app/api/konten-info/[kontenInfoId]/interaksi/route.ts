@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 
 /**
  * "Simpan" / "Tandai Tertarik" di halaman detail publik /beasiswa-event/[id]
@@ -19,7 +20,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ kontenInfoId: string }> },
 ) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) {
     return errorResponse("Belum login.", 401);
   }

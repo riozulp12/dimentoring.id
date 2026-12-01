@@ -5,8 +5,8 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
   createSessionToken,
-  verifySessionToken,
 } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { isUniversitasLainnya, resolveAsalPtn } from "@/lib/shared/universitasMentor";
 import { subtesNamaCandidates } from "@/lib/shared/mapelSubtesOptions";
 import { clearReturnToCookie, readReturnToCookie } from "@/lib/auth/returnToCookie";
@@ -68,7 +68,7 @@ function errorResponse(message: string, status: number) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) {
     return errorResponse("Belum login.", 401);
   }

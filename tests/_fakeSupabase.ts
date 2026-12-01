@@ -10,7 +10,7 @@
 
 export type Row = Record<string, unknown>;
 export type Db = Record<string, Row[]>;
-type Hasil = { data: Row[] | Row | null; error: { message: string } | null; count?: number };
+type Hasil = { data: Row[] | Row | null; error: { message: string; code?: string } | null; count?: number };
 export type Op = "select" | "insert" | "update" | "delete";
 export interface CatatanTulis {
   op: Exclude<Op, "select">;
@@ -27,6 +27,8 @@ export function buatFakeSupabase(db: Db) {
   const gagalMulaiKe = new Map<string, number>();
   const hitung = new Map<string, number>();
   const log: CatatanTulis[] = [];
+  /** "tabel.kolom" yang pura-pura belum ada di database (migrasi belum dijalankan). */
+  const kolomHilang = new Set<string>();
   /** Pemanggilan rpc() — tes mendaftarkan handler yang meniru fungsi SQL-nya. */
   const rpcHandlers: Record<string, (args: Record<string, unknown>) => HasilRpc> = {};
   const rpcLog: { nama: string; args: Record<string, unknown> }[] = [];
@@ -38,10 +40,12 @@ export function buatFakeSupabase(db: Db) {
     private satuBaris = false;
     private batas: number | undefined;
     private denganCount = false;
+    private kolomDipakai: string[] = [];
 
     constructor(private table: string) {}
 
-    select(_kolom?: string, opsi?: { count?: string }) {
+    select(kolom?: string, opsi?: { count?: string }) {
+      if (kolom) this.kolomDipakai.push(...kolom.split(",").map((k) => k.trim()));
       if (opsi?.count === "exact") this.denganCount = true;
       return this;
     }
@@ -60,6 +64,7 @@ export function buatFakeSupabase(db: Db) {
       return this;
     }
     eq(column: string, value: unknown) {
+      this.kolomDipakai.push(column);
       this.filters.push((row) => row[column] === value);
       return this;
     }
@@ -118,6 +123,12 @@ export function buatFakeSupabase(db: Db) {
       if (gagal.has(this.table) || gagal.has(kunciOp) || (gagalMulaiKe.has(kunciOp) && ke >= (gagalMulaiKe.get(kunciOp) as number))) {
         return { data: null, error: { message: "galat tiruan" } };
       }
+      const ditulis = [this.values ?? []].flat().flatMap((v) => Object.keys(v));
+      const hilang = [...this.kolomDipakai, ...ditulis].find((k) => kolomHilang.has(`${this.table}.${k}`));
+      if (hilang) {
+        const code = ditulis.includes(hilang) ? "PGRST204" : "42703";
+        return { data: null, error: { code, message: `column ${this.table}.${hilang} does not exist` } };
+      }
       if (this.op === "insert") {
         const baru = (Array.isArray(this.values) ? this.values : [this.values as Row]).map((r) => ({ ...r }));
         // Tabel dengan kunci id otomatis (gen_random_uuid) — dipakai route yang membaca id hasil insert.
@@ -153,6 +164,7 @@ export function buatFakeSupabase(db: Db) {
     rpcLog,
     gagal,
     gagalMulaiKe,
+    kolomHilang,
     log,
     tulisan: (op?: CatatanTulis["op"], table?: string) => log.filter((l) => (!op || l.op === op) && (!table || l.table === table)),
   };

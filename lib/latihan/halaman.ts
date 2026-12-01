@@ -11,7 +11,8 @@ import {
   type SisaKuota,
 } from "@/lib/latihan/server";
 import type { Pemilik } from "@/lib/latihan/identitas";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
 import { emailTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
@@ -69,7 +70,7 @@ export interface DataKartuLatihan {
 /** Kartu Latihan di Dashboard Siswa. null = tidak ditampilkan (saklar mati, bukan sesi siswa, atau gagal baca). */
 export async function muatKartuLatihan(kuki: Kuki): Promise<DataKartuLatihan | null> {
   if (!isLatihanSiswaAktif()) return null;
-  if (verifySessionToken(kuki.get(SESSION_COOKIE_NAME)?.value)?.role !== "student") return null;
+  if ((await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value))?.role !== "student") return null;
   const pemilik = await pemilikDariKuki(kuki);
   if (pemilik === "gagal" || pemilik?.tipe !== "siswa") return null;
   const r = await ringkasanLatihan(pemilik);

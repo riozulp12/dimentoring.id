@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getKelasByKategori } from "@/lib/dashboard/getProgramData";
 import { getKontenInfoList } from "@/lib/dashboard/getInfoBeasiswaEvent";
@@ -43,7 +44,7 @@ export default async function ProgramKategoriPage({
   const tampilanMahasiswa = PROGRAM_KATEGORI_TAMPILAN[kategori] === "mahasiswa";
 
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   // Independen satu sama lain — Promise.all supaya tidak menunggu bergantian.
   // Program mahasiswa tidak memakai filter Tipe/Tingkat (query string diabaikan).

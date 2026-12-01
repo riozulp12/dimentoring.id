@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getPenugasanStudioSoalData } from "@/lib/admin/getPenugasanStudioSoalData";
 import PageTitle from "@/components/dashboard/PageTitle";
 import PenugasanStudioSoalClient from "@/components/admin/PenugasanStudioSoalClient";
@@ -9,7 +10,7 @@ import TabStudioSoal from "@/components/admin/TabStudioSoal";
 /** "Penugasan Studio Soal" (Admin) — PR 3a, revisi K2 (docs/design/studio-soal-snbt-tahap1.md), BR-37. */
 export default async function PenugasanStudioSoalPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

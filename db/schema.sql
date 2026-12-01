@@ -109,6 +109,7 @@ CREATE TABLE users (
     alasan_hapus_akun TEXT,
     tanggal_permintaan_hapus TIMESTAMPTZ,
     profiling_selesai BOOLEAN NOT NULL DEFAULT false,  -- FR-1.15: gerbang wajib sebelum akses dashboard
+    sesi_valid_sejak TIMESTAMPTZ,  -- sesi yang terbit sebelum ini ditolak (diisi saat password berubah), db/add_sesi_valid_sejak.sql
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

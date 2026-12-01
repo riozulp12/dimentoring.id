@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken, type SessionRole } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME, type SessionRole } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getProgramPreviewSections, type ProgramSection } from "@/lib/dashboard/getProgramData";
 import { getKontenInfoTerbuka } from "@/lib/dashboard/getInfoBeasiswaEvent";
@@ -54,7 +55,7 @@ function ProgramSectionGrid({ section, sessionRole }: { section: ProgramSection;
 
 export default async function ProgramPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   // navbarProps, section kelas, dan info mahasiswa independen satu sama lain — Promise.all supaya
   // tidak menunggu bergantian.

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getPtnJurusanList, getProvinsiOptions, getUniversitasOptions } from "@/lib/admin/getKelolaAssessmentData";
 import PageTitle from "@/components/dashboard/PageTitle";
 import KelolaAssessmentClient from "@/components/admin/KelolaAssessmentClient";
@@ -8,7 +9,7 @@ import KelolaAssessmentClient from "@/components/admin/KelolaAssessmentClient";
 /** "Kelola Assessment (Data PTN)" (Admin) — PRD Bagian 7.4.2, BR-28, Bagian 13. */
 export default async function KelolaAssessmentPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

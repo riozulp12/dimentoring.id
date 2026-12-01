@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getPtnJurusanOptions } from "@/lib/landing/getPtnJurusanOptions";
 import Navbar from "@/components/ui/Navbar";
@@ -27,7 +28,7 @@ import AssessmentSNBPForm, { type PtnJurusanOption } from "./AssessmentSNBPForm"
  */
 export default async function AssessmentPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   const navbarProps = await getNavbarProps(session);
 
   // Sumber data sama dengan Widget Cek Keketatan landing page — sudah

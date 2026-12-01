@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import PageTitle from "@/components/dashboard/PageTitle";
 import ImporSoalClient from "@/components/admin/ImporSoalClient";
 import TabStudioSoal from "@/components/admin/TabStudioSoal";
@@ -8,7 +9,7 @@ import TabStudioSoal from "@/components/admin/TabStudioSoal";
 /** "Unggah Soal" (Admin) — Word atau CSV, soal massal Buatan Sendiri, simpan sebagai draf, terbitkan oleh Admin. */
 export default async function ImporSoalPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

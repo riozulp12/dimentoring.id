@@ -7,7 +7,8 @@ import Footer from "@/components/sections/Footer";
 import BackLink from "@/components/ui/BackLink";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import Navbar from "@/components/ui/Navbar";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getKelasByKategori } from "@/lib/dashboard/getProgramData";
 import { TAUTAN_WA } from "@/lib/email/layoutEmail";
@@ -24,7 +25,7 @@ const TAUTAN_MINAT = `${TAUTAN_WA}?text=${encodeURIComponent(
 
 export default async function LatihanPaketPage() {
   if (!isLatihanSiswaAktif()) notFound();
-  const session = verifySessionToken((await cookies()).get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi((await cookies()).get(SESSION_COOKIE_NAME)?.value);
   const [navbarProps, kelas] = await Promise.all([getNavbarProps(session), getKelasByKategori("snbt")]);
 
   return (

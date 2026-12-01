@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getActiveLandingCampaign } from "@/lib/landing/getActiveLandingCampaign";
 import CampaignChrome from "@/components/landing/CampaignChrome";
@@ -47,7 +48,7 @@ export default async function Home() {
   // Navbar berubah kalau sudah login (PRD 7.0.6/12.1) — session dibaca di
   // server, sama seperti app/api/assessment/snbp/route.ts, bukan dari client.
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   // 3 query di bawah independen satu sama lain (cuma navbarProps yang butuh
   // session, tapi session sendiri sudah siap tanpa query DB) — jalankan

@@ -5,8 +5,8 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
   createSessionToken,
-  verifySessionToken,
 } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
 import { safeInternalPath } from "@/lib/auth/safeInternalPath";
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
   if (hasil.status !== "dipakai") return galat(GALAT_SERVER, 500);
 
   const tujuan = typeof body.lanjut === "string" ? safeInternalPath(body.lanjut) : null;
-  const sesi = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const sesi = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (sesi?.userId === hasil.userId) {
     return kirim(sesi.role === "unassigned" ? ROLE_DASHBOARD_PATH.unassigned : (tujuan ?? ROLE_DASHBOARD_PATH[sesi.role]));
   }

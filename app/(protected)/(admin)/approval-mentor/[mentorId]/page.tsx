@@ -1,7 +1,8 @@
 import { formatAsalPtnAdmin } from "@/lib/shared/universitasMentor";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorDetail } from "@/lib/admin/getApprovalMentorData";
 import PageTitle from "@/components/dashboard/PageTitle";
 import MentorDetailStatusSection from "@/components/admin/MentorDetailStatusSection";
@@ -28,7 +29,7 @@ export default async function MentorDetailPage({
   const { mentorId } = await params;
 
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

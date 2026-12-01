@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { ANONYMOUS_FREE_RESULT_LIMIT, TRIAL_COOKIE_MAX_AGE_SECONDS, TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { generateAssessmentNote } from "@/lib/ai/generateNote";
 import { bacaAtribusi } from "@/lib/shared/atribusi";
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
   // anonim lewat cookie dm_trial_id. Kalau ada session, SEMUA role boleh
   // submit (revisi Oktober 2026 — guard "khusus akun Siswa" dihapus supaya
   // Mentor & Admin bisa mencoba/mendemokan fitur ini). ----
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   const userId = session?.userId ?? null;
   // Aturan SNBP yang bergantung profil siswa (provinsi, BR-28) cuma relevan
   // untuk pendaftar sungguhan — Mentor/Admin diperlakukan seperti anonim di
