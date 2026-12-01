@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
+import { notFound } from "next/navigation";
+import LatihanSesi from "@/components/latihan/LatihanSesi";
+import Terhalang from "@/components/latihan/Terhalang";
+import BackLink from "@/components/ui/BackLink";
+import { TAUTAN_WA } from "@/lib/email/layoutEmail";
+import { muatHalamanSesi } from "@/lib/latihan/halaman";
+import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
+
+export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id", robots: { index: false } };
+// Saklar dibaca per permintaan, bukan dibekukan saat build.
+export const dynamic = "force-dynamic";
+
+export default async function LatihanSesiPage({ params }: { params: Promise<{ sesiId: string }> }) {
+  if (!isLatihanSiswaAktif()) notFound();
+  const [{ sesiId }, kuki, kepala] = await Promise.all([params, cookies(), headers()]);
+  const data = await muatHalamanSesi(kuki, kepala, sesiId);
+  if (data.status === "tidak_ada") notFound();
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-[720px] flex-col px-4 py-6 sm:px-6">
+      <BackLink href="/latihan">Pilih subtes</BackLink>
+      {data.status === "ok" ? (
+        <LatihanSesi
+          key={data.sesi.sesiId}
+          sesi={data.sesi}
+          tautanKonsultasi={`${TAUTAN_WA}?text=${encodeURIComponent(
+            `Halo Dimentoring, saya habis latihan ${data.sesi.subtes.nama} dan mau konsultasi.`,
+          )}`}
+        />
+      ) : (
+        <Terhalang status={data.status} />
+      )}
+    </main>
+  );
+}
