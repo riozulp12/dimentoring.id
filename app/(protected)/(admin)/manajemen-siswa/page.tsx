@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { getSiswaList } from "@/lib/admin/getManajemenSiswaData";
+import { getPendaftaranBelumLengkap } from "@/lib/admin/pendaftaranBelumLengkap";
 import PageTitle from "@/components/dashboard/PageTitle";
 import ManajemenSiswaClient from "@/components/admin/ManajemenSiswaClient";
 
@@ -14,13 +15,13 @@ export default async function ManajemenSiswaPage() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const siswa = await getSiswaList();
+  const [siswa, belumLengkap] = await Promise.all([getSiswaList(), getPendaftaranBelumLengkap()]);
 
   return (
     <>
       <PageTitle value="Manajemen Siswa" />
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:p-10">
-        <ManajemenSiswaClient initialSiswa={siswa} />
+        <ManajemenSiswaClient initialSiswa={siswa} belumLengkap={belumLengkap} />
       </div>
     </>
   );
