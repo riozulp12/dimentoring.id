@@ -141,7 +141,7 @@ describe("google-callback dengan token sah", () => {
     for (const isi of [{ email: ADMIN }, { email: "  Admin@Contoh.id " }, {}]) {
       const r = await kirim(isi, `Bearer ${jwt("a")}`);
       assert.equal(r.status, 200);
-      assert.deepEqual(r.sesi, { userId: "u-admin", role: "admin" });
+      assert.deepEqual([r.sesi?.userId, r.sesi?.role], ["u-admin", "admin"]);
     }
   });
 

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { SESSION_MAX_AGE_SECONDS } from "./session-constants";
 
 // Session disimpan sebagai cookie httpOnly berisi payload ter-signed (HMAC-SHA256),
 // BUKAN dipercaya mentah dari client — cookie tetap bisa diedit manual oleh user
@@ -35,6 +36,12 @@ export interface SessionPayload {
   role: SessionRole;
 }
 
+/** Isi token yang sah: payload + waktu terbit & kedaluwarsa (epoch milidetik). */
+export interface Sesi extends SessionPayload {
+  iat: number;
+  exp: number;
+}
+
 function getSecret(): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret) {
@@ -49,12 +56,19 @@ function sign(data: string): string {
   return createHmac("sha256", getSecret()).update(data).digest("base64url");
 }
 
-export function createSessionToken(payload: SessionPayload): string {
-  const data = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+export function createSessionToken({ userId, role }: SessionPayload): string {
+  const iat = Date.now();
+  const isi: Sesi = { userId, role, iat, exp: iat + SESSION_MAX_AGE_SECONDS * 1000 };
+  const data = Buffer.from(JSON.stringify(isi), "utf8").toString("base64url");
   return `${data}.${sign(data)}`;
 }
 
-export function verifySessionToken(token: string | undefined | null): SessionPayload | null {
+/**
+ * HANYA tanda tangan, bentuk, dan kedaluwarsa. Kode server memakai bacaSesi()
+ * (lib/auth/sesiAktif.ts), yang juga menolak sesi yang sudah dibatalkan.
+ * Token lama tanpa iat/exp ditolak.
+ */
+export function verifySessionToken(token: string | undefined | null): Sesi | null {
   if (!token) return null;
   const [data, signature] = token.split(".");
   if (!data || !signature) return null;
@@ -71,12 +85,15 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
     if (
       payload &&
       typeof payload.userId === "string" &&
+      typeof payload.iat === "number" &&
+      typeof payload.exp === "number" &&
+      payload.exp > Date.now() &&
       (payload.role === "student" ||
         payload.role === "mentor" ||
         payload.role === "admin" ||
         payload.role === "unassigned")
     ) {
-      return payload as SessionPayload;
+      return payload as Sesi;
     }
     return null;
   } catch {
