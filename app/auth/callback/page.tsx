@@ -88,10 +88,6 @@ export default function AuthCallbackPage() {
       }
 
       const email = data.session.user.email;
-      const nama =
-        (data.session.user.user_metadata?.full_name as string | undefined) ??
-        (data.session.user.user_metadata?.name as string | undefined) ??
-        null;
 
       const params = new URLSearchParams(window.location.search);
       const pendingAssessmentId = params.get("pending_assessment") ?? undefined;
@@ -104,8 +100,9 @@ export default function AuthCallbackPage() {
       try {
         const response = await fetch("/api/auth/google-callback", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, nama, pendingAssessmentId, utmSource, utmCampaign }),
+          // Server memeriksa token ini; email di body hanya pembanding.
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+          body: JSON.stringify({ email, pendingAssessmentId, utmSource, utmCampaign }),
         });
         json = await response.json();
         // DEBUG SEMENTARA (ronde 2) — HAPUS setelah root cause ronde 2 ketemu.

@@ -56,17 +56,14 @@ export async function signInWithGoogleIdToken({
   }
 
   const email = data.session.user.email;
-  const nama =
-    (data.session.user.user_metadata?.full_name as string | undefined) ??
-    (data.session.user.user_metadata?.name as string | undefined) ??
-    null;
 
   let json: { success: boolean; error?: string; redirectTo?: string; role?: string };
   try {
     const response = await fetch("/api/auth/google-callback", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, nama, pendingAssessmentId, utmSource, utmCampaign, returnTo }),
+      // Server memeriksa token ini; email di body hanya pembanding.
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+      body: JSON.stringify({ email, pendingAssessmentId, utmSource, utmCampaign, returnTo }),
     });
     json = await response.json();
   } catch (postError) {
