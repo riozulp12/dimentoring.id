@@ -364,3 +364,46 @@ describe("layar latihan", () => {
     assert.match(html, /href="https:\/\/wa\.me\/1\?text=halo"/);
   });
 });
+
+// ---- Landing: section latihan & try out ----------------------------------------
+
+const TRYOUT = "./components/sections/TryoutCTA.tsx";
+const landing = (flag: string, fiturBuka = "") =>
+  render(TRYOUT, {}, { LATIHAN_SISWA_AKTIF: flag, NEXT_PUBLIC_FITUR_SEGERA_BUKA: fiturBuka });
+const TOMBOL_TRYOUT = '<a href="/tryout"><button type="button" class="inline-flex items-center justify-center rounded-[18px] font-medium leading-[1.5] whitespace-nowrap transition-[filter,border-color] duration-150 ease-out disabled:cursor-not-allowed disabled:pointer-events-none px-6 py-2.5 sm:px-7 lg:px-8 text-base tracking-[-0.48px] bg-[#081EEA] text-white border border-solid border-transparent drop-shadow-[2px_2px_0px_#000000] hover:border-white hover:drop-shadow-[0px_0px_5px_#000000] active:border-white active:drop-shadow-[2px_2px_0px_#000000] disabled:bg-[#E3E3E3] disabled:text-[#7E7C7C] disabled:border-transparent disabled:drop-shadow-[2px_2px_0px_#000000]">Mulai Try Out</button></a>';
+/** Markup section sebelum ada Latihan Soal. */
+const SECTION_LAMA =
+  '<section class="flex w-full flex-col items-center gap-6 bg-[#F9FAFF] px-5 py-10 text-center sm:gap-8 sm:px-8 sm:py-12 md:px-12 lg:px-[120px] lg:py-16"><div class="flex w-[643px] max-w-full flex-col items-center gap-3 sm:gap-5"><h2 class="text-lg leading-[1.5] font-semibold tracking-[-0.36px] text-black sm:text-xl">Uji Kesiapanmu Lewat <span class="text-[#081EEA]">Try Out</span></h2><p class="text-base leading-[1.5] tracking-[-0.36px] text-[#7E7C7C]">Latihan soal dan simulasi ujian sungguhan biar kamu makin percaya diri menghadapi hari-H</p></div><div class="flex flex-col items-center gap-3"><span class="inline-flex w-fit shrink-0 items-center rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary">Segera hadir</span>' +
+  TOMBOL_TRYOUT +
+  "</div></section>";
+const teksSaja = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+describe("section landing", () => {
+  it("flag mati: markup persis seperti sebelumnya", () => {
+    for (const nilai of ["", "TRUE"]) assert.equal(landing(nilai), SECTION_LAMA);
+  });
+
+  it("flag nyala: dua kartu, tautan latihan, tombol try out tidak berubah", () => {
+    const html = landing("true");
+    const teks = teksSaja(html);
+    for (const t of [
+      "Asah Kemampuanmu Lewat Latihan dan Try Out",
+      "Mulai dari latihan soal gratis, lalu uji kesiapanmu lewat try out.",
+      "Latihan Soal Gratis",
+      "5 soal per latihan, langsung ada pembahasan. Pilih subtes yang kamu mau.",
+      "Simulasi ujian sungguhan biar kamu makin percaya diri menghadapi hari-H.",
+    ]) {
+      assert.ok(teks.includes(t), t);
+    }
+    assert.equal((html.match(/<article/g) ?? []).length, 2);
+    assert.match(html, />Gratis</);
+    assert.match(html, />Segera hadir</);
+    assert.match(html, /<a [^>]*href="\/latihan"[^>]*>Coba Latihan<\/a>/);
+    assert.ok(html.includes(TOMBOL_TRYOUT));
+    assert.match(html, /grid-cols-1[^"]*sm:grid-cols-2/);
+  });
+
+  it("lencana Segera hadir mengikuti saklar fitur try out", () => {
+    assert.doesNotMatch(landing("true", "tryout"), /Segera hadir/);
+  });
+});
