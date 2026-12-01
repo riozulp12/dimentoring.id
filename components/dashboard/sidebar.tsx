@@ -22,7 +22,7 @@ import {
   LogoutIcon,
 } from "./sidebarIcons";
 import {
-  sidebarMenus,
+  menuSidebar,
   sidebarBottomMenus,
   itemAktif,
   type SidebarIconKey,
@@ -137,6 +137,8 @@ type SidebarProps = {
   /** true = mode desktop icon-only (label disembunyikan, posisi icon tidak berubah). */
   collapsed?: boolean;
   onClose?: () => void;
+  /** Saklar Latihan Siswa, dibaca server. */
+  latihanAktif?: boolean;
 };
 
 export default function Sidebar({
@@ -145,9 +147,10 @@ export default function Sidebar({
   isOpen = false,
   collapsed = false,
   onClose,
+  latihanAktif = false,
 }: SidebarProps) {
   const pathname = usePathname();
-  const groups = sidebarMenus[role];
+  const groups = menuSidebar(role, { latihanAktif });
   const bottomItems = sidebarBottomMenus[role];
   const groupLabelClass = collapsed ? "lg:hidden" : "";
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);

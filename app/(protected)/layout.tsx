@@ -7,6 +7,7 @@ import { getAccountMenuData } from "@/lib/dashboard/getAccountMenuData";
 import { getAccountMenuItems } from "@/lib/dashboard/getAccountMenuItems";
 import DashboardLayout from "@/components/dashboard/dashboardLayout";
 import type { SidebarRole } from "@/components/dashboard/sidebarMenuConfig";
+import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /**
  * Layout bersama untuk semua halaman yang butuh login (Siswa/Mentor/Admin).
@@ -62,6 +63,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
       avatarUrl={accountData.avatarUrl}
       menuItems={menuItems}
       referralLevel={accountData.referralLevel}
+      latihanAktif={isLatihanSiswaAktif()}
     >
       {children}
     </DashboardLayout>

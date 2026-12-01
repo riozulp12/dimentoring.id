@@ -1,0 +1,259 @@
+/**
+ * Latihan Siswa B2 — halaman siswa & paywall: saklar (404 + menu tersembunyi), logout,
+ * alur klien (klaim sebelum mulai, kuota habis), dan HTML layar latihan.
+ *
+ * Jalankan: npm test
+ */
+import "./helpers/envSupabaseUji";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { NextRequest } from "next/server";
+import { menuSidebar } from "@/components/dashboard/sidebarMenuConfig";
+import { COOKIE_ANON_LATIHAN } from "@/lib/latihan/identitas";
+import type { SoalMuatan } from "@/lib/latihan/muatan";
+import { barisIsi, buatAlurLatihan, jawabanLengkap, tafsirMulai } from "@/lib/shared/latihan/klien";
+import { proxy } from "@/proxy";
+
+const denganFlag = async <T>(nilai: string | undefined, jalan: () => T | Promise<T>): Promise<T> => {
+  const lama = process.env.LATIHAN_SISWA_AKTIF;
+  if (nilai === undefined) delete process.env.LATIHAN_SISWA_AKTIF;
+  else process.env.LATIHAN_SISWA_AKTIF = nilai;
+  try {
+    return await jalan();
+  } finally {
+    process.env.LATIHAN_SISWA_AKTIF = lama;
+  }
+};
+
+/** react-dom/server menolak kondisi "react-server" runner tes: render di proses terpisah. */
+function render(berkas: string, props: unknown, env: Record<string, string> = {}): string {
+  const kode = `
+    (await import("node:module")).default._extensions[".css"] = () => {};
+    const React = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const R = await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
+    const konteks = (R.default ?? R).AppRouterContext;
+    const mod = await import(process.argv[1]);
+    const K = typeof mod.default === "function" ? mod.default : mod.default.default;
+    process.stdout.write(renderToStaticMarkup(
+      React.createElement(konteks.Provider, { value: {} }, React.createElement(K, JSON.parse(process.argv[2])))));
+  `;
+  return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", kode, berkas, JSON.stringify(props)], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    env: { ...process.env, NODE_OPTIONS: "", ...env },
+  });
+}
+
+describe("flag mati", () => {
+  const lewat = (path: string) => proxy(new NextRequest(`http://localhost${path}`));
+  const RUTE = ["/latihan", "/latihan/paket", "/latihan/00000000-0000-4000-8000-000000000001"];
+
+  it("proxy mengalihkan semua /latihan* ke halaman 404; halaman lain tidak tersentuh", async () => {
+    await denganFlag(undefined, () => {
+      for (const p of RUTE) assert.match(lewat(p).headers.get("x-middleware-rewrite") ?? "", /\/_tidak-ditemukan$/, p);
+      for (const p of ["/", "/program", "/latihan-lain"]) assert.equal(lewat(p).headers.get("x-middleware-rewrite"), null, p);
+    });
+    await denganFlag("true", () => {
+      for (const p of RUTE) assert.equal(lewat(p).headers.get("x-middleware-rewrite"), null, p);
+    });
+  });
+
+  // Halaman tidak bisa diimpor di runner (kondisi react-server vs komponen klien): periksa sumbernya.
+  it("setiap halaman latihan memanggil notFound() sebelum membaca apa pun", () => {
+    for (const berkas of ["app/latihan/page.tsx", "app/latihan/[sesiId]/page.tsx", "app/latihan/paket/page.tsx"]) {
+      const badan = readFileSync(berkas, "utf8").split("export default async function")[1] ?? "";
+      const penjaga = badan.indexOf("if (!isLatihanSiswaAktif()) notFound();");
+      assert.ok(penjaga >= 0 && penjaga < badan.indexOf("await "), berkas);
+      // Tanpa ini build saat flag mati memanggang 404 statis yang tidak ikut saklar.
+      assert.match(readFileSync(berkas, "utf8"), /^export const dynamic = "force-dynamic";/m, berkas);
+    }
+  });
+
+  it("menu sidebar siswa 'Latihan Soal' hanya ada bila flag menyala", () => {
+    const item = (aktif: boolean) => menuSidebar("siswa", { latihanAktif: aktif }).flatMap((g) => g.items);
+    assert.ok(!item(false).some((i) => i.href === "/latihan"));
+    assert.deepEqual(item(true).filter((i) => i.href === "/latihan").map((i) => i.label), ["Latihan Soal"]);
+    for (const role of ["mentor", "admin"] as const) {
+      assert.ok(!menuSidebar(role, { latihanAktif: true }).flatMap((g) => g.items).some((i) => i.href === "/latihan"));
+    }
+    assert.match(readFileSync("app/(protected)/layout.tsx", "utf8"), /latihanAktif=\{isLatihanSiswaAktif\(\)\}/);
+    assert.match(readFileSync("components/dashboard/sidebar.tsx", "utf8"), /menuSidebar\(role, \{ latihanAktif \}\)/);
+  });
+
+  it("tautan footer publik mengikuti flag", () => {
+    const html = (v: string) => render("./components/sections/Footer.tsx", {}, { LATIHAN_SISWA_AKTIF: v });
+    assert.doesNotMatch(html(""), /href="\/latihan"/);
+    assert.match(html("true"), /href="\/latihan"/);
+  });
+});
+
+describe("logout", () => {
+  it("ikut menghapus cookie anonim latihan dengan atribut yang diterima browser untuk __Host-", async () => {
+    const { GET } = await import("@/app/api/auth/logout/route");
+    const res = await GET(new NextRequest("http://localhost/api/auth/logout"));
+    const cookie = res.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_ANON_LATIHAN}=`)) ?? "";
+    assert.match(cookie, new RegExp(`^${COOKIE_ANON_LATIHAN}=;`));
+    for (const pola of [/Max-Age=0/i, /Secure/i, /Path=\/(;|$)/i, /HttpOnly/i]) assert.match(cookie, pola);
+    assert.doesNotMatch(cookie, /Domain=/i);
+  });
+});
+
+/** fetch tiruan: catat urutan panggilan, balas sesuai peta path. */
+function ambilTiruan(balasan: Record<string, [number, unknown] | "putus">) {
+  const urutan: string[] = [];
+  const kiriman: RequestInit[] = [];
+  const ambil = async (url: string, init: RequestInit = {}) => {
+    urutan.push(url);
+    kiriman.push(init);
+    const b = balasan[url];
+    if (b === "putus" || !b) throw new Error("jaringan putus");
+    await new Promise((r) => setTimeout(r, 5));
+    return new Response(JSON.stringify(b[1]), { status: b[0] });
+  };
+  return { ambil, urutan, kiriman };
+}
+const MULAI = "/api/latihan/mulai";
+const KLAIM = "/api/latihan/klaim";
+const berhasil: [number, unknown] = [200, { success: true, sesiId: "s1" }];
+
+describe("alur klien", () => {
+  it("sesudah login: klaim selesai SEBELUM mulai, sekali saja walau dipanggil bersamaan", async () => {
+    const t = ambilTiruan({ [KLAIM]: [200, { success: true }], [MULAI]: berhasil });
+    const alur = buatAlurLatihan({ ambil: t.ambil, perluKlaim: true });
+    const [, aksi] = await Promise.all([alur.klaim(), alur.mulai("sub")]);
+    await alur.mulai("sub");
+    assert.deepEqual(t.urutan, [KLAIM, MULAI, MULAI]);
+    assert.deepEqual(aksi, { aksi: "buka", sesiId: "s1" });
+    for (const k of t.kiriman) assert.equal(new Headers(k.headers).get("content-type"), "application/json");
+  });
+
+  it("klaim gagal: latihan baru tidak dimulai, percobaan berikutnya mengklaim lagi", async () => {
+    for (const gagal of [[500, { success: false }], "putus"] as const) {
+      const balasan: Parameters<typeof ambilTiruan>[0] = { [KLAIM]: gagal as [number, unknown] | "putus", [MULAI]: berhasil };
+      const t = ambilTiruan(balasan);
+      const alur = buatAlurLatihan({ ambil: t.ambil, perluKlaim: true });
+      assert.equal((await alur.mulai("sub")).aksi, "pesan");
+      assert.deepEqual(t.urutan, [KLAIM]);
+      balasan[KLAIM] = [200, { success: true }];
+      assert.equal((await alur.mulai("sub")).aksi, "buka");
+      assert.deepEqual(t.urutan, [KLAIM, KLAIM, MULAI]);
+    }
+  });
+
+  it("tanpa yang perlu diklaim: langsung mulai", async () => {
+    const t = ambilTiruan({ [MULAI]: berhasil });
+    await buatAlurLatihan({ ambil: t.ambil, perluKlaim: false }).mulai("sub");
+    assert.deepEqual(t.urutan, [MULAI]);
+  });
+
+  it("jawaban server diterjemahkan: kuota habis, stok kosong, batas pengunjung, galat", () => {
+    assert.deepEqual(tafsirMulai(403, { kode: "kuota_habis", perluLogin: true }), { aksi: "masuk" });
+    assert.deepEqual(tafsirMulai(403, { kode: "kuota_habis", perluLogin: false }), { aksi: "paket" });
+    assert.deepEqual(tafsirMulai(409, { kode: "soal_belum_tersedia" }), {
+      aksi: "pesan",
+      teks: "Soal subtes ini belum tersedia, coba subtes lain.",
+    });
+    assert.deepEqual(tafsirMulai(429, { kode: "batas_pengunjung_baru" }), { aksi: "masuk" });
+    assert.deepEqual(tafsirMulai(429, { error: "Terlalu banyak." }), { aksi: "pesan", teks: "Terlalu banyak." });
+    assert.equal(tafsirMulai(500, null).aksi, "pesan");
+    assert.equal(tafsirMulai(200, { success: true }).aksi, "pesan");
+  });
+
+  it("tombol Jawab baru aktif bila semua bagian terisi", () => {
+    const m = { pernyataan: [{ id: "p1" }, { id: "p2" }] };
+    const i = { rumpang: [{ id: "r1" }, { id: "r2" }] };
+    assert.equal(jawabanLengkap("pilihan_ganda", {}, null), false);
+    assert.equal(jawabanLengkap("pilihan_ganda", {}, { opsi: "A" }), true);
+    assert.equal(jawabanLengkap("majemuk_kompleks", m, { per_baris: { p1: 0 } }), false);
+    assert.equal(jawabanLengkap("majemuk_kompleks", m, { per_baris: { p1: 0, p2: 1 } }), true);
+    assert.equal(jawabanLengkap("isian", i, { rumpang: { r1: "1", r2: "  " } }), false);
+    assert.equal(jawabanLengkap("isian", i, { rumpang: { r1: "1", r2: "x" } }), true);
+  });
+
+  it("jawaban & kunci dibaca jadi baris yang bisa dipahami siswa", () => {
+    const pg = { opsi: [{ label: "A", teks: "satu" }] };
+    assert.deepEqual(barisIsi("pilihan_ganda", pg, { opsi: "A" }).map((b) => b.teks), ["A. satu"]);
+    const m = { label_kolom: ["Benar", "Salah"], pernyataan: [{ id: "p1" }, { id: "p2" }] };
+    assert.deepEqual(barisIsi("majemuk_kompleks", m, { per_baris: { p1: 1 } }).map((b) => [b.label, b.teks]), [
+      ["Pernyataan 1", "Salah"],
+      ["Pernyataan 2", "(kosong)"],
+    ]);
+    const i = { rumpang: [{ id: "r1" }, { id: "r2" }] };
+    assert.deepEqual(barisIsi("isian", i, { rumpang: { r1: { diterima: ["1/2", "0,5"] }, r2: "Jakarta" } }).map((b) => b.teks), [
+      "1/2 atau 0,5",
+      "Jakarta",
+    ]);
+  });
+});
+
+// ---- Layar --------------------------------------------------------------------
+
+const PILIH = "./components/latihan/PilihSubtes.tsx";
+const SESI = "./components/latihan/LatihanSesi.tsx";
+const propsPilih = (sisa: number, siswa = false) => ({
+  subtes: [{ id: "a", nama: "Penalaran Umum" }],
+  kuota: { terpakai: (siswa ? 7 : 1) - sisa, batas: siswa ? 7 : 1, sisa },
+  siswa,
+  perluKlaim: false,
+});
+
+describe("layar pilih subtes", () => {
+  it("menampilkan sisa latihan; anonim yang habis diajak masuk", () => {
+    const ada = render(PILIH, propsPilih(1));
+    assert.match(ada, /Sisa 1 dari 1 latihan/);
+    assert.doesNotMatch(ada, /Masuk dulu untuk lanjut latihan gratis/);
+    const habis = render(PILIH, propsPilih(0));
+    assert.match(habis, /Sisa 0 dari 1 latihan/);
+    assert.match(habis, /Masuk dulu untuk lanjut latihan gratis/);
+    assert.match(habis, /href="\/login\?returnTo=%2Flatihan"/);
+    assert.match(habis, /Penalaran Umum/, "sesi berjalan masih bisa dilanjutkan");
+  });
+
+  it("siswa yang habis diarahkan ke halaman paket, bukan diajak masuk", () => {
+    const html = render(PILIH, propsPilih(0, true));
+    assert.match(html, /href="\/latihan\/paket"/);
+    assert.doesNotMatch(html, /Masuk dulu/);
+  });
+});
+
+const soal = (n: number, jawabanBenar: boolean | null): SoalMuatan => ({
+  soalId: `s${n}`,
+  urutan: n,
+  tipe: "pilihan_ganda",
+  redaksi: `Pertanyaan ${n}`,
+  konten: { v: 1, opsi: ["A", "B"].map((label) => ({ label, teks: `opsi ${label}` })) },
+  bacaan: null,
+  media: {},
+  dijawab: jawabanBenar !== null,
+  hasil:
+    jawabanBenar === null
+      ? null
+      : { jawaban: { opsi: jawabanBenar ? "B" : "A" }, benar: jawabanBenar, kunci: { v: 1, opsi: "B" }, pembahasan: `Pembahasan ${n}` },
+});
+const propsSesi = (daftar: SoalMuatan[]) => ({
+  sesi: { sesiId: "x", subtes: { id: "a", nama: "Penalaran Umum" }, status: "berjalan", jumlahSoal: daftar.length, soal: daftar },
+  tautanKonsultasi: "https://wa.me/1?text=halo",
+});
+
+describe("layar latihan", () => {
+  it("dilanjutkan di soal pertama yang belum dijawab, satu soal per layar, tanpa kunci", () => {
+    const html = render(SESI, propsSesi([soal(1, true), soal(2, null), soal(3, null)]));
+    assert.match(html, /Soal 2 dari 3/);
+    assert.match(html, /Pertanyaan 2/);
+    assert.doesNotMatch(html, /Pertanyaan (1|3)|Pembahasan|Jawaban yang benar/);
+    assert.match(html, /<button[^>]*disabled=""[^>]*>Jawab<\/button>/);
+    assert.match(html, /aria-live="polite"/);
+  });
+
+  it("semua terjawab: skor, tinjauan tiap soal, latihan lagi, ajakan konsultasi", () => {
+    const html = render(SESI, propsSesi([soal(1, true), soal(2, false), soal(3, true)]));
+    assert.match(html, /2 dari 3/);
+    for (const n of [1, 2, 3]) assert.match(html, new RegExp(`Pembahasan ${n}`));
+    assert.match(html, /Jawaban yang benar/);
+    assert.match(html, /href="\/latihan"[^>]*>Latihan lagi/);
+    assert.match(html, /href="https:\/\/wa\.me\/1\?text=halo"/);
+  });
+});

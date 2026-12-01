@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Logo from "../ui/Logo";
 import { HREF_KEBIJAKAN } from "@/lib/shared/kebijakan";
+import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 import { PROGRAM_KATEGORI_LABEL, PROGRAM_KATEGORI_ORDER, PROGRAM_KATEGORI_SLUG } from "@/lib/shared/kelasLabels";
 
 interface SocialLink {
@@ -99,6 +100,14 @@ const CONTACTS: ContactItem[] = [
   },
 ];
 
+/** Footer = server component: tautan latihan mengikuti saklarnya. */
+function kolomFooter(): FooterColumn[] {
+  if (!isLatihanSiswaAktif()) return FOOTER_COLUMNS;
+  return FOOTER_COLUMNS.map((k) =>
+    k.title === "Resource" ? { ...k, links: [{ label: "Latihan Soal", href: "/latihan" }, ...k.links] } : k,
+  );
+}
+
 export default function Footer() {
   return (
     <footer className="flex w-full flex-col gap-10 bg-[#F9F9F9] px-5 pt-12 pb-8 shadow-[0px_-2px_4px_0px_rgba(0,0,0,0.1)] sm:px-8 md:px-12 lg:px-20 lg:pt-20 lg:pb-10">
@@ -129,7 +138,7 @@ export default function Footer() {
         </div>
 
         <div className="flex w-full flex-col items-center gap-10 sm:flex-row sm:flex-wrap sm:items-start sm:justify-center sm:gap-12 lg:w-auto lg:items-start lg:justify-start lg:gap-[91px]">
-          {FOOTER_COLUMNS.map((column) => (
+          {kolomFooter().map((column) => (
             <div key={column.title} className="flex flex-col items-center gap-4 sm:items-start sm:gap-6">
               {column.titleHref ? (
                 <Link
