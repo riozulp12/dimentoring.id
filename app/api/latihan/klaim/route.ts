@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
   const tahan = await tahanLaju(request, "klaim", { tipe: "siswa", id: siswa });
   if (tahan) return tahan;
 
-  const anonId = anonDariCookie(request);
+  const anonId = anonDariCookie(request.cookies);
   if (!anonId) return sukses({ dipindahkan: 0, tersisa: 0 });
 
   const r = await klaimLatihanAnon(anonId, siswa);

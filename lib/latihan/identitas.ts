@@ -52,8 +52,12 @@ export function bacaTokenAnon(token: string | undefined | null): string | null {
   return umur <= UMUR_COOKIE_ANON_DETIK && umur >= -SELISIH_JAM_DETIK ? anonId : null;
 }
 
-export const anonDariCookie = (request: NextRequest): string | null =>
-  bacaTokenAnon(request.cookies.get(COOKIE_ANON_LATIHAN)?.value);
+/** Cukup `get` — dipenuhi request.cookies (route) maupun cookies() (server component). */
+export interface Kuki {
+  get(nama: string): { value: string } | undefined;
+}
+
+export const anonDariCookie = (kuki: Kuki): string | null => bacaTokenAnon(kuki.get(COOKIE_ANON_LATIHAN)?.value);
 
 export function pemilikAnonBaru(): Pemilik {
   return { tipe: "anon", id: randomUUID() };
@@ -67,6 +71,12 @@ export function pasangCookieAnon(response: NextResponse, anonId: string): void {
     path: "/",
     maxAge: UMUR_COOKIE_ANON_DETIK,
   });
+}
+
+/** Dipakai saat logout, supaya orang berikutnya di perangkat yang sama tidak mewarisi latihannya. */
+export function hapusCookieAnon(response: NextResponse): void {
+  // Atribut __Host- (Secure, Path=/) wajib ikut, kalau tidak browser menolak penghapusannya.
+  response.cookies.set(COOKIE_ANON_LATIHAN, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 });
 }
 
 /** userId bila ia siswa aktif menurut database; null bila bukan. "gagal" = query error. */
@@ -85,13 +95,15 @@ export async function siswaAktif(userId: string): Promise<string | null | "gagal
 }
 
 /** null = tidak punya identitas apa pun (belum pernah latihan, tidak login sebagai siswa). */
-export async function bacaPemilik(request: NextRequest): Promise<Pemilik | null | "gagal"> {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+export async function pemilikDariKuki(kuki: Kuki): Promise<Pemilik | null | "gagal"> {
+  const session = verifySessionToken(kuki.get(SESSION_COOKIE_NAME)?.value);
   if (session) {
     const siswa = await siswaAktif(session.userId);
     if (siswa === "gagal") return "gagal";
     if (siswa) return { tipe: "siswa", id: siswa };
   }
-  const anonId = anonDariCookie(request);
+  const anonId = anonDariCookie(kuki);
   return anonId ? { tipe: "anon", id: anonId } : null;
 }
+
+export const bacaPemilik = (request: NextRequest) => pemilikDariKuki(request.cookies);

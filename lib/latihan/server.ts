@@ -42,6 +42,60 @@ async function rpc<T>(nama: string, args: Record<string, unknown>): Promise<Rpc<
 
 const argPemilik = (p: Pemilik) => ({ p_pemilik_tipe: p.tipe, p_pemilik_id: p.id });
 
+export interface SisaKuota {
+  terpakai: number;
+  batas: number;
+  sisa: number;
+}
+
+/** Bukan id subtes mana pun. */
+const SUBTES_NIHIL = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * Sisa jatah TANPA menulis apa pun: latihan_mulai dengan batas 0 tidak pernah membuat
+ * sesi (tak ada sesi subtes nihil untuk dilanjutkan, lalu berhenti di cek kuota) dan
+ * mengembalikan `terpakai` — hitungan yang sama persis dengan yang menolak latihan baru.
+ */
+export async function kuotaLatihan(pemilik: Pemilik | null): Promise<SisaKuota | "gagal"> {
+  const batas = batasKuota(pemilik?.tipe ?? "anon");
+  let terpakai = 0;
+  if (pemilik) {
+    const r = await rpc<{ terpakai: number }>("latihan_mulai", {
+      ...argPemilik(pemilik),
+      p_subtes_id: SUBTES_NIHIL,
+      p_jumlah: SOAL_PER_LATIHAN,
+      p_batas_total: 0,
+    });
+    if (r === "gagal" || r.status !== "kuota_habis" || typeof r.terpakai !== "number") return "gagal";
+    terpakai = r.terpakai;
+  }
+  return { terpakai, batas, sisa: Math.max(batas - terpakai, 0) };
+}
+
+/** Urutan resmi subtes SNBT; nama di luar daftar diletakkan di belakang. */
+const URUTAN_SUBTES = [
+  "Penalaran Umum",
+  "Pengetahuan dan Pemahaman Umum",
+  "Pemahaman Bacaan dan Menulis",
+  "Pengetahuan Kuantitatif",
+  "Literasi dalam Bahasa Indonesia",
+  "Literasi dalam Bahasa Inggris",
+  "Penalaran Matematika",
+];
+
+/** Subtes SNBT (kategori tps & literasi). */
+export async function daftarSubtesLatihan(): Promise<{ id: string; nama: string }[] | "gagal"> {
+  const { data, error } = await supabaseServer.from("subtes").select("id, nama").in("kategori", ["tps", "literasi"]);
+  if (error) {
+    console.error("[latihan] baca subtes gagal:", error);
+    return "gagal";
+  }
+  const urut = (nama: string) => (URUTAN_SUBTES.indexOf(nama) + 1 || URUTAN_SUBTES.length + 1);
+  return ((data ?? []) as { id: string; nama: string }[])
+    .map(({ id, nama }) => ({ id, nama }))
+    .sort((a, b) => urut(a.nama) - urut(b.nama) || a.nama.localeCompare(b.nama));
+}
+
 export type HasilMulai =
   | { status: "dimulai" | "dilanjutkan"; sesiId: string; stokMenipis: boolean; kuota: { terpakai: number; batas: number } }
   | { status: "kuota_habis"; kuota: { terpakai: number; batas: number } }
