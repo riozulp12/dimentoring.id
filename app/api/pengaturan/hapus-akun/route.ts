@@ -2,12 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
+import { hapusDataLatihanAkun } from "@/lib/latihan/dataAkun";
 
 /**
  * Permintaan Hapus Akun — PRD 8 Section 4b (Pengaturan). BUKAN hapus
  * instan: cuma menandai users.permintaan_hapus_akun=true untuk diproses
  * manual Admin lewat Table Editor Supabase (belum ada UI Admin khusus di
  * fase ini). Akun TETAP AKTIF — endpoint ini tidak menyentuh session cookie.
+ *
+ * Data latihan siswa (latihan_sesi/latihan_jawaban, tanpa FK ke users) dihapus saat
+ * permintaan masuk, SEBELUM penanda dipasang: bila gagal, penanda belum ada sehingga
+ * permintaan bisa diulang. Penghapusan akun manual oleh Admin tidak menghapusnya
+ * sendiri; pakai hapusDataLatihanAkun() (lib/latihan/dataAkun.ts).
  */
 
 interface HapusAkunBody {
@@ -43,6 +49,9 @@ export async function POST(request: NextRequest) {
   if (existing.permintaan_hapus_akun) {
     return errorResponse("Kamu sudah pernah mengirim permintaan hapus akun.", 409);
   }
+
+  const latihan = await hapusDataLatihanAkun(session.userId);
+  if (latihan === "gagal") return errorResponse("Gagal mengirim permintaan. Coba lagi nanti.", 500);
 
   const alasan = typeof body.alasan === "string" && body.alasan.trim() ? body.alasan.trim() : null;
 

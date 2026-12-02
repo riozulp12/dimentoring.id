@@ -1259,3 +1259,94 @@ describe("Turnstile pada latihan anonim pertama", () => {
     assert.deepEqual(tafsirMulai(400, { kode: "captcha" }).aksi, "pesan");
   });
 });
+
+describe("hapus akun & unduh data: data latihan", () => {
+  const LAIN = uuid(61);
+  const ANON_B = uuid(52);
+  const kukiSiswa = (id = SISWA) => `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: id, role: "student" })}`;
+  const req = (metode: "GET" | "POST", cookie: string) =>
+    new NextRequest("http://localhost/api/pengaturan/x", {
+      method: metode,
+      headers: { cookie, "content-type": "application/json" },
+      ...(metode === "POST" ? { body: "{}" } : {}),
+    });
+
+  function sebarData() {
+    db.users = [
+      { id: SISWA, nama: "Siswa Uji", email: "siswa@contoh.id", permintaan_hapus_akun: false },
+      { id: LAIN, nama: "Siswa Lain", email: "lain@contoh.id", permintaan_hapus_akun: false },
+    ];
+    db.user_roles.push({ user_id: LAIN, role_type: "student", status: "active" });
+    const sesi = (id: string, pemilik_tipe: string, pemilik_id: string, ekstra: Row = {}) =>
+      db.latihan_sesi.push({ id, pemilik_tipe, pemilik_id, subtes_id: SUBTES_A, status: "selesai", jumlah_soal: 1, dibuat_pada: "2026-12-01T10:00:00Z", selesai_pada: "2026-12-01T10:05:00Z", ...ekstra });
+    sesi(uuid(3001), "siswa", SISWA); // milik sendiri
+    sesi(uuid(3002), "siswa", SISWA, { asal_anon_id: ANON_A }); // hasil klaim
+    sesi(uuid(3003), "anon", ANON_A); // sisa anon dari browser yang diklaim
+    sesi(uuid(3004), "siswa", LAIN); // orang lain
+    sesi(uuid(3005), "anon", ANON_B); // anon lain, tidak terkait
+    sesi(uuid(3006), "siswa", LAIN, { asal_anon_id: ANON_B });
+    for (const id of [3001, 3002, 3003, 3004, 3005, 3006]) {
+      db.latihan_jawaban.push({ sesi_id: uuid(id), soal_id: PG, urutan: 1, jawaban: { opsi: "A" }, benar: false, dijawab_pada: "2026-12-01T10:01:00Z" });
+    }
+  }
+  const sisaSesi = () => db.latihan_sesi.map((s) => s.id).sort();
+
+  it("hapus akun menghapus latihan milik akun itu (juga sisa anon yang diklaim); milik orang lain utuh", async () => {
+    sebarData();
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    const res = await POST(req("POST", kukiSiswa()));
+    assert.equal(res.status, 200);
+    assert.deepEqual(sisaSesi(), [uuid(3004), uuid(3005), uuid(3006)]);
+    assert.deepEqual(db.latihan_jawaban.map((j) => j.sesi_id).sort(), [uuid(3004), uuid(3005), uuid(3006)]);
+    assert.equal(db.users[0].permintaan_hapus_akun, true);
+    assert.equal(db.users[1].permintaan_hapus_akun, false);
+  });
+
+  it("penghapusan latihan gagal: permintaan belum tercatat, jadi bisa diulang", async () => {
+    sebarData();
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    fake.gagal.add("latihan_sesi:delete");
+    const catat = mock.method(console, "error", () => {});
+    assert.equal((await POST(req("POST", kukiSiswa()))).status, 500);
+    catat.mock.restore();
+    assert.equal(db.users[0].permintaan_hapus_akun, false);
+    fake.gagal.clear();
+    assert.equal((await POST(req("POST", kukiSiswa()))).status, 200);
+    assert.deepEqual(sisaSesi(), [uuid(3004), uuid(3005), uuid(3006)]);
+  });
+
+  it("akun tanpa latihan: hapus tetap berhasil", async () => {
+    sebarData();
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    assert.equal((await POST(req("POST", kukiSiswa(LAIN)))).status, 200);
+    assert.ok(!sisaSesi().includes(uuid(3004)) && !sisaSesi().includes(uuid(3006)));
+    assert.ok(sisaSesi().includes(uuid(3001)), "milik SISWA tidak tersentuh");
+  });
+
+  it("unduh data memuat ringkasan latihan sendiri, tanpa kunci, pembahasan, atau soal; milik orang lain tidak ikut", async () => {
+    sebarData();
+    const { GET } = await import("@/app/api/pengaturan/unduh-data/route");
+    const res = await GET(req("GET", kukiSiswa()));
+    assert.equal(res.status, 200);
+    const teks = await res.text();
+    const isi = JSON.parse(teks);
+    assert.equal(isi.latihanSiswa.length, 2);
+    assert.deepEqual(isi.latihanSiswa[0], {
+      tanggal: "2026-12-01T10:00:00Z",
+      subtes: "Penalaran Umum",
+      status: "selesai",
+      selesaiPada: "2026-12-01T10:05:00Z",
+      jumlahSoal: 1,
+      jawaban: [{ urutan: 1, jawabanmu: { opsi: "A" }, benar: false, dijawabPada: "2026-12-01T10:01:00Z" }],
+    });
+    assert.doesNotMatch(teks, /RAHASIA|"kunci"|"pembahasan"|soal_id|redaksi|lain@contoh/);
+  });
+
+  it("unduh data akun tanpa latihan: daftar kosong", async () => {
+    sebarData();
+    db.latihan_sesi.length = 0;
+    const { GET } = await import("@/app/api/pengaturan/unduh-data/route");
+    const isi = JSON.parse(await (await GET(req("GET", kukiSiswa()))).text());
+    assert.deepEqual(isi.latihanSiswa, []);
+  });
+});
