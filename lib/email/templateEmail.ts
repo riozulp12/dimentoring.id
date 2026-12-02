@@ -1,4 +1,4 @@
-import { renderEmailLayout, satuBaris, type BarisKartu } from "./layoutEmail";
+import { NOMOR_WA_TAMPIL, renderEmailLayout, satuBaris, TAUTAN_WA, type BarisKartu } from "./layoutEmail";
 
 /**
  * Isi email per event, di atas layout bersama (layoutEmail.ts). Hanya
@@ -85,6 +85,29 @@ export function buatEmailResetPassword(isi: IsiEmailResetPassword, opsi: OpsiTam
     asetBaseUrl: opsi.asetBaseUrl,
   });
   return { subjek: SUBJEK_RESET_PASSWORD, html, teks };
+}
+
+// ---- Password diganti (pemberitahuan keamanan) ------------------------------
+// Tanpa tautan sensitif: tombol hanya membuka WhatsApp Tim Dimentoring.
+
+export interface IsiEmailPasswordDiganti {
+  nama: string;
+}
+
+export const SUBJEK_PASSWORD_DIGANTI = "Passwordmu baru saja diganti";
+
+export function buatEmailPasswordDiganti(isi: IsiEmailPasswordDiganti, opsi: OpsiTampilanEmail = {}): HasilEmail {
+  const { html, teks } = renderEmailLayout({
+    namaEvent: "Password Diganti",
+    paragrafPendukung: "Pemberitahuan keamanan untuk akun Dimentoring kamu.",
+    namaPenerima: isi.nama,
+    pembuka:
+      "Passwordmu baru saja diganti. Perangkat lain yang sedang masuk ke akunmu sudah dikeluarkan otomatis.",
+    tombol: { label: "Hubungi Kami via WhatsApp", url: TAUTAN_WA },
+    catatan: `Kalau ini memang kamu, tidak perlu melakukan apa pun. Kalau BUKAN kamu, segera hubungi Tim Dimentoring lewat WhatsApp di ${NOMOR_WA_TAMPIL} supaya akunmu bisa diamankan.`,
+    asetBaseUrl: opsi.asetBaseUrl,
+  });
+  return { subjek: SUBJEK_PASSWORD_DIGANTI, html, teks };
 }
 
 // ---- Verifikasi email pendaftaran -------------------------------------------

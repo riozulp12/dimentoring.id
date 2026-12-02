@@ -400,3 +400,114 @@ describe("D: tautan & batas laju", () => {
     assert.equal(surat.length, 0);
   });
 });
+
+// ---- E ------------------------------------------------------------------------
+
+describe("E: ganti password di Pengaturan", () => {
+  const kirimGanti = (isi: { lama?: string; baru?: string; konfirmasi?: string }, token = sesiSiswa(), kepala?: Record<string, string>) =>
+    panggil(
+      "ganti",
+      { passwordSaatIni: isi.lama ?? SANDI, passwordBaru: isi.baru ?? BARU, konfirmasiPasswordBaru: isi.konfirmasi ?? isi.baru ?? BARU },
+      { token, kepala },
+    );
+
+  it("password lama salah ditolak tanpa mengubah apa pun; yang benar diterima", async () => {
+    const salah = await kirimGanti({ lama: "bukan-sandinya" });
+    assert.equal(salah.status, 401);
+    assert.equal(user().password_hash, sandiHash);
+    assert.equal(user().sesi_valid_sejak, undefined);
+    assert.equal(surat.length, 0);
+    const benar = await kirimGanti({});
+    assert.equal(benar.status, 200);
+    assert.ok(await verifyPassword(BARU, user().password_hash as string));
+  });
+
+  it("password baru lemah, tidak cocok, atau sama dengan yang lama ditolak", async () => {
+    assert.equal((await kirimGanti({ baru: "pendek" })).status, 400);
+    assert.equal((await kirimGanti({ konfirmasi: "beda-sandi-789" })).status, 400);
+    const sama = await kirimGanti({ baru: SANDI });
+    assert.equal(sama.status, 400);
+    assert.equal(user().password_hash, sandiHash);
+    assert.equal(surat.length, 0);
+  });
+
+  it("sesi lama ditolak sesudah berhasil; sesi baru perangkat ini sah", async () => {
+    const lama = sesiSiswa();
+    const ini = sesiSiswa();
+    await sebentar();
+    const res = await kirimGanti({}, ini);
+    assert.equal(res.status, 200);
+    assert.equal(await sesiLib.bacaSesi(lama), null);
+    assert.equal(await sesiLib.bacaSesi(ini), null);
+    assert.ok(await sesiLib.bacaSesi(res.kukiSesi));
+  });
+
+  it("batas laju per akun: percobaan ke-6 dalam sejam ditahan, walau passwordnya benar", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    for (let i = 0; i < 5; i++) assert.equal((await kirimGanti({ lama: "salah-terus" })).status, 401);
+    const tahan = await kirimGanti({});
+    assert.equal(tahan.status, 429);
+    assert.equal(user().password_hash, sandiHash);
+    assert.equal(catat.mock.callCount(), 1);
+    catat.mock.restore();
+    assert.ok([...laju.keys()].every((k) => !k.includes("10.0.0.1")));
+  });
+
+  it("batas laju per IP: akun berbeda dari IP yang sama tetap dibatasi", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    const errorAsli = mock.method(console, "error", () => {});
+    for (let i = 0; i < 5; i++) await kirimGanti({}, createSessionToken({ userId: `u-lain-${i}`, role: "student" }));
+    const tahan = await kirimGanti({}, createSessionToken({ userId: "u-lain-9", role: "student" }));
+    assert.equal(tahan.status, 429);
+    const ipLain = await kirimGanti({}, sesiSiswa(), { "x-forwarded-for": "10.7.7.7" });
+    assert.equal(ipLain.status, 200);
+    catat.mock.restore();
+    errorAsli.mock.restore();
+  });
+
+  it("pencatat batas laju galat: ditolak, bukan diloloskan", async () => {
+    fake.rpcHandlers.latihan_batas_laju = () => ({ data: null, error: { message: "putus" } });
+    const catat = mock.method(console, "error", () => {});
+    assert.equal((await kirimGanti({})).status, 500);
+    catat.mock.restore();
+    assert.equal(user().password_hash, sandiHash);
+  });
+
+  it("email pemberitahuan dikirim ke pemilik akun, tanpa tautan sensitif", async () => {
+    assert.equal((await kirimGanti({})).status, 200);
+    assert.equal(surat.length, 1);
+    const email = surat[0] as unknown as { to: string[]; subject: string; text: string; html: string };
+    assert.deepEqual(email.to, [SISWA]);
+    assert.equal(email.subject, "Passwordmu baru saja diganti");
+    assert.ok(email.text.includes("https://wa.me/6282225982026"));
+    for (const isi of [email.text, email.html]) {
+      assert.ok(!isi.includes("token") && !isi.includes("reset-password") && !isi.includes(BARU) && !isi.includes(SANDI));
+    }
+  });
+
+  it("kegagalan kirim email tidak menggagalkan penggantian", async () => {
+    const fetchSebelumnya = globalThis.fetch;
+    const catat = mock.method(console, "error", () => {});
+    globalThis.fetch = (async () => {
+      throw new Error("jaringan putus");
+    }) as typeof fetch;
+    try {
+      const res = await kirimGanti({});
+      assert.equal(res.status, 200);
+      assert.ok(await verifyPassword(BARU, user().password_hash as string));
+      assert.ok(await sesiLib.bacaSesi(res.kukiSesi));
+      assert.ok(catat.mock.callCount() >= 1);
+    } finally {
+      globalThis.fetch = fetchSebelumnya;
+      catat.mock.restore();
+    }
+  });
+
+  it("akun tanpa password (Google): alur tidak berubah, ditolak dengan pesan jelas", async () => {
+    user().password_hash = null;
+    const res = await kirimGanti({});
+    assert.equal(res.status, 400);
+    assert.equal(user().password_hash, null);
+    assert.equal(surat.length, 0);
+  });
+});

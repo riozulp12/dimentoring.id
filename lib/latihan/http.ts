@@ -132,6 +132,29 @@ export async function tahanLajuLupaPassword(
   return "lanjut";
 }
 
+/** Ganti Password di Pengaturan, per jam. */
+export const BATAS_LAJU_GANTI_PASSWORD = { perIp: 5, perAkun: 5 } as const;
+
+/** "tahan" = tolak dengan 429; "gagal" = pencatat laju galat (jangan diloloskan). */
+export async function tahanLajuGantiPassword(
+  request: Pick<NextRequest, "headers">,
+  userId: string,
+): Promise<"lanjut" | "tahan" | "gagal"> {
+  const daftar = [
+    { jenis: "akun", kunci: `ganti-password:akun:${userId}`, batas: BATAS_LAJU_GANTI_PASSWORD.perAkun },
+    { jenis: "IP", kunci: `ganti-password:ip:${ipTersamar(request)}`, batas: BATAS_LAJU_GANTI_PASSWORD.perIp },
+  ];
+  for (const d of daftar) {
+    const boleh = await catatLaju(d.kunci, d.batas, JENDELA_LAJU_DETIK);
+    if (boleh === "gagal") return "gagal";
+    if (!boleh) {
+      console.warn(`[ganti-password] batas laju per ${d.jenis} terlampaui.`);
+      return "tahan";
+    }
+  }
+  return "lanjut";
+}
+
 /** Saat verifikasi email aktif, latihan butuh email akun yang terbukti. null = boleh. */
 export async function tahanBelumTerverifikasi(siswaId: string): Promise<NextResponse | null> {
   if (!verifikasiEmailAktif()) return null;

@@ -3,6 +3,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/session";
 import { bacaSesi, ubahAkunDanCabutSesi } from "@/lib/auth/sesiAktif";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { kirimEmailPasswordDiganti } from "@/lib/email/kirimEmailPasswordDiganti";
+import { tahanLajuGantiPassword } from "@/lib/latihan/http";
 
 /**
  * Ganti Password — PRD 8 Section 1 (Pengaturan). Password Saat Ini
@@ -14,6 +16,10 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
  * Sukses membatalkan semua sesi yang sudah terbit (sesi_valid_sejak), lalu
  * menerbitkan sesi baru untuk perangkat ini — pengguna tidak auto-logout di
  * sini, tapi harus login ulang di perangkat lain.
+ *
+ * Dibatasi 5 percobaan per jam per akun dan per IP; Password Baru tidak boleh
+ * sama dengan yang lama; sukses mengirim email pemberitahuan (gagal kirim hanya
+ * dicatat, penggantian tetap berhasil).
  */
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -53,9 +59,14 @@ export async function PATCH(request: NextRequest) {
     return errorResponse(`Password Baru minimal ${MIN_PASSWORD_LENGTH} karakter.`, 400);
   }
 
+  // Setiap percobaan memeriksa password dihitung, per akun dan per IP.
+  const laju = await tahanLajuGantiPassword(request, session.userId);
+  if (laju === "gagal") return errorResponse("Gagal memproses permintaan. Coba lagi nanti.", 500);
+  if (laju === "tahan") return errorResponse("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+
   const { data: user, error: userError } = await supabaseServer
     .from("users")
-    .select("id, password_hash")
+    .select("id, nama, email, password_hash")
     .eq("id", session.userId)
     .maybeSingle();
 
@@ -78,6 +89,9 @@ export async function PATCH(request: NextRequest) {
   if (!currentValid) {
     return errorResponse("Password saat ini salah.", 401);
   }
+  if (passwordBaru === passwordSaatIni) {
+    return errorResponse("Password Baru tidak boleh sama dengan password saat ini.", 400);
+  }
 
   const newHash = await hashPassword(passwordBaru);
   const { error: updateError } = await ubahAkunDanCabutSesi(session.userId, { password_hash: newHash });
@@ -85,6 +99,13 @@ export async function PATCH(request: NextRequest) {
   if (updateError) {
     console.error("[pengaturan/ganti-password] update failed:", updateError);
     return errorResponse("Gagal menyimpan password baru. Coba lagi nanti.", 500);
+  }
+
+  // Kegagalan kirim hanya dicatat (pengirim sudah mencatat sendiri); password sudah berubah.
+  try {
+    await kirimEmailPasswordDiganti({ email: user.email as string, nama: user.nama as string });
+  } catch (error) {
+    console.error("[pengaturan/ganti-password] email pemberitahuan gagal:", error);
   }
 
   const response = NextResponse.json({ success: true });
