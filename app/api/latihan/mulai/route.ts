@@ -13,6 +13,8 @@ import {
   tidakAktif,
   tolakLintasSitus,
 } from "@/lib/latihan/http";
+import { periksaTurnstile, turnstileAktif } from "@/lib/auth/turnstile";
+import { ambilIp } from "@/lib/shared/rateLimit";
 import { mulaiLatihan } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
@@ -34,6 +36,15 @@ export async function POST(request: NextRequest) {
   if (!isUuid(subtesId)) return gagal("Pilih subtes yang valid.", 400);
 
   if (!dikenal) {
+    // Identitas anonim baru butuh lolos Turnstile (bila kuncinya terpasang) SEBELUM dihitung
+    // pada batas per IP. Yang sudah punya cookie anon sah atau login sebagai siswa tidak ke sini.
+    if (turnstileAktif()) {
+      const cek = await periksaTurnstile(body?.captchaToken, ambilIp(request));
+      if (cek === "gagal") {
+        return gagal("Pemeriksaan keamanan sedang tidak bisa dihubungi. Coba lagi sebentar, ya.", 503, { kode: "captcha" });
+      }
+      if (cek === "ditolak") return gagal("Pemeriksaan keamanan belum berhasil. Coba lagi, ya.", 400, { kode: "captcha" });
+    }
     const penuh = await tahanAnonBaru(request);
     if (penuh) return penuh;
   } else if (dikenal.tipe === "siswa") {

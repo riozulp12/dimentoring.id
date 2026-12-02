@@ -1,5 +1,6 @@
 import "server-only";
 import { anonDariCookie, isUuid, pemilikDariKuki, type Kuki } from "@/lib/latihan/identitas";
+import { turnstileAktif } from "@/lib/auth/turnstile";
 import { tahanLaju } from "@/lib/latihan/http";
 import {
   bacaLatihan,
@@ -44,6 +45,8 @@ export type DataPilih =
       perluKlaim: boolean;
       /** Siswa yang emailnya belum terbukti (verifikasi email aktif): tampilkan ajakan. */
       perluVerifikasi: boolean;
+      /** Pengunjung tanpa identitas (belum punya cookie anon sah): latihan pertama butuh Turnstile. */
+      perluCaptcha: boolean;
     })
   | Terhalang;
 
@@ -59,7 +62,8 @@ export async function muatHalamanPilih(kuki: Kuki, kepala: Kepala): Promise<Data
     pemilik?.tipe === "siswa" && verifikasiEmailAktif() && (await emailTerbukti(pemilik.id)) === false;
   // Selama belum terverifikasi server menolak klaim, jadi jangan memintanya.
   const perluKlaim = siswa && !perluVerifikasi && anonDariCookie(kuki) !== null;
-  return { status: "ok", subtes, ...ringkasan, siswa, perluKlaim, perluVerifikasi };
+  const perluCaptcha = pemilik === null && turnstileAktif();
+  return { status: "ok", subtes, ...ringkasan, siswa, perluKlaim, perluVerifikasi, perluCaptcha };
 }
 
 export interface DataKartuLatihan {

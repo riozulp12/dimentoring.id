@@ -9,7 +9,7 @@
 import "./helpers/envSupabaseUji";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { before, beforeEach, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
 import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
@@ -1145,5 +1145,117 @@ describe("kunci sesudah dijawab: hanya bidang yang dikenal", () => {
     const konten = { v: 1, opsi: [{ label: "A", teks: "satu" }, { label: "C", teks: "tiga" }] };
     const tampil = (k: unknown) => JSON.stringify(barisIsi("pilihan_ganda", konten, k));
     assert.equal(tampil(kunciAman("pilihan_ganda", { v: 1, opsi: "C", catatan: "X" })), tampil({ v: 1, opsi: "C" }));
+  });
+});
+
+describe("Turnstile pada latihan anonim pertama", () => {
+  const ENV_T = ["TURNSTILE_SECRET_KEY", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"] as const;
+  const asli = Object.fromEntries(ENV_T.map((k) => [k, process.env[k]]));
+  const fetchAsli = globalThis.fetch;
+  let verifikasi: string[];
+  let jaringanPutus: boolean;
+
+  beforeEach(() => {
+    process.env.TURNSTILE_SECRET_KEY = "rahasia-turnstile";
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "kunci-situs";
+    verifikasi = [];
+    jaringanPutus = false;
+    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+      if (jaringanPutus) throw new Error("putus");
+      const token = new URLSearchParams(String(init.body)).get("response") ?? "";
+      verifikasi.push(token);
+      return Response.json({ success: token === "token-sah" });
+    }) as typeof fetch;
+  });
+  after(() => {
+    globalThis.fetch = fetchAsli;
+    for (const k of ENV_T) {
+      if (asli[k] === undefined) delete process.env[k];
+      else process.env[k] = asli[k];
+    }
+  });
+
+  const mulaiDenganToken = async (siapa: Siapa, captchaToken?: string) =>
+    hasil(await rute.mulai.POST(permintaan(siapa, captchaToken === undefined ? { subtesId: SUBTES_A } : { subtesId: SUBTES_A, captchaToken }, "POST")));
+  const kunciAnonBaru = () => [...laju.keys()].filter((k) => k.startsWith("latihan-anon-baru:ip:"));
+
+  it("anon tanpa cookie ditolak tanpa token: tidak ada identitas, cookie, sesi, maupun hitungan per IP", async () => {
+    for (const token of [undefined, "", "token-palsu"]) {
+      const r = await mulaiDenganToken({}, token);
+      assert.equal(r.status, 400, String(token));
+      assert.equal(r.body.kode, "captcha");
+      assert.match(r.body.error, /Pemeriksaan keamanan/);
+      assert.ok(!r.res.headers.get("set-cookie"));
+    }
+    assert.equal(panggilan("latihan_mulai").length, 0);
+    assert.deepEqual(kunciAnonBaru(), []);
+  });
+
+  it("token valid menerbitkan identitas anon; token sekali pakai diperiksa ke Cloudflare", async () => {
+    const r = await mulaiDenganToken({}, "token-sah");
+    assert.equal(r.status, 200);
+    assert.match(r.res.headers.get("set-cookie") ?? "", /__Host-dm_latihan_anon=/);
+    assert.deepEqual(verifikasi, ["token-sah"]);
+    assert.equal(kunciAnonBaru().length, 1);
+  });
+
+  it("Cloudflare tidak bisa dihubungi: 503 ramah, tidak diloloskan", async () => {
+    jaringanPutus = true;
+    const catat = mock.method(console, "error", () => {});
+    const r = await mulaiDenganToken({}, "token-sah");
+    catat.mock.restore();
+    assert.equal(r.status, 503);
+    assert.equal(r.body.kode, "captcha");
+    assert.ok(!r.res.headers.get("set-cookie"));
+    assert.equal(panggilan("latihan_mulai").length, 0);
+  });
+
+  it("anon dengan cookie sah dan siswa login tidak diminta token", async () => {
+    assert.equal((await mulaiDenganToken(anonA)).status, 200);
+    assert.equal((await mulaiDenganToken(siswa)).status, 200);
+    assert.deepEqual(verifikasi, []);
+  });
+
+  it("kunci Turnstile kosong: tanpa pemeriksaan, perilaku seperti sebelumnya", async () => {
+    for (const k of ENV_T) delete process.env[k];
+    const r = await mulaiDenganToken({});
+    assert.equal(r.status, 200);
+    assert.deepEqual(verifikasi, []);
+    process.env.TURNSTILE_SECRET_KEY = "rahasia";
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY; // salah satu saja = tidak aktif
+    assert.equal((await mulaiDenganToken({})).status, 200);
+    assert.deepEqual(verifikasi, []);
+  });
+
+  it("halaman pilih subtes: perluCaptcha hanya untuk pengunjung tanpa identitas, dan hanya bila aktif", async () => {
+    const cek = async (siapa: Siapa) => {
+      const { kuki, kepala } = dariHalaman(siapa);
+      const r = await halaman.muatHalamanPilih(kuki, kepala);
+      assert.ok(r.status === "ok");
+      return r.perluCaptcha;
+    };
+    assert.equal(await cek({}), true);
+    assert.equal(await cek(anonA), false);
+    assert.equal(await cek(siswa), false);
+    delete process.env.TURNSTILE_SECRET_KEY;
+    assert.equal(await cek({}), false);
+  });
+
+  it("alur klien: token ikut di kiriman pertama, kode 'captcha' jadi pesan ramah", async () => {
+    const { buatAlurLatihan, tafsirMulai } = await import("@/lib/shared/latihan/klien");
+    const kiriman: unknown[] = [];
+    const alur = buatAlurLatihan({
+      perluKlaim: false,
+      ambil: async (_u, init) => {
+        kiriman.push(JSON.parse(String(init?.body)));
+        return Response.json({ success: false, kode: "captcha", error: "Pemeriksaan keamanan belum berhasil. Coba lagi, ya." }, { status: 400 });
+      },
+    });
+    const r = await alur.pilih({ id: SUBTES_A, nama: "PU", tersedia: true }, [], "token-sah");
+    assert.deepEqual(kiriman, [{ subtesId: SUBTES_A, captchaToken: "token-sah" }]);
+    assert.deepEqual(r, { aksi: "captcha", teks: "Pemeriksaan keamanan belum berhasil. Coba lagi, ya." });
+    await alur.pilih({ id: SUBTES_A, nama: "PU", tersedia: true }, []);
+    assert.deepEqual(kiriman[1], { subtesId: SUBTES_A });
+    assert.deepEqual(tafsirMulai(400, { kode: "captcha" }).aksi, "pesan");
   });
 });
