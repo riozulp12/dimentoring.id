@@ -45,6 +45,14 @@ before(async () => {
     rpc: (n: string, a: Record<string, unknown>) => fake.rpc(n, a),
   });
   ({ POST: lupa } = await import("@/app/api/auth/forgot-password/route"));
+  // Pencarian akun, token, dan email berjalan SETELAH respons (setelahRespons); tunggu dulu sebelum memeriksa surel.
+  const lupaAsli = lupa;
+  const { tungguKerjaLatar } = await import("@/lib/shared/setelahRespons");
+  lupa = async (r) => {
+    const res = await lupaAsli(r);
+    await tungguKerjaLatar();
+    return res;
+  };
   ({ POST: buat } = await import("@/app/api/admin/buat-undangan/route"));
   ({ POST: daftar } = await import("@/app/api/auth/daftar-admin/route"));
   ({ validateAdminInvitationToken: validasi } = await import("@/lib/admin/adminInvitations"));
@@ -68,7 +76,8 @@ beforeEach(() => {
   process.env.VERCEL_ENV = "production";
   process.env.RESEND_API_KEY = "re_uji";
   db = {
-    users: [{ id: "u-siswa", nama: "Siswa", email: TERDAFTAR }],
+    // Sesi yang akunnya tidak ada ditolak (bacaSesi), jadi pemegang sesi uji harus punya baris.
+    users: [{ id: "u-siswa", nama: "Siswa", email: TERDAFTAR }, { id: "u-admin" }, { id: "u" }],
     user_roles: [],
     password_reset_tokens: [],
     admin_invitations: [],
@@ -299,7 +308,7 @@ describe("B: memakai undangan", () => {
     fake.gagal.add("user_roles:insert");
     assert.equal((await daftarkan(isian())).status, 500);
     assert.equal(u.used_at, null);
-    assert.equal(db.users.length, 1);
+    assert.equal(db.users.length, 3); // 3 akun awal (siswa, admin, "u"); tidak ada akun baru
     fake.gagal.clear();
     assert.equal((await daftarkan(isian())).status, 201);
   });

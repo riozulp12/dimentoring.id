@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { NextRequest, type NextResponse } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
+import { tungguKerjaLatar } from "@/lib/shared/setelahRespons";
 import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, verifySessionToken } from "@/lib/auth/session";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 
@@ -126,7 +127,11 @@ const sesiSiswa = () => createSessionToken({ userId: "u-siswa", role: "student" 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 const sebentar = () => new Promise((r) => setTimeout(r, 5));
 
-async function panggil(nama: keyof typeof rute, isi: unknown, opsi: { token?: string; kepala?: Record<string, string> } = {}) {
+async function panggil(
+  nama: keyof typeof rute,
+  isi: unknown,
+  opsi: { token?: string; kepala?: Record<string, string>; tanpaTunggu?: boolean } = {},
+) {
   const headers = new Headers({
     "content-type": "application/json",
     origin: "https://jahat.example",
@@ -145,8 +150,11 @@ async function panggil(nama: keyof typeof rute, isi: unknown, opsi: { token?: st
       ...(metode === "GET" ? {} : { body: JSON.stringify(isi) }),
     }),
   );
+  const diterima = res.clone();
+  if (!opsi.tanpaTunggu) await tungguKerjaLatar(); // pekerjaan setelah respons (forgot-password)
   return {
     status: res.status,
+    kepala: Object.fromEntries(diterima.headers.entries()),
     body: (await res.json()) as Record<string, unknown>,
     kukiSesi: (res as NextResponse).cookies?.get(SESSION_COOKIE_NAME)?.value,
   };
@@ -367,14 +375,14 @@ describe("D: tautan & batas laju", () => {
     }
   });
 
-  it("per email: 3 per jam, sesudahnya balasan tetap sukses generik tanpa email", async () => {
-    const sukses = await lupa(SISWA, "10.1.0.1");
+  it("per email: 3 per jam; sesudahnya 429 yang sama, tanpa email dan tanpa token baru", async () => {
+    await lupa(SISWA, "10.1.0.1");
     await lupa(SISWA, "10.1.0.2");
     await lupa(SISWA, "10.1.0.3");
     const catat = mock.method(console, "warn", () => {});
     const tahan = await lupa(SISWA, "10.1.0.4");
-    assert.equal(tahan.status, 200);
-    assert.deepEqual(tahan.body, sukses.body);
+    assert.equal(tahan.status, 429);
+    assert.equal(tahan.body.error, "Terlalu banyak permintaan. Coba lagi dalam satu jam.");
     assert.equal(surat.length, 3);
     assert.equal(db.password_reset_tokens.length, 3);
     assert.equal(catat.mock.callCount(), 1);
@@ -383,11 +391,11 @@ describe("D: tautan & batas laju", () => {
     assert.ok([...laju.keys()].every((k) => !k.includes(SISWA) && !k.includes("10.1.0")));
   });
 
-  it("per IP: 5 per jam", async () => {
+  it("per IP: 20 per jam; sesudahnya 429, IP lain tidak terpengaruh", async () => {
     const catat = mock.method(console, "warn", () => {});
-    for (let i = 0; i < 5; i++) await lupa(`orang${i}@contoh.id`);
+    for (let i = 0; i < 20; i++) assert.equal((await lupa(`orang${i}@contoh.id`)).status, 200);
     const tahan = await lupa(SISWA);
-    assert.equal(tahan.status, 200);
+    assert.equal(tahan.status, 429);
     assert.equal(surat.length, 0);
     assert.equal((await lupa(SISWA, "10.9.9.9")).status, 200);
     assert.equal(surat.length, 1);
@@ -459,6 +467,7 @@ describe("E: ganti password di Pengaturan", () => {
   it("batas laju per IP: akun berbeda dari IP yang sama tetap dibatasi", async () => {
     const catat = mock.method(console, "warn", () => {});
     const errorAsli = mock.method(console, "error", () => {});
+    db.users.push(...[0, 1, 2, 3, 4, 9].map((i) => ({ id: `u-lain-${i}`, nama: "Lain", email: `lain${i}@contoh.id`, password_hash: sandiHash })));
     for (let i = 0; i < 5; i++) await kirimGanti({}, createSessionToken({ userId: `u-lain-${i}`, role: "student" }));
     const tahan = await kirimGanti({}, createSessionToken({ userId: "u-lain-9", role: "student" }));
     assert.equal(tahan.status, 429);
@@ -630,6 +639,7 @@ describe("F: buat password untuk akun Google", () => {
   it("batas laju: 5 per jam per IP walau akunnya berbeda", async () => {
     const catat = mock.method(console, "warn", () => {});
     const galat = mock.method(console, "error", () => {});
+    db.users.push(...[0, 1, 2, 3, 4, 9].map((i) => ({ id: `u-lain-${i}`, nama: "Lain", email: `lain${i}@contoh.id`, password_hash: null })));
     for (let i = 0; i < 5; i++) await minta(createSessionToken({ userId: `u-lain-${i}`, role: "student" }));
     assert.equal((await minta(createSessionToken({ userId: "u-lain-9", role: "student" }))).status, 429);
     catat.mock.restore();
@@ -681,5 +691,207 @@ describe("F: buat password untuk akun Google", () => {
     assert.equal(google.status, 401);
     assert.deepEqual([google.status, google.body], [tidakAda.status, tidakAda.body]);
     assert.match(String(google.body.error), /daftar lewat Google/);
+  });
+});
+
+// ---- G ------------------------------------------------------------------------
+
+describe("G: penguatan auth", () => {
+  const aktifToken = () => db.password_reset_tokens.filter((t) => !t.used_at).length;
+
+  it("A: token reset yang dikeluarkan sebelum ganti password di Pengaturan ditolak sesudahnya", async () => {
+    assert.equal((await lupa()).status, 200);
+    await sebentar();
+    const token = tokenDariSurat();
+    assert.equal(aktifToken(), 1);
+    assert.equal((await ganti(sesiSiswa())).status, 200);
+    assert.equal(aktifToken(), 0);
+    const hasil = await reset(token, "sandi-lain-789");
+    assert.equal(hasil.status, 400);
+    assert.ok(await verifyPassword(BARU, user().password_hash as string));
+  });
+
+  it("A: buat password (akun Google) dan reset juga mematikan token aktif lain", async () => {
+    db.password_reset_tokens = [
+      { id: "t1", user_id: "u-siswa", token_hash: sha("lama"), used_at: null, expired_at: new Date(Date.now() + 60_000).toISOString() },
+      { id: "t2", user_id: "u-lain", token_hash: sha("orang-lain"), used_at: null, expired_at: new Date(Date.now() + 60_000).toISOString() },
+    ];
+    const { error } = await sesiLib.ubahAkunDanCabutSesi("u-siswa", { password_hash: sandiHash });
+    assert.equal(error, null);
+    assert.ok(db.password_reset_tokens[0].used_at);
+    assert.equal(db.password_reset_tokens[1].used_at, null, "token akun lain tidak disentuh");
+  });
+
+  it("A: token gagal dimatikan -> password tidak diubah dan pemanggil dapat galatnya", async () => {
+    fake.gagal.add("password_reset_tokens:update");
+    const catat = mock.method(console, "error", () => {});
+    const { error } = await sesiLib.ubahAkunDanCabutSesi("u-siswa", { password_hash: "hash-baru" });
+    catat.mock.restore();
+    assert.ok(error);
+    assert.equal(user().password_hash, sandiHash);
+  });
+
+  it("B: sesi akun yang barisnya tidak ada ditolak (juga bila kolom belum ada); akun ada diterima", async () => {
+    const hantu = createSessionToken({ userId: "u-hantu", role: "student" });
+    assert.equal(await sesiLib.bacaSesi(hantu), null);
+    fake.kolomHilang.add("users.sesi_valid_sejak");
+    sesiLib.lupakanSesi();
+    assert.equal(await sesiLib.bacaSesi(hantu), null);
+    assert.equal((await sesiLib.bacaSesi(sesiSiswa()))?.userId, "u-siswa");
+  });
+
+  it("B: akun yang dihapus sesudah sesinya di-cache tetap ditolak begitu cache habis", async () => {
+    mock.timers.enable({ apis: ["Date"] });
+    const token = sesiSiswa();
+    assert.ok(await sesiLib.bacaSesi(token));
+    db.users.length = 0;
+    mock.timers.tick(61_000);
+    assert.equal(await sesiLib.bacaSesi(token), null);
+  });
+
+  it("B: galat database tanpa cache tetap ditolak", async () => {
+    fake.gagal.add("users:select");
+    const catat = mock.method(console, "error", () => {});
+    assert.equal(await sesiLib.bacaSesi(sesiSiswa()), null);
+    catat.mock.restore();
+  });
+});
+
+describe("G2: batas laju & waktu respons forgot-password", () => {
+  const lupaDari = (email: string, kepala: Record<string, string>) => panggil("lupa", { email }, { kepala });
+  const aktifToken = () => db.password_reset_tokens.filter((t) => !t.used_at).length;
+
+  it("C: IP diambil dari header platform, bukan x-forwarded-for yang bisa dipalsukan klien", async () => {
+    const { ambilIp } = await import("@/lib/shared/rateLimit");
+    const h = (o: Record<string, string>) => ({ headers: new Headers(o) });
+    assert.equal(ambilIp(h({ "x-forwarded-for": "6.6.6.6, 1.1.1.1", "x-real-ip": "1.1.1.1" })), "1.1.1.1");
+    assert.equal(ambilIp(h({ "x-forwarded-for": "6.6.6.6", "x-vercel-forwarded-for": "2.2.2.2", "x-real-ip": "1.1.1.1" })), "2.2.2.2");
+    assert.equal(ambilIp(h({ "x-forwarded-for": "6.6.6.6, 1.1.1.1" })), "6.6.6.6");
+    assert.equal(ambilIp(h({})), null);
+  });
+
+  it("C: memalsukan x-forwarded-for tidak menghindari batas IP (header platform sama)", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    for (let i = 0; i < 20; i++) {
+      const res = await lupaDari(`orang${i}@contoh.id`, { "x-real-ip": "7.7.7.7", "x-forwarded-for": `9.9.9.${i}` });
+      assert.equal(res.status, 200);
+    }
+    assert.equal((await lupaDari("baru@contoh.id", { "x-real-ip": "7.7.7.7", "x-forwarded-for": "9.9.9.200" })).status, 429);
+    catat.mock.restore();
+  });
+
+  it("C: pengguna di IP bersama tidak terkunci di bawah batas", async () => {
+    for (let i = 0; i < 15; i++) await lupaDari(`siswa${i}@contoh.id`, { "x-real-ip": "7.7.7.7" });
+    const res = await lupaDari(SISWA, { "x-real-ip": "7.7.7.7" });
+    assert.equal(res.status, 200);
+    assert.equal(surat.at(-1)?.to[0], SISWA);
+  });
+
+  it("C: email tidak terdaftar ikut tertahan dengan pesan yang sama", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    const hasil = [];
+    for (const email of [SISWA, "tidak-ada@contoh.id"]) {
+      for (let i = 0; i < 3; i++) await lupaDari(email, { "x-real-ip": `3.3.3.${i}` });
+      hasil.push(await lupaDari(email, { "x-real-ip": "3.3.3.9" }));
+    }
+    catat.mock.restore();
+    assert.deepEqual([hasil[0].status, hasil[0].body], [hasil[1].status, hasil[1].body]);
+    assert.equal(hasil[0].status, 429);
+    assert.equal(hasil[0].body.error, "Terlalu banyak permintaan. Coba lagi dalam satu jam.");
+  });
+
+  it("C: permintaan yang ditahan tidak mematikan tautan reset yang sudah terkirim", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    await lupaDari(SISWA, { "x-real-ip": "4.4.4.1" });
+    const token = tokenDariSurat();
+    await lupaDari("lain@contoh.id", { "x-real-ip": "4.4.4.2" });
+    await lupaDari("lain@contoh.id", { "x-real-ip": "4.4.4.2" });
+    // Dua lagi untuk SISWA sampai batas 3; token terakhir yang berlaku.
+    await lupaDari(SISWA, { "x-real-ip": "4.4.4.3" });
+    await lupaDari(SISWA, { "x-real-ip": "4.4.4.4" });
+    const tokenAktif = tokenDariSurat();
+    assert.equal(aktifToken(), 1);
+    assert.equal((await lupaDari(SISWA, { "x-real-ip": "4.4.4.5" })).status, 429);
+    assert.equal(aktifToken(), 1);
+    assert.notEqual(token, tokenAktif);
+    catat.mock.restore();
+    assert.equal((await reset(tokenAktif)).status, 200);
+  });
+});
+
+describe("G3: waktu respons forgot-password", () => {
+  const SIAPA = ["tidak-ada@contoh.id", SISWA];
+
+  it("D: email terdaftar dan tidak terdaftar dibalas identik dan sama cepatnya; email dikirim setelah respons", async () => {
+    const fetchSebelumnya = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+      await new Promise((r) => setTimeout(r, 400)); // Resend lambat
+      surat.push(JSON.parse(String(init.body)));
+      return Response.json({ id: "email-uji" });
+    }) as typeof fetch;
+    try {
+      const hasil = [];
+      for (const email of SIAPA) {
+        const mulai = Date.now();
+        const res = await panggil("lupa", { email }, { tanpaTunggu: true, kepala: { "x-real-ip": `5.5.5.${hasil.length}` } });
+        hasil.push({ res, ms: Date.now() - mulai });
+      }
+      for (const h of hasil) assert.ok(h.ms < 300, `respons menunggu pengiriman email (${h.ms} ms)`);
+      assert.equal(surat.length, 0, "email belum boleh terkirim saat respons keluar");
+      assert.deepEqual(
+        [hasil[0].res.status, hasil[0].res.body, hasil[0].res.kepala],
+        [hasil[1].res.status, hasil[1].res.body, hasil[1].res.kepala],
+      );
+      await tungguKerjaLatar();
+      assert.equal(surat.length, 1);
+      assert.deepEqual(surat[0].to, [SISWA]);
+    } finally {
+      globalThis.fetch = fetchSebelumnya;
+    }
+  });
+
+  it("D: kegagalan di latar hanya dicatat; balasan tetap sukses", async () => {
+    fake.gagal.add("password_reset_tokens:insert");
+    const catat = mock.method(console, "error", () => {});
+    const res = await panggil("lupa", { email: SISWA });
+    assert.equal(res.status, 200);
+    assert.equal(surat.length, 0);
+    assert.ok(catat.mock.callCount() >= 1);
+    catat.mock.restore();
+  });
+
+  it("D: rute memakai setelahRespons dan tidak mengerjakan apa pun sebelum membalas selain batas laju", () => {
+    const rute = readFileSync("app/api/auth/forgot-password/route.ts", "utf8");
+    assert.ok(rute.includes("setelahRespons("));
+    assert.ok(rute.indexOf("tahanLajuLupaPassword") < rute.indexOf("setelahRespons("));
+    assert.ok(!/await\s+(supabaseServer|createPasswordResetToken|kirimEmailResetPassword)/.test(rute.split("setelahRespons(")[0]));
+  });
+});
+
+describe("E: kolom token reset lama", () => {
+  it("tidak ada kode yang membaca, menulis, atau mencari lewat kolom 'token' (hanya token_hash)", () => {
+    const pemakai = ["app", "lib"].flatMap((akar) =>
+      (readdirSync(akar, { recursive: true }) as string[])
+        .map((f) => `${akar}/${f.replaceAll("\\", "/")}`)
+        .filter((f) => /\.tsx?$/.test(f) && readFileSync(f, "utf8").includes('"password_reset_tokens"')),
+    );
+    assert.deepEqual(pemakai.sort(), ["lib/auth/passwordResetToken.ts", "lib/auth/sesiAktif.ts"]);
+    for (const f of pemakai) {
+      const isi = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      // select/eq/is/gt/order pada tabel ini hanya boleh menyebut token_hash (dan kolom lain), tidak pernah `token`.
+      const kolom = [...isi.matchAll(/\.(?:select|eq|is|gt|lt|order)\(\s*"([^"]*)"/g)].map((m) => m[1]);
+      for (const k of kolom) assert.ok(!/(^|[\s,])token($|[\s,])/.test(k), `${f}: kolom lama dipakai: ${k}`);
+      assert.ok(!/insert\(\{[^}]*\btoken\s*[:,}]/.test(isi) && !/update\(\{[^}]*\btoken\s*:/.test(isi), f);
+    }
+    assert.ok(readFileSync("lib/auth/passwordResetToken.ts", "utf8").includes('eq("token_hash"'));
+  });
+
+  it("SQL pembersihan: idempoten, hanya mengosongkan kolom token; ada rollback dan verify", () => {
+    const sql = readFileSync("db/kosongkan_token_reset_lama.sql", "utf8");
+    assert.match(sql, /UPDATE password_reset_tokens\s+SET token = NULL\s+WHERE token IS NOT NULL/);
+    assert.ok(/^ROLLBACK;/m.test(sql) && /^BEGIN;/m.test(sql));
+    assert.ok(!/DROP|DELETE|TRUNCATE/i.test(sql.replace(/--.*$/gm, "")));
+    assert.ok(readFileSync("db/kosongkan_token_reset_lama_rollback.sql", "utf8").includes("BEGIN"));
+    assert.ok(readFileSync("db/kosongkan_token_reset_lama_verify.sql", "utf8").includes("password_reset_tokens"));
   });
 });

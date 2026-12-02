@@ -147,6 +147,7 @@ describe("katalog: kartu memakai hitungKapasitasKelas (satu aturan) dan tombol d
     process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
     const { supabaseServer } = await import("@/lib/supabase/server");
+    (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
     (supabaseServer as unknown as { from: (t: string) => FakeQuery }).from = (table: string) => {
       db[table] ??= [];
       return new FakeQuery(db[table], tabelGagal.has(table));

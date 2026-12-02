@@ -11,7 +11,15 @@ import { supabaseServer } from "@/lib/supabase/server";
 const JENDELA_MS = 60 * 60 * 1000;
 const SIMPAN_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * IP klien. Header yang DIPASANG platform (Vercel: x-vercel-forwarded-for, x-real-ip)
+ * didahulukan karena klien tidak bisa memalsukannya; entri pertama x-forwarded-for
+ * bisa diisi klien sendiri, jadi hanya dipakai bila header platform tidak ada.
+ */
 export function ambilIp(request: Pick<NextRequest, "headers">): string | null {
+  const platform =
+    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim();
+  if (platform) return platform;
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || request.headers.get("x-real-ip")?.trim() || null;
 }

@@ -203,6 +203,7 @@ before(async () => {
   process.env.SESSION_SECRET = "test-session-secret";
   process.env.NEXT_PUBLIC_LEAD_CAPTURE_ENABLED = "true"; // test lain di file ini butuh fitur aktif
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   Object.assign(supabaseServer as unknown as Record<string, unknown>, {
     from: (table: string) => new FakeQuery(table),
     rpc: fakeRpc,

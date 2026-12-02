@@ -147,6 +147,7 @@ before(async () => {
   delete process.env.PAYMENT_PROVIDER;
   delete process.env.VERCEL_ENV;
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: (t: string) => FakeQuery }).from = (table: string) => new FakeQuery(table);
   globalThis.fetch = fakeFetch as typeof fetch;
   createRoute = await import("@/app/api/payment/create/route");

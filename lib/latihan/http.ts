@@ -110,9 +110,10 @@ export async function tahanLaju(
 }
 
 /** Lupa Password, per jam. */
-export const BATAS_LAJU_LUPA_PASSWORD = { perIp: 5, perEmail: 3 } as const;
+// Per IP longgar karena Wi-Fi sekolah / NAT operator dipakai banyak siswa; per email tetap ketat.
+export const BATAS_LAJU_LUPA_PASSWORD = { perIp: 20, perEmail: 3 } as const;
 
-/** "tahan" = jangan kirim apa pun, tapi pemanggil tetap membalas sukses generik. */
+/** "tahan" = jangan kirim apa pun; pemanggil membalas 429 yang sama untuk semua email. */
 export async function tahanLajuLupaPassword(
   request: Pick<NextRequest, "headers">,
   email: string,

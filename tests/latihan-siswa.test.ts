@@ -193,6 +193,7 @@ function pasangRpc() {
 
 before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   Object.defineProperty(supabaseServer, "storage", {
     configurable: true,
     value: {

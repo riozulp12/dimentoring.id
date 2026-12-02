@@ -21,6 +21,7 @@ let kueri: { tabel: string; kolom: string }[];
 
 before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   Object.assign(supabaseServer as unknown as Record<string, unknown>, {
     from: (tabel: string) => {
       const q = fake.from(tabel);

@@ -94,6 +94,7 @@ let kelasSaya: KelasSayaModule;
 
 before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: typeof fakeFrom }).from = fakeFrom;
   namaMentor = await import("@/lib/kelas/namaMentor");
   kelasDetail = await import("@/lib/siswa/getKelasDetail");

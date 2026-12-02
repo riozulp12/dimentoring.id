@@ -210,6 +210,7 @@ before(async () => {
     throw new Error("jaringan diblokir di tes");
   }) as typeof fetch;
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   Object.assign(supabaseServer as unknown as Record<string, unknown>, { from: fakeFrom });
 });
 

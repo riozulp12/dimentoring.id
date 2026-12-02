@@ -234,6 +234,7 @@ before(async () => {
   process.env.SESSION_SECRET = "test-session-secret";
   delete process.env.RESEND_API_KEY; // email mentor tidak pernah benar-benar dikirim
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   Object.assign(supabaseServer as unknown as Record<string, unknown>, { from: fakeFrom, rpc: fakeRpc });
   route = await import("@/app/api/admin/enrollment-manual/route");
   mentorRoute = await import("@/app/api/admin/enrollment-manual/mentor-offline/route");
