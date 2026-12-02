@@ -141,6 +141,7 @@ let progres: ProgresModule;
 
 before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: typeof fakeFrom }).from = fakeFrom;
   sesiRoute = await import("@/app/api/mentor/sesi/route");
   sessionLib = await import("@/lib/auth/session");

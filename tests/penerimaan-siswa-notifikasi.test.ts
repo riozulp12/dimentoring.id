@@ -111,6 +111,7 @@ before(async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
   process.env.SESSION_SECRET = "test-session-secret";
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: typeof fakeFrom }).from = fakeFrom;
   notify = await import("@/lib/notifikasi/notify");
   route = await import("@/app/api/mentor/terima-siswa/route");

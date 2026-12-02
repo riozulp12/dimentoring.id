@@ -156,6 +156,7 @@ export async function pasangDbTiruan() {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
   process.env.SESSION_SECRET = "test-session-secret";
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("../helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   const sesi = await import("@/lib/auth/session");
   Object.defineProperty(supabaseServer, "storage", { value: storageTiruan, configurable: true });
   Object.assign(supabaseServer, {

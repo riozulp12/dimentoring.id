@@ -541,6 +541,7 @@ before(async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
   process.env.SESSION_SECRET = "test-session-secret";
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   Object.assign(supabaseServer as unknown as Record<string, unknown>, { from: fakeFrom, rpc: fakeRpc });
   soalRoute = await import("@/app/api/studio-soal/soal/[id]/route");
   soalAksi = await import("@/app/api/studio-soal/soal/[id]/[aksi]/route");

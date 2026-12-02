@@ -67,6 +67,7 @@ before(async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
   process.env.SESSION_SECRET = "test-session-secret";
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   const klien = supabaseServer as unknown as { from: (t: string) => unknown; rpc: (n: string, a: Record<string, unknown>) => unknown };
   klien.from = (t: string) => fake.from(t);
   klien.rpc = (n: string, a: Record<string, unknown>) => fake.rpc(n, a);

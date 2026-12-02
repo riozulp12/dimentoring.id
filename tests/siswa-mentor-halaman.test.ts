@@ -91,6 +91,7 @@ before(async () => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
   const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: typeof fakeFrom }).from = fakeFrom;
   dashboard = await import("@/lib/mentor/dashboardData");
   binaan = await import("@/lib/mentor/getSiswaBinaanData");
