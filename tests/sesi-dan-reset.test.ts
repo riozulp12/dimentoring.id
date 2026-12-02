@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { NextRequest, type NextResponse } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
+import { tungguKerjaLatar } from "@/lib/shared/setelahRespons";
 import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, verifySessionToken } from "@/lib/auth/session";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 
@@ -126,7 +127,11 @@ const sesiSiswa = () => createSessionToken({ userId: "u-siswa", role: "student" 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 const sebentar = () => new Promise((r) => setTimeout(r, 5));
 
-async function panggil(nama: keyof typeof rute, isi: unknown, opsi: { token?: string; kepala?: Record<string, string> } = {}) {
+async function panggil(
+  nama: keyof typeof rute,
+  isi: unknown,
+  opsi: { token?: string; kepala?: Record<string, string>; tanpaTunggu?: boolean } = {},
+) {
   const headers = new Headers({
     "content-type": "application/json",
     origin: "https://jahat.example",
@@ -145,8 +150,11 @@ async function panggil(nama: keyof typeof rute, isi: unknown, opsi: { token?: st
       ...(metode === "GET" ? {} : { body: JSON.stringify(isi) }),
     }),
   );
+  const diterima = res.clone();
+  if (!opsi.tanpaTunggu) await tungguKerjaLatar(); // pekerjaan setelah respons (forgot-password)
   return {
     status: res.status,
+    kepala: Object.fromEntries(diterima.headers.entries()),
     body: (await res.json()) as Record<string, unknown>,
     kukiSesi: (res as NextResponse).cookies?.get(SESSION_COOKIE_NAME)?.value,
   };
@@ -808,5 +816,82 @@ describe("G2: batas laju & waktu respons forgot-password", () => {
     assert.notEqual(token, tokenAktif);
     catat.mock.restore();
     assert.equal((await reset(tokenAktif)).status, 200);
+  });
+});
+
+describe("G3: waktu respons forgot-password", () => {
+  const SIAPA = ["tidak-ada@contoh.id", SISWA];
+
+  it("D: email terdaftar dan tidak terdaftar dibalas identik dan sama cepatnya; email dikirim setelah respons", async () => {
+    const fetchSebelumnya = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+      await new Promise((r) => setTimeout(r, 400)); // Resend lambat
+      surat.push(JSON.parse(String(init.body)));
+      return Response.json({ id: "email-uji" });
+    }) as typeof fetch;
+    try {
+      const hasil = [];
+      for (const email of SIAPA) {
+        const mulai = Date.now();
+        const res = await panggil("lupa", { email }, { tanpaTunggu: true, kepala: { "x-real-ip": `5.5.5.${hasil.length}` } });
+        hasil.push({ res, ms: Date.now() - mulai });
+      }
+      for (const h of hasil) assert.ok(h.ms < 300, `respons menunggu pengiriman email (${h.ms} ms)`);
+      assert.equal(surat.length, 0, "email belum boleh terkirim saat respons keluar");
+      assert.deepEqual(
+        [hasil[0].res.status, hasil[0].res.body, hasil[0].res.kepala],
+        [hasil[1].res.status, hasil[1].res.body, hasil[1].res.kepala],
+      );
+      await tungguKerjaLatar();
+      assert.equal(surat.length, 1);
+      assert.deepEqual(surat[0].to, [SISWA]);
+    } finally {
+      globalThis.fetch = fetchSebelumnya;
+    }
+  });
+
+  it("D: kegagalan di latar hanya dicatat; balasan tetap sukses", async () => {
+    fake.gagal.add("password_reset_tokens:insert");
+    const catat = mock.method(console, "error", () => {});
+    const res = await panggil("lupa", { email: SISWA });
+    assert.equal(res.status, 200);
+    assert.equal(surat.length, 0);
+    assert.ok(catat.mock.callCount() >= 1);
+    catat.mock.restore();
+  });
+
+  it("D: rute memakai setelahRespons dan tidak mengerjakan apa pun sebelum membalas selain batas laju", () => {
+    const rute = readFileSync("app/api/auth/forgot-password/route.ts", "utf8");
+    assert.ok(rute.includes("setelahRespons("));
+    assert.ok(rute.indexOf("tahanLajuLupaPassword") < rute.indexOf("setelahRespons("));
+    assert.ok(!/await\s+(supabaseServer|createPasswordResetToken|kirimEmailResetPassword)/.test(rute.split("setelahRespons(")[0]));
+  });
+});
+
+describe("E: kolom token reset lama", () => {
+  it("tidak ada kode yang membaca, menulis, atau mencari lewat kolom 'token' (hanya token_hash)", () => {
+    const pemakai = ["app", "lib"].flatMap((akar) =>
+      (readdirSync(akar, { recursive: true }) as string[])
+        .map((f) => `${akar}/${f.replaceAll("\\", "/")}`)
+        .filter((f) => /\.tsx?$/.test(f) && readFileSync(f, "utf8").includes('"password_reset_tokens"')),
+    );
+    assert.deepEqual(pemakai.sort(), ["lib/auth/passwordResetToken.ts", "lib/auth/sesiAktif.ts"]);
+    for (const f of pemakai) {
+      const isi = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      // select/eq/is/gt/order pada tabel ini hanya boleh menyebut token_hash (dan kolom lain), tidak pernah `token`.
+      const kolom = [...isi.matchAll(/\.(?:select|eq|is|gt|lt|order)\(\s*"([^"]*)"/g)].map((m) => m[1]);
+      for (const k of kolom) assert.ok(!/(^|[\s,])token($|[\s,])/.test(k), `${f}: kolom lama dipakai: ${k}`);
+      assert.ok(!/insert\(\{[^}]*\btoken\s*[:,}]/.test(isi) && !/update\(\{[^}]*\btoken\s*:/.test(isi), f);
+    }
+    assert.ok(readFileSync("lib/auth/passwordResetToken.ts", "utf8").includes('eq("token_hash"'));
+  });
+
+  it("SQL pembersihan: idempoten, hanya mengosongkan kolom token; ada rollback dan verify", () => {
+    const sql = readFileSync("db/kosongkan_token_reset_lama.sql", "utf8");
+    assert.match(sql, /UPDATE password_reset_tokens\s+SET token = NULL\s+WHERE token IS NOT NULL/);
+    assert.ok(/^ROLLBACK;/m.test(sql) && /^BEGIN;/m.test(sql));
+    assert.ok(!/DROP|DELETE|TRUNCATE/i.test(sql.replace(/--.*$/gm, "")));
+    assert.ok(readFileSync("db/kosongkan_token_reset_lama_rollback.sql", "utf8").includes("BEGIN"));
+    assert.ok(readFileSync("db/kosongkan_token_reset_lama_verify.sql", "utf8").includes("password_reset_tokens"));
   });
 });

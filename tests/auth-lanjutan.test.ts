@@ -45,6 +45,14 @@ before(async () => {
     rpc: (n: string, a: Record<string, unknown>) => fake.rpc(n, a),
   });
   ({ POST: lupa } = await import("@/app/api/auth/forgot-password/route"));
+  // Pencarian akun, token, dan email berjalan SETELAH respons (setelahRespons); tunggu dulu sebelum memeriksa surel.
+  const lupaAsli = lupa;
+  const { tungguKerjaLatar } = await import("@/lib/shared/setelahRespons");
+  lupa = async (r) => {
+    const res = await lupaAsli(r);
+    await tungguKerjaLatar();
+    return res;
+  };
   ({ POST: buat } = await import("@/app/api/admin/buat-undangan/route"));
   ({ POST: daftar } = await import("@/app/api/auth/daftar-admin/route"));
   ({ validateAdminInvitationToken: validasi } = await import("@/lib/admin/adminInvitations"));
