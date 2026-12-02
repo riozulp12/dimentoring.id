@@ -68,7 +68,8 @@ beforeEach(() => {
   process.env.VERCEL_ENV = "production";
   process.env.RESEND_API_KEY = "re_uji";
   db = {
-    users: [{ id: "u-siswa", nama: "Siswa", email: TERDAFTAR }],
+    // Sesi yang akunnya tidak ada ditolak (bacaSesi), jadi pemegang sesi uji harus punya baris.
+    users: [{ id: "u-siswa", nama: "Siswa", email: TERDAFTAR }, { id: "u-admin" }, { id: "u" }],
     user_roles: [],
     password_reset_tokens: [],
     admin_invitations: [],
@@ -299,7 +300,7 @@ describe("B: memakai undangan", () => {
     fake.gagal.add("user_roles:insert");
     assert.equal((await daftarkan(isian())).status, 500);
     assert.equal(u.used_at, null);
-    assert.equal(db.users.length, 1);
+    assert.equal(db.users.length, 3); // 3 akun awal (siswa, admin, "u"); tidak ada akun baru
     fake.gagal.clear();
     assert.equal((await daftarkan(isian())).status, 201);
   });

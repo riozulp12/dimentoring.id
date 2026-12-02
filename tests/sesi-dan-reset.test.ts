@@ -459,6 +459,7 @@ describe("E: ganti password di Pengaturan", () => {
   it("batas laju per IP: akun berbeda dari IP yang sama tetap dibatasi", async () => {
     const catat = mock.method(console, "warn", () => {});
     const errorAsli = mock.method(console, "error", () => {});
+    db.users.push(...[0, 1, 2, 3, 4, 9].map((i) => ({ id: `u-lain-${i}`, nama: "Lain", email: `lain${i}@contoh.id`, password_hash: sandiHash })));
     for (let i = 0; i < 5; i++) await kirimGanti({}, createSessionToken({ userId: `u-lain-${i}`, role: "student" }));
     const tahan = await kirimGanti({}, createSessionToken({ userId: "u-lain-9", role: "student" }));
     assert.equal(tahan.status, 429);
@@ -630,6 +631,7 @@ describe("F: buat password untuk akun Google", () => {
   it("batas laju: 5 per jam per IP walau akunnya berbeda", async () => {
     const catat = mock.method(console, "warn", () => {});
     const galat = mock.method(console, "error", () => {});
+    db.users.push(...[0, 1, 2, 3, 4, 9].map((i) => ({ id: `u-lain-${i}`, nama: "Lain", email: `lain${i}@contoh.id`, password_hash: null })));
     for (let i = 0; i < 5; i++) await minta(createSessionToken({ userId: `u-lain-${i}`, role: "student" }));
     assert.equal((await minta(createSessionToken({ userId: "u-lain-9", role: "student" }))).status, 429);
     catat.mock.restore();
@@ -681,5 +683,68 @@ describe("F: buat password untuk akun Google", () => {
     assert.equal(google.status, 401);
     assert.deepEqual([google.status, google.body], [tidakAda.status, tidakAda.body]);
     assert.match(String(google.body.error), /daftar lewat Google/);
+  });
+});
+
+// ---- G ------------------------------------------------------------------------
+
+describe("G: penguatan auth", () => {
+  const aktifToken = () => db.password_reset_tokens.filter((t) => !t.used_at).length;
+
+  it("A: token reset yang dikeluarkan sebelum ganti password di Pengaturan ditolak sesudahnya", async () => {
+    assert.equal((await lupa()).status, 200);
+    await sebentar();
+    const token = tokenDariSurat();
+    assert.equal(aktifToken(), 1);
+    assert.equal((await ganti(sesiSiswa())).status, 200);
+    assert.equal(aktifToken(), 0);
+    const hasil = await reset(token, "sandi-lain-789");
+    assert.equal(hasil.status, 400);
+    assert.ok(await verifyPassword(BARU, user().password_hash as string));
+  });
+
+  it("A: buat password (akun Google) dan reset juga mematikan token aktif lain", async () => {
+    db.password_reset_tokens = [
+      { id: "t1", user_id: "u-siswa", token_hash: sha("lama"), used_at: null, expired_at: new Date(Date.now() + 60_000).toISOString() },
+      { id: "t2", user_id: "u-lain", token_hash: sha("orang-lain"), used_at: null, expired_at: new Date(Date.now() + 60_000).toISOString() },
+    ];
+    const { error } = await sesiLib.ubahAkunDanCabutSesi("u-siswa", { password_hash: sandiHash });
+    assert.equal(error, null);
+    assert.ok(db.password_reset_tokens[0].used_at);
+    assert.equal(db.password_reset_tokens[1].used_at, null, "token akun lain tidak disentuh");
+  });
+
+  it("A: token gagal dimatikan -> password tidak diubah dan pemanggil dapat galatnya", async () => {
+    fake.gagal.add("password_reset_tokens:update");
+    const catat = mock.method(console, "error", () => {});
+    const { error } = await sesiLib.ubahAkunDanCabutSesi("u-siswa", { password_hash: "hash-baru" });
+    catat.mock.restore();
+    assert.ok(error);
+    assert.equal(user().password_hash, sandiHash);
+  });
+
+  it("B: sesi akun yang barisnya tidak ada ditolak (juga bila kolom belum ada); akun ada diterima", async () => {
+    const hantu = createSessionToken({ userId: "u-hantu", role: "student" });
+    assert.equal(await sesiLib.bacaSesi(hantu), null);
+    fake.kolomHilang.add("users.sesi_valid_sejak");
+    sesiLib.lupakanSesi();
+    assert.equal(await sesiLib.bacaSesi(hantu), null);
+    assert.equal((await sesiLib.bacaSesi(sesiSiswa()))?.userId, "u-siswa");
+  });
+
+  it("B: akun yang dihapus sesudah sesinya di-cache tetap ditolak begitu cache habis", async () => {
+    mock.timers.enable({ apis: ["Date"] });
+    const token = sesiSiswa();
+    assert.ok(await sesiLib.bacaSesi(token));
+    db.users.length = 0;
+    mock.timers.tick(61_000);
+    assert.equal(await sesiLib.bacaSesi(token), null);
+  });
+
+  it("B: galat database tanpa cache tetap ditolak", async () => {
+    fake.gagal.add("users:select");
+    const catat = mock.method(console, "error", () => {});
+    assert.equal(await sesiLib.bacaSesi(sesiSiswa()), null);
+    catat.mock.restore();
   });
 });
