@@ -87,6 +87,27 @@ export function buatEmailResetPassword(isi: IsiEmailResetPassword, opsi: OpsiTam
   return { subjek: SUBJEK_RESET_PASSWORD, html, teks };
 }
 
+// ---- Buat password (akun Google) --------------------------------------------
+// Tautannya tautan reset yang sama (app/(auth)/reset-password), hanya teksnya beda.
+
+export const SUBJEK_BUAT_PASSWORD = "Buat password untuk akun Dimentoring-mu";
+
+export function buatEmailBuatPassword(isi: IsiEmailResetPassword, opsi: OpsiTampilanEmail = {}): HasilEmail {
+  const { html, teks } = renderEmailLayout({
+    namaEvent: "Buat Password",
+    paragrafPendukung: "Supaya kamu juga bisa masuk lewat email dan password.",
+    namaPenerima: isi.nama,
+    pembuka:
+      "Kamu meminta membuat password untuk akun Dimentoring-mu. Klik tombol di bawah untuk membuatnya. Setelah itu kamu bisa masuk lewat email dan password, selain lewat Google.",
+    isi: [{ label: "Masa berlaku tautan", nilai: "30 menit" }],
+    tombol: { label: "Buat Password", url: isi.resetLink },
+    catatan:
+      "Kalau kamu tidak merasa memintanya, abaikan saja email ini. Akunmu tetap aman dan tidak berubah.",
+    asetBaseUrl: opsi.asetBaseUrl,
+  });
+  return { subjek: SUBJEK_BUAT_PASSWORD, html, teks };
+}
+
 // ---- Password diganti (pemberitahuan keamanan) ------------------------------
 // Tanpa tautan sensitif: tombol hanya membuka WhatsApp Tim Dimentoring.
 

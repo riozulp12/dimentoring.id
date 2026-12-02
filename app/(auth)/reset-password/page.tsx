@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { validatePasswordResetToken } from "@/lib/auth/passwordResetToken";
+import { akunTanpaPassword, validatePasswordResetToken } from "@/lib/auth/passwordResetToken";
 import ResetPasswordClient from "./ResetPasswordClient";
 
 export const metadata: Metadata = {
-  title: "Reset Password | Dimentoring.id",
+  title: "Reset & Buat Password | Dimentoring.id",
 };
 
 /**
@@ -24,5 +24,10 @@ export default async function ResetPasswordPage({
 
   const validation = await validatePasswordResetToken(token);
 
-  return <ResetPasswordClient token={token} initialError={validation.ok ? null : validation.error} />;
+  // Hanya teks yang berbeda untuk akun Google tanpa password; logikanya sama.
+  const buatBaru = validation.ok ? await akunTanpaPassword(validation.userId) : false;
+
+  return (
+    <ResetPasswordClient token={token} initialError={validation.ok ? null : validation.error} buatBaru={buatBaru} />
+  );
 }

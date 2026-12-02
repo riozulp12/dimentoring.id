@@ -28,9 +28,12 @@ function CardShell({ children }: { children: React.ReactNode }) {
 export default function ResetPasswordClient({
   token,
   initialError,
+  buatBaru = false,
 }: {
   token: string;
   initialError: string | null;
+  /** true = akun Google yang belum punya password: hanya teks yang berbeda. */
+  buatBaru?: boolean;
 }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -63,10 +66,12 @@ export default function ResetPasswordClient({
         <Mascot variant="Happy1" alt="Maskot Dimentoring senang" className="h-32 w-auto" priority />
         <div className="flex w-full flex-col items-center gap-2 text-center">
           <h1 className="text-xl leading-[1.5] font-semibold tracking-[-0.02em] text-black sm:text-2xl">
-            Password Berhasil Diganti
+            {buatBaru ? "Password Berhasil Dibuat" : "Password Berhasil Diganti"}
           </h1>
           <p className="text-sm leading-[1.5] tracking-[-0.28px] text-[#7E7C7C] sm:text-base">
-            Silakan login pakai password barumu.
+            {buatBaru
+              ? "Sekarang kamu bisa masuk lewat email dan password, atau tetap lewat Google. Silakan coba masuk."
+              : "Silakan login pakai password barumu."}
           </p>
         </div>
         <Link href="/login" className="w-full">
@@ -120,9 +125,10 @@ export default function ResetPasswordClient({
 
       <div className="flex w-full flex-col items-center gap-2 text-center">
         <h1 className="text-xl leading-[1.5] font-semibold tracking-[-0.02em] text-black sm:text-2xl">
-          Buat Password Baru
+          {buatBaru ? "Buat Password" : "Buat Password Baru"}
         </h1>
         <p className="text-sm leading-[1.5] tracking-[-0.28px] text-[#7E7C7C] sm:text-base">
+          {buatBaru ? "Dengan password kamu bisa masuk lewat email, selain lewat Google. " : ""}
           Minimal 8 karakter. Jangan pakai password yang sama dengan akun lain.
         </p>
       </div>
@@ -181,7 +187,7 @@ export default function ResetPasswordClient({
         ) : null}
 
         <Button type="submit" variant="primary" size="md" className="w-full" disabled={isSubmitting}>
-          {isSubmitting ? "Menyimpan..." : "Simpan Password Baru"}
+          {isSubmitting ? "Menyimpan..." : buatBaru ? "Simpan Password" : "Simpan Password Baru"}
         </Button>
       </form>
     </CardShell>

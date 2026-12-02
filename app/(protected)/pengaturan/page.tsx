@@ -35,6 +35,7 @@ export default async function PengaturanPage() {
           consentLeaderboardLokasi={data.consentLeaderboardLokasi}
           permintaanHapusAkun={data.permintaanHapusAkun}
           tanggalPermintaanHapus={data.tanggalPermintaanHapus}
+          punyaPassword={data.punyaPassword}
         />
       </div>
     </>

@@ -7,6 +7,7 @@
 import "./helpers/envSupabaseUji";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { NextRequest, type NextResponse } from "next/server";
@@ -23,7 +24,7 @@ const ENV_DIUBAH = ["VERCEL_ENV", "VERCEL_URL", "APP_BASE_URL", "RESEND_API_KEY"
 
 type Metode = (r: NextRequest) => Promise<Response>;
 let sesiLib: typeof import("@/lib/auth/sesiAktif");
-let rute: Record<"lupa" | "reset" | "ganti" | "google" | "register" | "kirimUlang" | "belumLengkap" | "bayar" | "profil" | "unduh", Metode>;
+let rute: Record<"lupa" | "reset" | "ganti" | "google" | "buat" | "login" | "register" | "kirimUlang" | "belumLengkap" | "bayar" | "profil" | "unduh", Metode>;
 let db: Db;
 let fake: ReturnType<typeof buatFakeSupabase>;
 let laju: Map<string, number>;
@@ -69,6 +70,8 @@ before(async () => {
     reset: (await import("@/app/api/auth/reset-password/route")).POST,
     ganti: (await import("@/app/api/pengaturan/ganti-password/route")).PATCH,
     google: (await import("@/app/api/auth/google-callback/route")).POST,
+    buat: (await import("@/app/api/pengaturan/buat-password/route")).POST,
+    login: (await import("@/app/api/auth/login/route")).POST,
     register: (await import("@/app/api/auth/register/route")).POST,
     kirimUlang: (await import("@/app/api/auth/verifikasi/kirim-ulang/route")).POST,
     belumLengkap: (await import("@/app/api/admin/pendaftaran-belum-lengkap/route")).GET,
@@ -509,5 +512,174 @@ describe("E: ganti password di Pengaturan", () => {
     assert.equal(res.status, 400);
     assert.equal(user().password_hash, null);
     assert.equal(surat.length, 0);
+  });
+});
+
+// ---- F ------------------------------------------------------------------------
+
+function render(modul: string, props: unknown): string {
+  const kode = `
+    const React = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const mod = await import(${JSON.stringify(modul)});
+    process.stdout.write(renderToStaticMarkup(React.createElement(typeof mod.default === "function" ? mod.default : mod.default.default, JSON.parse(process.argv[1]))));
+  `;
+  const e: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: "" };
+  return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", kode, JSON.stringify(props)], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    env: e,
+  }).replace(/<!-- -->/g, "");
+}
+
+const propsPengaturan = (punyaPassword: boolean) => ({
+  role: "student",
+  notifEmail: true,
+  notifWa: false,
+  optOutLeaderboard: false,
+  consentLeaderboardLokasi: false,
+  permintaanHapusAkun: false,
+  tanggalPermintaanHapus: null,
+  punyaPassword,
+});
+
+describe("F: buat password untuk akun Google", () => {
+  const akunGoogle = () => {
+    user().password_hash = null;
+  };
+  const minta = (token = sesiSiswa(), isi: unknown = {}, kepala?: Record<string, string>) =>
+    panggil("buat", isi, { token, kepala });
+
+  it("kartu tampil untuk akun tanpa password; akun ber-password tetap melihat form lama", () => {
+    const tanpa = render("@/components/pengaturan/PengaturanClient", propsPengaturan(false));
+    assert.ok(tanpa.includes("Buat password"));
+    assert.ok(tanpa.includes("Dengan password kamu bisa masuk lewat email, selain lewat Google."));
+    assert.ok(tanpa.includes("Kirim tautan ke emailku"));
+    assert.ok(!tanpa.includes("Password Saat Ini"));
+    assert.ok(tanpa.includes('aria-labelledby="buat-password-judul"'));
+    const punya = render("@/components/pengaturan/PengaturanClient", propsPengaturan(true));
+    assert.ok(punya.includes("Password Saat Ini"));
+    assert.ok(!punya.includes("Kirim tautan ke emailku"));
+  });
+
+  it("data Pengaturan hanya memberi ya/tidak, bukan hash", async () => {
+    const { getPengaturanData } = await import("@/lib/pengaturan/getPengaturanData");
+    assert.equal((await getPengaturanData("u-siswa"))?.punyaPassword, true);
+    akunGoogle();
+    const data = await getPengaturanData("u-siswa");
+    assert.equal(data?.punyaPassword, false);
+    user().password_hash = sandiHash;
+    assert.ok(!JSON.stringify(await getPengaturanData("u-siswa")).includes(sandiHash));
+  });
+
+  it("hanya pengguna login; email dari akun, bukan dari body; tanpa membocorkan email di respons", async () => {
+    akunGoogle();
+    const anon = await panggil("buat", {});
+    assert.equal(anon.status, 401);
+    assert.equal(surat.length, 0);
+    const res = await minta(sesiSiswa(), { email: "korban@contoh.id", to: "korban@contoh.id" });
+    assert.equal(res.status, 200);
+    assert.equal(surat.length, 1);
+    assert.deepEqual((surat[0] as unknown as { to: string[] }).to, [SISWA]);
+    assert.ok(!JSON.stringify(res.body).includes("@"));
+    assert.equal(db.password_reset_tokens.length, 1);
+  });
+
+  it("email berisi tautan reset yang ada (basis dari konfigurasi) dengan teks 'buat password'", async () => {
+    akunGoogle();
+    await minta();
+    const email = surat[0] as unknown as { subject: string; text: string };
+    assert.equal(email.subject, "Buat password untuk akun Dimentoring-mu");
+    assert.ok(email.text.includes(`${KANONIK}/reset-password?token=`));
+    assert.ok(!email.text.includes("jahat.example"));
+    assert.ok(db.password_reset_tokens[0].token_hash === sha(tokenDariSurat()));
+  });
+
+  it("akun yang sudah punya password dijawab 400 ramah, tanpa token dan email", async () => {
+    const res = await minta();
+    assert.equal(res.status, 400);
+    assert.match(String(res.body.error), /sudah punya password/);
+    assert.equal(surat.length, 0);
+    assert.equal(db.password_reset_tokens.length, 0);
+  });
+
+  it("gagal kirim email: dijawab galat supaya pengguna tahu, tanpa menebak apa pun", async () => {
+    akunGoogle();
+    const fetchSebelumnya = globalThis.fetch;
+    const catat = mock.method(console, "error", () => {});
+    globalThis.fetch = (async () => {
+      throw new Error("jaringan putus");
+    }) as typeof fetch;
+    try {
+      assert.equal((await minta()).status, 502);
+    } finally {
+      globalThis.fetch = fetchSebelumnya;
+      catat.mock.restore();
+    }
+  });
+
+  it("batas laju: 3 per jam per akun", async () => {
+    akunGoogle();
+    const catat = mock.method(console, "warn", () => {});
+    for (let i = 0; i < 3; i++) assert.equal((await minta()).status, 200);
+    assert.equal((await minta()).status, 429);
+    assert.equal(surat.length, 3);
+    catat.mock.restore();
+  });
+
+  it("batas laju: 5 per jam per IP walau akunnya berbeda", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    const galat = mock.method(console, "error", () => {});
+    for (let i = 0; i < 5; i++) await minta(createSessionToken({ userId: `u-lain-${i}`, role: "student" }));
+    assert.equal((await minta(createSessionToken({ userId: "u-lain-9", role: "student" }))).status, 429);
+    catat.mock.restore();
+    galat.mock.restore();
+  });
+
+  it("tautan dipakai: password terisi, sesi lama batal, masuk lewat email berhasil", async () => {
+    akunGoogle();
+    const lama = sesiSiswa();
+    await sebentar();
+    assert.equal((await minta(lama)).status, 200);
+    assert.equal((await panggil("login", { email: SISWA, password: BARU })).status, 401);
+    const hasil = await reset(tokenDariSurat());
+    assert.equal(hasil.status, 200);
+    assert.ok(await verifyPassword(BARU, user().password_hash as string));
+    assert.equal(await sesiLib.bacaSesi(lama), null);
+    const masuk = await panggil("login", { email: SISWA, password: BARU });
+    assert.equal(masuk.status, 200);
+    assert.ok(await sesiLib.bacaSesi(masuk.kukiSesi));
+  });
+
+  it("halaman reset: teks 'Buat password' hanya untuk akun tanpa password", async () => {
+    const { akunTanpaPassword } = await import("@/lib/auth/passwordResetToken");
+    assert.equal(await akunTanpaPassword("u-siswa"), false);
+    akunGoogle();
+    assert.equal(await akunTanpaPassword("u-siswa"), true);
+    const baru = render("@/app/(auth)/reset-password/ResetPasswordClient", { token: "t", initialError: null, buatBaru: true });
+    assert.ok(baru.includes("Buat Password") && baru.includes("Simpan Password") && !baru.includes("Simpan Password Baru"));
+    assert.ok(baru.includes("selain lewat Google"));
+    const biasa = render("@/app/(auth)/reset-password/ResetPasswordClient", { token: "t", initialError: null });
+    assert.ok(biasa.includes("Simpan Password Baru"));
+  });
+
+  it("masuk Google tidak mengubah password akun yang sudah punya password", async () => {
+    for (const verifikasi of [undefined, "true"]) {
+      if (verifikasi) process.env.VERIFIKASI_EMAIL_AKTIF = verifikasi;
+      const bagian = (teks: string) => Buffer.from(teks).toString("base64url");
+      const bearer = `Bearer a.${bagian('{"amr":[{"method":"oauth"}]}')}.${bagian(SISWA)}`;
+      const res = await panggil("google", { email: SISWA }, { kepala: { authorization: bearer } });
+      assert.equal(res.status, 200);
+      assert.equal(user().password_hash, sandiHash);
+    }
+  });
+
+  it("login email: akun Google tanpa password dan email tak terdaftar mendapat jawaban yang sama, dengan petunjuk Google", async () => {
+    akunGoogle();
+    const google = await panggil("login", { email: SISWA, password: "apa-saja-123" });
+    const tidakAda = await panggil("login", { email: "tidak-ada@contoh.id", password: "apa-saja-123" });
+    assert.equal(google.status, 401);
+    assert.deepEqual([google.status, google.body], [tidakAda.status, tidakAda.body]);
+    assert.match(String(google.body.error), /daftar lewat Google/);
   });
 });

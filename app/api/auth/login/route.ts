@@ -77,7 +77,10 @@ export async function POST(request: NextRequest) {
   const passwordValid = await verifyPassword(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
 
   if (!user || !passwordValid) {
-    return errorResponse("Email atau password salah.", 401);
+    // Sama untuk semua kasus (email tak terdaftar, password salah, akun Google tanpa
+    // password); petunjuk Google ditampilkan ke semua orang supaya tidak jadi
+    // pembeda yang membocorkan email terdaftar.
+    return errorResponse("Email atau password salah. Kalau kamu daftar lewat Google, masuk pakai tombol Google ya.", 401);
   }
 
   // Hanya akun yang didaftarkan saat verifikasi aktif dan belum mengklik tautannya

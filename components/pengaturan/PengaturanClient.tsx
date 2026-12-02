@@ -6,6 +6,7 @@ import InputField from "@/components/ui/InputField";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
 import Toggle from "@/components/ui/Toggle";
+import BuatPasswordCard from "@/components/pengaturan/BuatPasswordCard";
 import LogoutConfirmModal from "@/components/shared/LogoutConfirmModal";
 import type { SessionRole } from "@/lib/auth/session";
 import { HREF_KEBIJAKAN_PRIVASI } from "@/lib/shared/kebijakan";
@@ -76,6 +77,7 @@ export default function PengaturanClient({
   consentLeaderboardLokasi: initialConsent,
   permintaanHapusAkun: initialPermintaan,
   tanggalPermintaanHapus: initialTanggalPermintaan,
+  punyaPassword,
 }: {
   role: SessionRole;
   notifEmail: boolean;
@@ -86,6 +88,8 @@ export default function PengaturanClient({
   consentLeaderboardLokasi: boolean;
   permintaanHapusAkun: boolean;
   tanggalPermintaanHapus: string | null;
+  /** false = akun daftar lewat Google dan belum punya password. */
+  punyaPassword: boolean;
 }) {
   // ---- Section 1: Ganti Password ----
   const [passwordSaatIni, setPasswordSaatIni] = useState("");
@@ -271,6 +275,9 @@ export default function PengaturanClient({
       {/* Section 1: Akun & Keamanan */}
       <Card>
         <SectionTitle>Akun & Keamanan</SectionTitle>
+        {!punyaPassword ? (
+          <BuatPasswordCard />
+        ) : (
         <form onSubmit={handleGantiPassword} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label className="text-sm font-medium text-black">Password Saat Ini</label>
@@ -307,6 +314,7 @@ export default function PengaturanClient({
             </Button>
           </div>
         </form>
+        )}
       </Card>
 
       {/* Section 2: Notifikasi */}

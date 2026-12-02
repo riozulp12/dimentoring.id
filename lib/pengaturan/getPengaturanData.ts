@@ -14,13 +14,15 @@ export interface PengaturanData {
   consentLeaderboardLokasi: boolean;
   permintaanHapusAkun: boolean;
   tanggalPermintaanHapus: string | null;
+  /** Hanya ya/tidak; hash-nya tidak pernah keluar dari sini. */
+  punyaPassword: boolean;
 }
 
 export async function getPengaturanData(userId: string): Promise<PengaturanData | null> {
   const { data, error } = await supabaseServer
     .from("users")
     .select(
-      "notif_email, notif_wa, opt_out_leaderboard, consent_leaderboard_lokasi, permintaan_hapus_akun, tanggal_permintaan_hapus",
+      "notif_email, notif_wa, opt_out_leaderboard, consent_leaderboard_lokasi, permintaan_hapus_akun, tanggal_permintaan_hapus, password_hash",
     )
     .eq("id", userId)
     .maybeSingle();
@@ -37,5 +39,6 @@ export async function getPengaturanData(userId: string): Promise<PengaturanData 
     consentLeaderboardLokasi: data.consent_leaderboard_lokasi as boolean,
     permintaanHapusAkun: data.permintaan_hapus_akun as boolean,
     tanggalPermintaanHapus: (data.tanggal_permintaan_hapus as string | null) ?? null,
+    punyaPassword: Boolean(data.password_hash),
   };
 }

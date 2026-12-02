@@ -82,6 +82,20 @@ export async function validatePasswordResetToken(token: string): Promise<Validat
 }
 
 /**
+ * Akun ini belum punya password (daftar lewat Google)? Hanya dipakai halaman
+ * /reset-password untuk memilih teks "Buat password" vs "Reset password", dan
+ * hanya sesudah token terbukti sah. Galat dibaca sebagai "sudah punya".
+ */
+export async function akunTanpaPassword(userId: string): Promise<boolean> {
+  const { data, error } = await supabaseServer.from("users").select("password_hash").eq("id", userId).maybeSingle();
+  if (error) {
+    console.error("[akunTanpaPassword] query failed:", error);
+    return false;
+  }
+  return data !== null && !data.password_hash;
+}
+
+/**
  * Pakai token: satu UPDATE bersyarat (belum dipakai & belum kadaluarsa), jadi
  * dari dua permintaan bersamaan hanya satu yang mendapat baris. Dipanggil
  * SEBELUM password diganti.
