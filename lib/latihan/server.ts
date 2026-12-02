@@ -74,6 +74,24 @@ export async function kuotaLatihan(pemilik: Pemilik | null): Promise<SisaKuota |
   return { terpakai, batas, sisa: Math.max(batas - terpakai, 0) };
 }
 
+/** Kategori subtes yang boleh dilatih (sama dengan yang ditampilkan di halaman pilih subtes). */
+export const KATEGORI_SUBTES_LATIHAN = ["tps", "literasi"];
+
+/** true bila subtes ini ada dan termasuk yang boleh dilatih. */
+export async function subtesBolehDilatih(subtesId: string): Promise<boolean | "gagal"> {
+  const { data, error } = await supabaseServer
+    .from("subtes")
+    .select("id")
+    .eq("id", subtesId)
+    .in("kategori", KATEGORI_SUBTES_LATIHAN)
+    .maybeSingle();
+  if (error) {
+    console.error("[latihan] cek subtes gagal:", error);
+    return "gagal";
+  }
+  return data !== null;
+}
+
 /** Urutan resmi subtes SNBT; nama di luar daftar diletakkan di belakang. */
 const URUTAN_SUBTES = [
   "Penalaran Umum",
@@ -91,7 +109,7 @@ export async function daftarSubtesLatihan(): Promise<SubtesPilihan[] | "gagal"> 
     console.error("[latihan] baca subtes gagal:", galat);
     return "gagal" as const;
   };
-  const { data, error } = await supabaseServer.from("subtes").select("id, nama").in("kategori", ["tps", "literasi"]);
+  const { data, error } = await supabaseServer.from("subtes").select("id, nama").in("kategori", KATEGORI_SUBTES_LATIHAN);
   if (error) return gagal(error);
   const subtes = (data ?? []) as { id: string; nama: string }[];
   // Cukup satu baris per subtes: yang dibutuhkan hanya ada/tidak, bukan jumlahnya.

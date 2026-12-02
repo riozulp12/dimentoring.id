@@ -21,7 +21,8 @@ import { buatAlurLatihan } from "@/lib/shared/latihan/klien";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SUBTES_A = uuid(1);
 const SUBTES_B = uuid(2);
-const SUBTES_KOSONG = uuid(3);
+const SUBTES_KOSONG = uuid(3); // kategori di luar SNBT: tidak boleh dilatih
+const SUBTES_TANPA_SOAL = uuid(4); // subtes SNBT yang belum punya soal terpublikasi
 const [PG, MAJEMUK, ISIAN, LAIN] = [uuid(11), uuid(12), uuid(13), uuid(14)];
 const BACAAN = uuid(21);
 const [M_SOAL, M_BAHAS, M_BACAAN, M_LAIN] = [uuid(31), uuid(32), uuid(33), uuid(34)];
@@ -286,8 +287,14 @@ describe("saklar LATIHAN_SISWA_AKTIF", () => {
     for (const nilai of [undefined, "", "TRUE", "1"]) {
       if (nilai === undefined) delete process.env.LATIHAN_SISWA_AKTIF;
       else process.env.LATIHAN_SISWA_AKTIF = nilai;
-      const semua = [await mulai(siswa), await baca(siswa, uuid(9)), await jawab(siswa, uuid(9), PG, { opsi: "A" }), await klaim(siswa)];
-      assert.deepEqual(semua.map((r) => r.status), [404, 404, 404, 404], String(nilai));
+      const semua = [
+        await mulai(siswa),
+        await baca(siswa, uuid(9)),
+        await jawab(siswa, uuid(9), PG, { opsi: "A" }),
+        await klaim(siswa),
+        await hasil(await rute.kuota.GET(permintaan(siswa))),
+      ];
+      assert.deepEqual(semua.map((r) => r.status), [404, 404, 404, 404, 404], String(nilai));
       assert.ok(semua.every((r) => !r.res.headers.get("set-cookie")));
     }
     assert.equal(fake.rpcLog.length, 0);
@@ -413,7 +420,8 @@ describe("kuota", () => {
   });
 
   it("subtes tanpa soal = 409 soal_belum_tersedia", async () => {
-    const r = await mulai(anonA, SUBTES_KOSONG);
+    db.subtes.push({ id: SUBTES_TANPA_SOAL, nama: "Tanpa Soal", kategori: "tps" });
+    const r = await mulai(anonA, SUBTES_TANPA_SOAL);
     assert.deepEqual([r.status, r.body.kode], [409, "soal_belum_tersedia"]);
   });
 
@@ -734,7 +742,8 @@ describe("batas identitas anonim baru per IP", () => {
   });
 
   it("identitas yang sudah dihitung langsung diberi cookie, walau subtesnya belum ada soal", async () => {
-    const r = await mulai({}, SUBTES_KOSONG);
+    db.subtes.push({ id: SUBTES_TANPA_SOAL, nama: "Tanpa Soal", kategori: "tps" });
+    const r = await mulai({}, SUBTES_TANPA_SOAL);
     assert.equal(r.status, 409);
     assert.match(r.res.headers.get("set-cookie") ?? "", new RegExp(`^${COOKIE_ANON_LATIHAN}=`));
   });
@@ -1348,5 +1357,43 @@ describe("hapus akun & unduh data: data latihan", () => {
     const { GET } = await import("@/app/api/pengaturan/unduh-data/route");
     const isi = JSON.parse(await (await GET(req("GET", kukiSiswa()))).text());
     assert.deepEqual(isi.latihanSiswa, []);
+  });
+});
+
+describe("subtes yang boleh dilatih", () => {
+  it("subtes di luar kategori SNBT atau yang tidak ada = 400 ramah, tanpa identitas, cookie, sesi, maupun hitungan", async () => {
+    for (const id of [SUBTES_KOSONG, uuid(99)]) {
+      for (const siapa of [{}, anonA, siswa]) {
+        const r = await mulai(siapa, id);
+        assert.equal(r.status, 400);
+        assert.equal(r.body.error, "Pilih subtes yang valid.");
+        assert.ok(!r.res.headers.get("set-cookie"));
+      }
+    }
+    assert.equal(panggilan("latihan_mulai").length, 0);
+    assert.equal(db.latihan_sesi.length, 0);
+    assert.ok([...laju.keys()].every((k) => !k.startsWith("latihan-anon-baru:") && !k.startsWith("latihan-akun-baru")));
+  });
+
+  it("subtes yang ditampilkan di halaman pilih (tps & literasi) tetap bisa dimulai", async () => {
+    for (const id of [SUBTES_A, SUBTES_B]) assert.equal((await mulai(anonA, id)).status === 200 || (await mulai(siswa, id)).status === 200, true);
+  });
+
+  it("daftar yang dicek rute sama persis dengan daftar yang ditampilkan UI", async () => {
+    const { daftarSubtesLatihan, subtesBolehDilatih } = await import("@/lib/latihan/server");
+    const tampil = await daftarSubtesLatihan();
+    assert.ok(tampil !== "gagal");
+    for (const { id } of db.subtes.map((x) => ({ id: x.id as string }))) {
+      assert.equal(await subtesBolehDilatih(id), tampil.some((t) => t.id === id), id);
+    }
+  });
+
+  it("galat database saat memeriksa subtes = 500, tidak diloloskan", async () => {
+    fake.gagal.add("subtes:select");
+    const catat = mock.method(console, "error", () => {});
+    const r = await mulai(siswa);
+    catat.mock.restore();
+    assert.equal(r.status, 500);
+    assert.equal(panggilan("latihan_mulai").length, 0);
   });
 });
