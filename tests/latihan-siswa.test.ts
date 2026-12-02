@@ -15,7 +15,7 @@ import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
 import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
 import { createHmac } from "node:crypto";
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
-import { bacaTokenAnon, buatTokenAnon, COOKIE_ANON_LATIHAN } from "@/lib/latihan/identitas";
+import { bacaTokenAnon, buatTokenAnon, COOKIE_ANON_LATIHAN, isUuid } from "@/lib/latihan/identitas";
 import { buatAlurLatihan } from "@/lib/shared/latihan/klien";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -929,7 +929,67 @@ describe("migrasi (statis)", () => {
   });
 
   it("schema.sql memuat salinan migrasi yang sama", () => {
-    assert.ok(readFileSync("db/schema.sql", "utf8").replace(/\r\n/g, "\n").endsWith(sql));
+    assert.ok(readFileSync("db/schema.sql", "utf8").replace(/\r\n/g, "\n").includes(sql));
+  });
+});
+
+describe("migrasi anonimisasi (statis)", () => {
+  const baca = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  const sql = baca("db/add_trigger_anonim_data_latihan.sql");
+  const tanpaKomentar = sql.replace(/^--.*$/gm, "");
+
+  it("schema.sql diakhiri salinan migrasi yang sama", () => {
+    assert.ok(baca("db/schema.sql").endsWith(sql));
+  });
+
+  it("gagal jelas bila tabel latihan belum ada, sebelum mengubah apa pun", () => {
+    const syarat = tanpaKomentar.indexOf("to_regclass('public.latihan_sesi') IS NULL");
+    assert.ok(syarat >= 0 && syarat < tanpaKomentar.indexOf("ALTER TABLE latihan_sesi"));
+    assert.match(tanpaKomentar, /RAISE EXCEPTION 'Tabel latihan_\* belum ada/);
+  });
+
+  it("CHECK menerima 'dihapus'; trigger BEFORE DELETE ON users per baris; fungsi SECURITY DEFINER dengan pg_temp", () => {
+    assert.match(tanpaKomentar, /pemilik_tipe IN \('anon', 'siswa', 'dihapus'\)/);
+    assert.match(tanpaKomentar, /CREATE TRIGGER trg_latihan_anonimkan_akun\s+BEFORE DELETE ON users\s+FOR EACH ROW/);
+    assert.match(tanpaKomentar, /DROP TRIGGER IF EXISTS trg_latihan_anonimkan_akun ON users;/);
+    assert.equal(tanpaKomentar.match(/CREATE OR REPLACE FUNCTION/g)?.length, 2);
+    assert.equal(tanpaKomentar.match(/^SECURITY DEFINER$/gm)?.length, 2);
+    assert.equal(tanpaKomentar.match(/^SET search_path = public, pg_temp$/gm)?.length, 2);
+  });
+
+  it("EXECUTE dicabut dari PUBLIC, anon, authenticated; hanya fungsi RPC yang diberikan ke service_role", () => {
+    assert.match(tanpaKomentar, /REVOKE ALL ON FUNCTION latihan_anonimkan_akun\(UUID\) FROM PUBLIC, anon, authenticated;/);
+    assert.match(tanpaKomentar, /GRANT EXECUTE ON FUNCTION latihan_anonimkan_akun\(UUID\) TO service_role;/);
+    assert.match(tanpaKomentar, /REVOKE ALL ON FUNCTION latihan_anonimkan_saat_akun_dihapus\(\) FROM PUBLIC, anon, authenticated;/);
+    assert.doesNotMatch(tanpaKomentar, /GRANT EXECUTE ON FUNCTION latihan_anonimkan_saat_akun_dihapus/);
+  });
+
+  it("memutus semua pengenal: pemilik_id acak per baris, asal_anon_id NULL, sisa anon yang diklaim ikut, laju dibersihkan", () => {
+    const pembaruan = tanpaKomentar.match(/UPDATE latihan_sesi\s+SET pemilik_tipe = 'dihapus', pemilik_id = gen_random_uuid\(\), asal_anon_id = NULL/g);
+    assert.equal(pembaruan?.length, 2);
+    assert.ok(
+      tanpaKomentar.indexOf("WHERE pemilik_tipe = 'anon' AND pemilik_id = ANY (v_anon)") <
+        tanpaKomentar.indexOf("WHERE pemilik_tipe = 'siswa' AND pemilik_id = p_user_id;"),
+      "sisa sesi anonim harus dianonimkan sebelum asal_anon_id-nya hilang",
+    );
+    assert.match(tanpaKomentar, /DELETE FROM latihan_laju/);
+    assert.doesNotMatch(tanpaKomentar, /DELETE FROM latihan_(sesi|jawaban)/);
+  });
+
+  it("fungsi kuota dan pemilihan soal menolak/tidak menghitung pemilik_tipe 'dihapus' (add_latihan_siswa.sql tidak berubah)", () => {
+    const asal = baca("db/add_latihan_siswa.sql");
+    assert.match(asal, /p_pemilik_tipe NOT IN \('anon', 'siswa'\)/);
+    // Setiap pembacaan latihan_sesi di fungsi memfilter pemilik_tipe = parameter atau 'siswa'/'anon' tetap.
+    assert.equal(asal.match(/s\.pemilik_tipe = p_pemilik_tipe AND s\.pemilik_id = p_pemilik_id/g)?.length, 4);
+    assert.doesNotMatch(asal, /dihapus/);
+  });
+
+  it("rollback dan verify tersedia dan memuat uji transaksi yang dibatalkan", () => {
+    const rb = baca("db/add_trigger_anonim_data_latihan_rollback.sql");
+    assert.match(rb, /DROP TRIGGER IF EXISTS trg_latihan_anonimkan_akun ON users;/);
+    assert.match(rb, /DROP FUNCTION IF EXISTS latihan_anonimkan_akun\(UUID\);/);
+    const vf = baca("db/add_trigger_anonim_data_latihan_verify.sql");
+    assert.match(vf, /\nBEGIN;\nDO \$\$[\s\S]*DELETE FROM users WHERE id = v_a;[\s\S]*\nROLLBACK;\n?$/);
   });
 });
 
@@ -1298,38 +1358,157 @@ describe("hapus akun & unduh data: data latihan", () => {
       db.latihan_jawaban.push({ sesi_id: uuid(id), soal_id: PG, urutan: 1, jawaban: { opsi: "A" }, benar: false, dijawab_pada: "2026-12-01T10:01:00Z" });
     }
   }
-  const sisaSesi = () => db.latihan_sesi.map((s) => s.id).sort();
 
-  it("hapus akun menghapus latihan milik akun itu (juga sisa anon yang diklaim); milik orang lain utuh", async () => {
+  const MILIK_SISWA = [uuid(3001), uuid(3002), uuid(3003)]; // sesi sendiri, hasil klaim, sisa anon yang diklaim
+  const salinanLain = () => JSON.stringify(db.latihan_sesi.filter((s) => !MILIK_SISWA.includes(s.id as string)));
+  const anonim = () => db.latihan_sesi.filter((s) => MILIK_SISWA.includes(s.id as string));
+
+  it("hapus akun MENGANONIMKAN (bukan menghapus) latihan akun itu, juga sisa anon yang diklaim; milik orang lain utuh", async () => {
     sebarData();
+    const lain = salinanLain();
     const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
     const res = await POST(req("POST", kukiSiswa()));
     assert.equal(res.status, 200);
-    assert.deepEqual(sisaSesi(), [uuid(3004), uuid(3005), uuid(3006)]);
-    assert.deepEqual(db.latihan_jawaban.map((j) => j.sesi_id).sort(), [uuid(3004), uuid(3005), uuid(3006)]);
+    assert.equal(db.latihan_sesi.length, 6, "tidak ada sesi yang dihapus");
+    assert.equal(db.latihan_jawaban.length, 6, "jawaban untuk statistik tetap ada");
+    assert.equal(anonim().length, 3);
+    for (const s of anonim()) {
+      assert.equal(s.pemilik_tipe, "dihapus");
+      assert.equal(s.asal_anon_id, null);
+      assert.equal(s.status, "selesai", "isi sesi selain pengenal tidak berubah");
+      assert.equal(s.subtes_id, SUBTES_A);
+    }
+    assert.equal(salinanLain(), lain, "sesi milik orang lain tidak disentuh");
     assert.equal(db.users[0].permintaan_hapus_akun, true);
     assert.equal(db.users[1].permintaan_hapus_akun, false);
   });
 
-  it("penghapusan latihan gagal: permintaan belum tercatat, jadi bisa diulang", async () => {
+  it("tidak ada pengenal akun atau browser anonim yang tersisa; pemilik_id acak dan berbeda per baris", async () => {
     sebarData();
     const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
-    fake.gagal.add("latihan_sesi:delete");
+    await POST(req("POST", kukiSiswa()));
+    const teks = JSON.stringify(anonim());
+    assert.ok(!teks.includes(SISWA) && !teks.includes(ANON_A), "id akun / id anonim masih tertinggal");
+    assert.equal(new Set(anonim().map((s) => s.pemilik_id)).size, 3);
+    for (const s of anonim()) assert.ok(isUuid(s.pemilik_id));
+  });
+
+  it("baris dianonimkan tidak dihitung kuota atau 'lanjutkan' siapa pun, juga pemilik lama", async () => {
+    sebarData();
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    await POST(req("POST", kukiSiswa()));
+    for (const [tipe, id] of [["siswa", SISWA], ["anon", ANON_A], ["siswa", LAIN], ["anon", ANON_B]] as const) {
+      const r = (await fake.rpc("latihan_mulai", { p_pemilik_tipe: tipe, p_pemilik_id: id, p_subtes_id: SUBTES_TANPA_SOAL, p_jumlah: 5, p_batas_total: 7 })).data as Row;
+      const harap = id === LAIN || id === ANON_B ? 2 : 0; // LAIN: 3004 + 3006; ANON_B: 3005 (anon) + 3006 (asal_anon_id)
+      assert.equal(r.terpakai, harap, `${tipe} ${id}`);
+    }
+  });
+
+  it("jalur cadangan: latihan_laju yang berkunci id akun / anon yang diklaim dihapus, milik orang lain tetap", async () => {
+    sebarData();
+    db.latihan_laju = [
+      { kunci: `latihan-mulai:siswa:${SISWA}` },
+      { kunci: `latihan-jawab:anon:${ANON_A}` },
+      { kunci: `ganti-password:akun:${SISWA}` },
+      { kunci: `buat-password:akun:${SISWA}` },
+      { kunci: `latihan-mulai:siswa:${LAIN}` },
+      { kunci: `latihan-mulai:anon:${ANON_B}` },
+      { kunci: "latihan-mulai:ip:abcdef" },
+    ];
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    await POST(req("POST", kukiSiswa()));
+    assert.deepEqual(
+      db.latihan_laju.map((l) => l.kunci),
+      [`latihan-mulai:siswa:${LAIN}`, `latihan-mulai:anon:${ANON_B}`, "latihan-mulai:ip:abcdef"],
+    );
+  });
+
+  it("memakai fungsi SQL bersama bila ada: satu RPC, tanpa menyentuh tabel lewat kode", async () => {
+    sebarData();
+    fake.rpcHandlers.latihan_anonimkan_akun = () => ({ data: 3, error: null });
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    assert.equal((await POST(req("POST", kukiSiswa()))).status, 200);
+    assert.deepEqual(panggilan("latihan_anonimkan_akun").map((p) => p.args), [{ p_user_id: SISWA }]);
+    assert.equal(fake.tulisan("update", "latihan_sesi").length, 0);
+    assert.equal(fake.tulisan("delete", "latihan_sesi").length, 0);
+    assert.equal(db.users[0].permintaan_hapus_akun, true);
+  });
+
+  it("anonimisasi gagal: permintaan belum tercatat, jadi bisa diulang (fungsi SQL maupun jalur cadangan)", async () => {
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    const catat = mock.method(console, "error", () => {});
+    try {
+      sebarData();
+      fake.rpcHandlers.latihan_anonimkan_akun = () => ({ data: null, error: { code: "XX000", message: "galat tiruan" } });
+      assert.equal((await POST(req("POST", kukiSiswa()))).status, 500);
+      assert.equal(db.users[0].permintaan_hapus_akun, false);
+      delete fake.rpcHandlers.latihan_anonimkan_akun;
+
+      fake.gagal.add("latihan_sesi:update");
+      assert.equal((await POST(req("POST", kukiSiswa()))).status, 500);
+      assert.equal(db.users[0].permintaan_hapus_akun, false);
+    } finally {
+      catat.mock.restore();
+    }
+    fake.gagal.clear();
+    assert.equal((await POST(req("POST", kukiSiswa()))).status, 200);
+    assert.equal(anonim().filter((s) => s.pemilik_tipe === "dihapus").length, 3);
+  });
+
+  it("jalur cadangan gagal di tengah: sisa anon yang diklaim didahulukan, jadi pengulangan menjangkau semuanya", async () => {
+    sebarData();
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    fake.gagalMulaiKe.set("latihan_sesi:update", 2);
     const catat = mock.method(console, "error", () => {});
     assert.equal((await POST(req("POST", kukiSiswa()))).status, 500);
     catat.mock.restore();
-    assert.equal(db.users[0].permintaan_hapus_akun, false);
-    fake.gagal.clear();
+    assert.equal(db.latihan_sesi.find((s) => s.id === uuid(3003))?.pemilik_tipe, "dihapus", "sisa anon lebih dulu");
+    assert.equal(db.latihan_sesi.find((s) => s.id === uuid(3002))?.asal_anon_id, ANON_A, "klaim belum tersentuh");
+    fake.gagalMulaiKe.clear();
     assert.equal((await POST(req("POST", kukiSiswa()))).status, 200);
-    assert.deepEqual(sisaSesi(), [uuid(3004), uuid(3005), uuid(3006)]);
+    assert.deepEqual(anonim().map((s) => s.pemilik_tipe), ["dihapus", "dihapus", "dihapus"]);
+    assert.ok(!JSON.stringify(anonim()).includes(ANON_A));
   });
 
-  it("akun tanpa latihan: hapus tetap berhasil", async () => {
+  it("akun tanpa latihan: hapus tetap berhasil; milik akun lain tidak tersentuh", async () => {
     sebarData();
     const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    const sebelum = JSON.stringify(db.latihan_sesi.filter((s) => MILIK_SISWA.includes(s.id as string)));
+    db.latihan_sesi = db.latihan_sesi.filter((s) => s.pemilik_id !== LAIN && s.asal_anon_id !== ANON_B);
     assert.equal((await POST(req("POST", kukiSiswa(LAIN)))).status, 200);
-    assert.ok(!sisaSesi().includes(uuid(3004)) && !sisaSesi().includes(uuid(3006)));
-    assert.ok(sisaSesi().includes(uuid(3001)), "milik SISWA tidak tersentuh");
+    assert.equal(JSON.stringify(db.latihan_sesi.filter((s) => MILIK_SISWA.includes(s.id as string))), sebelum);
+  });
+
+  it("tabel latihan belum ada: hapus akun tetap berhasil (fungsi SQL, jalur cadangan, dan tabel hilang di tengah)", async () => {
+    const { POST } = await import("@/app/api/pengaturan/hapus-akun/route");
+    const { supabaseServer } = await import("@/lib/supabase/server");
+    const asli = fake.from;
+    const hilang = (kode: string) => {
+      const q: unknown = new Proxy({}, {
+        get: (_t, k) => (k === "then" ? (f: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { code: kode, message: "tabel tidak ada" } }).then(f) : () => q),
+      });
+      return q;
+    };
+    for (const kode of ["42P01", "PGRST205"]) {
+      sebarData();
+      db.users[0].permintaan_hapus_akun = false;
+      // (1) fungsi SQL ada tetapi tabelnya tidak.
+      fake.rpcHandlers.latihan_anonimkan_akun = () => ({ data: null, error: { code: kode, message: "tabel tidak ada" } });
+      assert.equal((await POST(req("POST", kukiSiswa()))).status, 200, `rpc ${kode}`);
+      assert.equal(db.users[0].permintaan_hapus_akun, true);
+      // (2) fungsi SQL belum dipasang dan semua tabel latihan belum ada.
+      db.users[0].permintaan_hapus_akun = false;
+      delete fake.rpcHandlers.latihan_anonimkan_akun;
+      Object.assign(supabaseServer as unknown as Record<string, unknown>, {
+        from: (t: string) => (t.startsWith("latihan_") ? hilang(kode) : asli(t)),
+      });
+      try {
+        assert.equal((await POST(req("POST", kukiSiswa()))).status, 200, `cadangan ${kode}`);
+      } finally {
+        Object.assign(supabaseServer as unknown as Record<string, unknown>, { from: (t: string) => fake.from(t) });
+      }
+      assert.equal(db.users[0].permintaan_hapus_akun, true);
+    }
   });
 
   it("unduh data memuat ringkasan latihan sendiri, tanpa kunci, pembahasan, atau soal; milik orang lain tidak ikut", async () => {

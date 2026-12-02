@@ -1,9 +1,11 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { supabaseServer } from "@/lib/supabase/server";
+import { BATAS_LAJU_LATIHAN } from "@/lib/shared/latihan/kuota";
 
 /**
  * Data Latihan Siswa milik satu akun, untuk Unduh Data dan Hapus Akun (Pengaturan).
- * Dibaca/dihapus dengan service_role, SELALU difilter pemilik. Tabel latihan_* belum
+ * Dibaca/dianonimkan dengan service_role, SELALU difilter pemilik. Tabel latihan_* belum
  * tentu ada (migrasinya dijalankan bersama pengaktifan fitur): tabel belum ada = tidak
  * ada data, bukan galat — Unduh Data dan Hapus Akun tidak boleh ikut mati karenanya.
  * "gagal" = galat database lain (sudah dicatat di log).
@@ -80,14 +82,21 @@ export async function ringkasanLatihanAkun(userId: string): Promise<RingkasanSes
   }));
 }
 
+const NAMA_FUNGSI_ANONIM = "latihan_anonimkan_akun";
+// Fungsi SQL belum dipasang (migrasi belum jalan): Postgres 42883, PostgREST PGRST202.
+const FUNGSI_BELUM_ADA = new Set(["42883", "PGRST202"]);
+
+/** Hasil acak baru per baris: tidak ada dua sesi anonim yang bisa dihubungkan satu sama lain. */
+const pengenalAnonim = () => ({ pemilik_tipe: "dihapus", pemilik_id: randomUUID(), asal_anon_id: null });
+
 /**
- * Hapus semua latihan milik akun ini: sesi yang dimiliki sebagai siswa, ditambah sisa sesi
- * anonim dari browser yang pernah diklaim ke akun ini (asal_anon_id). Jawaban dihapus
- * lebih dulu, baru sesinya; sesi/jawaban milik pemilik lain tidak disentuh.
+ * Jalur cadangan (fungsi SQL belum ada): anonimkan lewat tabel, urutan sama dengan fungsi SQL —
+ * sisa sesi anonim yang diklaim lebih dulu (asal_anon_id masih terisi), baru sesi milik akun,
+ * sehingga pengulangan setelah galat di tengah jalan tetap menjangkau semuanya.
  */
-export async function hapusDataLatihanAkun(userId: string): Promise<{ sesi: number } | "gagal"> {
+async function anonimkanLewatKode(userId: string): Promise<{ sesi: number } | "gagal"> {
   const gagal = (galat: unknown) => {
-    console.error("[latihan] hapus data akun gagal:", galat);
+    console.error("[latihan] anonimkan data akun gagal:", galat);
     return "gagal" as const;
   };
   const milik = await supabaseServer
@@ -106,12 +115,37 @@ export async function hapusDataLatihanAkun(userId: string): Promise<{ sesi: numb
     sisaAnon = ((a.data ?? []) as { id: string }[]).map((x) => x.id);
   }
 
-  const semua = [...new Set([...sesiSiswa.map((x) => x.id), ...sisaAnon])];
-  for (const bagian of potong(semua)) {
-    const j = await supabaseServer.from("latihan_jawaban").delete().in("sesi_id", bagian);
-    if (j.error) return gagal(j.error);
-    const s = await supabaseServer.from("latihan_sesi").delete().in("id", bagian);
-    if (s.error) return gagal(s.error);
+  for (const id of [...sisaAnon, ...sesiSiswa.map((x) => x.id)]) {
+    const u = await supabaseServer.from("latihan_sesi").update(pengenalAnonim()).eq("id", id);
+    if (u.error) return gagal(u.error);
   }
-  return { sesi: semua.length };
+
+  const aksi = Object.keys(BATAS_LAJU_LATIHAN);
+  const kunci = [
+    ...aksi.map((a) => `latihan-${a}:siswa:${userId}`),
+    ...asalAnon.flatMap((anon) => aksi.map((a) => `latihan-${a}:anon:${anon}`)),
+    `ganti-password:akun:${userId}`,
+    `buat-password:akun:${userId}`,
+  ];
+  for (const bagian of potong(kunci)) {
+    const l = await supabaseServer.from("latihan_laju").delete().in("kunci", bagian);
+    if (l.error && !tabelBelumAda(l.error)) return gagal(l.error);
+  }
+  return { sesi: sesiSiswa.length + sisaAnon.length };
+}
+
+/**
+ * Anonimkan (BUKAN hapus) semua latihan milik akun ini: sesi yang dimiliki sebagai siswa plus
+ * sisa sesi anonim dari browser yang pernah diklaim. Hubungan ke akun diputus, jawaban dan hasil
+ * tetap untuk statistik soal. Sumber kebenarannya fungsi SQL latihan_anonimkan_akun (juga dipakai
+ * trigger BEFORE DELETE pada users, db/add_trigger_anonim_data_latihan.sql); kode di atas hanya
+ * cadangan bila fungsi itu belum dipasang. Tabel latihan belum ada = tidak ada data (bukan galat).
+ */
+export async function anonimkanDataLatihanAkun(userId: string): Promise<{ sesi: number } | "gagal"> {
+  const { data, error } = await supabaseServer.rpc(NAMA_FUNGSI_ANONIM, { p_user_id: userId });
+  if (!error) return { sesi: typeof data === "number" ? data : 0 };
+  if (tabelBelumAda(error)) return { sesi: 0 };
+  if (FUNGSI_BELUM_ADA.has(error.code ?? "")) return anonimkanLewatKode(userId);
+  console.error("[latihan] anonimkan data akun gagal:", error);
+  return "gagal";
 }
