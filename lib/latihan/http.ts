@@ -132,28 +132,37 @@ export async function tahanLajuLupaPassword(
   return "lanjut";
 }
 
-/** Ganti Password di Pengaturan, per jam. */
+/** Ganti Password & Buat Password di Pengaturan, per jam. */
 export const BATAS_LAJU_GANTI_PASSWORD = { perIp: 5, perAkun: 5 } as const;
+export const BATAS_LAJU_BUAT_PASSWORD = { perIp: 5, perAkun: 3 } as const;
 
-/** "tahan" = tolak dengan 429; "gagal" = pencatat laju galat (jangan diloloskan). */
-export async function tahanLajuGantiPassword(
+/** Batas per akun + per IP untuk satu aksi. "tahan" = tolak 429; "gagal" = pencatat laju galat (jangan diloloskan). */
+async function tahanLajuAkunDanIp(
   request: Pick<NextRequest, "headers">,
+  aksi: string,
   userId: string,
+  batas: { perIp: number; perAkun: number },
 ): Promise<"lanjut" | "tahan" | "gagal"> {
   const daftar = [
-    { jenis: "akun", kunci: `ganti-password:akun:${userId}`, batas: BATAS_LAJU_GANTI_PASSWORD.perAkun },
-    { jenis: "IP", kunci: `ganti-password:ip:${ipTersamar(request)}`, batas: BATAS_LAJU_GANTI_PASSWORD.perIp },
+    { jenis: "akun", kunci: `${aksi}:akun:${userId}`, batas: batas.perAkun },
+    { jenis: "IP", kunci: `${aksi}:ip:${ipTersamar(request)}`, batas: batas.perIp },
   ];
   for (const d of daftar) {
     const boleh = await catatLaju(d.kunci, d.batas, JENDELA_LAJU_DETIK);
     if (boleh === "gagal") return "gagal";
     if (!boleh) {
-      console.warn(`[ganti-password] batas laju per ${d.jenis} terlampaui.`);
+      console.warn(`[${aksi}] batas laju per ${d.jenis} terlampaui.`);
       return "tahan";
     }
   }
   return "lanjut";
 }
+
+export const tahanLajuGantiPassword = (request: Pick<NextRequest, "headers">, userId: string) =>
+  tahanLajuAkunDanIp(request, "ganti-password", userId, BATAS_LAJU_GANTI_PASSWORD);
+
+export const tahanLajuBuatPassword = (request: Pick<NextRequest, "headers">, userId: string) =>
+  tahanLajuAkunDanIp(request, "buat-password", userId, BATAS_LAJU_BUAT_PASSWORD);
 
 /** Saat verifikasi email aktif, latihan butuh email akun yang terbukti. null = boleh. */
 export async function tahanBelumTerverifikasi(siswaId: string): Promise<NextResponse | null> {
