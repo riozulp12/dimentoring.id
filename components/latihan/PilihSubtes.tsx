@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import KartuBatasAkun from "@/components/latihan/KartuBatasAkun";
 import BannerVerifikasi from "@/components/latihan/BannerVerifikasi";
+import Turnstile from "@/components/auth/Turnstile";
 import KartuMasuk from "@/components/latihan/KartuMasuk";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SisaKuota } from "@/lib/latihan/server";
@@ -18,6 +19,7 @@ export default function PilihSubtes({
   berjalan,
   adaJawaban,
   perluVerifikasi,
+  perluCaptcha,
 }: {
   subtes: SubtesPilihan[];
   kuota: SisaKuota;
@@ -26,6 +28,8 @@ export default function PilihSubtes({
   berjalan: SesiBerjalan[];
   adaJawaban: boolean;
   perluVerifikasi: boolean;
+  /** Pengunjung tanpa cookie anon sah: Turnstile dulu sebelum latihan pertama. */
+  perluCaptcha: boolean;
 }) {
   const router = useRouter();
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
@@ -35,6 +39,11 @@ export default function PilihSubtes({
   const [memuatId, setMemuatId] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
   const [mintaMasuk, setMintaMasuk] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  /** Token Turnstile sekali pakai: sesudah dikirim, minta yang baru. */
+  const [putaranCaptcha, setPutaranCaptcha] = useState(0);
+  const kunciSitus = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+  const pakaiCaptcha = perluCaptcha && kunciSitus !== "";
   const kotakMasuk = useRef<HTMLDivElement>(null);
 
   // Baru masuk: pindahkan latihan anonim ke akun, lalu minta server mengirim jatah & latihan terbaru.
@@ -63,14 +72,18 @@ export default function PilihSubtes({
     setMemuatId(s.id);
     setPesan(null);
     setKosong(null);
-    const r = await alur.pilih(s, berjalan);
+    const r = await alur.pilih(s, berjalan, pakaiCaptcha ? (captchaToken ?? undefined) : undefined);
+    if (pakaiCaptcha) {
+      setCaptchaToken(null);
+      setPutaranCaptcha((n) => n + 1);
+    }
     if (r.aksi === "buka") return router.push(`/latihan/${r.sesiId}`);
     if (r.aksi === "paket") return router.push("/latihan/paket");
     if (r.aksi === "masuk") setMintaMasuk(true);
     else if (r.aksi === "kosong") setKosong({ id: s.id, teks: r.teks });
     else if (r.aksi === "batas_akun") setBatasAkun(r.teks);
     else if (r.aksi === "verifikasi") setDitolakVerifikasi(true);
-    else setPesan(r.teks);
+    else setPesan(r.teks); // termasuk "captcha": pesan ramah, widget sudah diminta ulang di atas
     setMemuatId(null);
   }
 
@@ -115,6 +128,15 @@ export default function PilihSubtes({
         {pesan}
       </p>
 
+      {pakaiCaptcha && !tampilMasuk ? (
+        <section aria-labelledby="cek-keamanan" className="flex flex-col gap-2">
+          <p id="cek-keamanan" className="text-sm text-muted">
+            Satu langkah cek keamanan sebelum latihan pertamamu.
+          </p>
+          <Turnstile siteKey={kunciSitus} putaran={putaranCaptcha} onToken={setCaptchaToken} />
+        </section>
+      ) : null}
+
       <ul className="grid gap-3 sm:grid-cols-2">
         {subtes.map((s) => {
           const lanjutan = berjalan.some((b) => b.subtes.id === s.id);
@@ -124,7 +146,7 @@ export default function PilihSubtes({
               <button
                 type="button"
                 onClick={() => pilih(s)}
-                disabled={memuatId !== null}
+                disabled={memuatId !== null || (pakaiCaptcha && !lanjutan && !captchaToken)}
                 aria-busy={memuatId === s.id}
                 className="flex min-h-20 w-full flex-1 items-center justify-between gap-3 rounded-[16px] border border-line bg-white px-4 py-4 text-left transition-colors enabled:hover:border-primary disabled:opacity-60"
               >

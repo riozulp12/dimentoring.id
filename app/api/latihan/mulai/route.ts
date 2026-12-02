@@ -13,7 +13,9 @@ import {
   tidakAktif,
   tolakLintasSitus,
 } from "@/lib/latihan/http";
-import { mulaiLatihan } from "@/lib/latihan/server";
+import { periksaTurnstile, turnstileAktif } from "@/lib/auth/turnstile";
+import { ambilIp } from "@/lib/shared/rateLimit";
+import { mulaiLatihan, subtesBolehDilatih } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /** POST /api/latihan/mulai { subtesId } — mulai atau lanjutkan latihan. Publik (anonim boleh). */
@@ -32,8 +34,21 @@ export async function POST(request: NextRequest) {
   if (body === "terlalu_besar") return bodyTerlaluBesar();
   const subtesId = body?.subtesId;
   if (!isUuid(subtesId)) return gagal("Pilih subtes yang valid.", 400);
+  // Hanya subtes yang ditampilkan di halaman pilih (kategori SNBT); selain itu ditolak ramah.
+  const boleh = await subtesBolehDilatih(subtesId);
+  if (boleh === "gagal") return galatServer();
+  if (!boleh) return gagal("Pilih subtes yang valid.", 400);
 
   if (!dikenal) {
+    // Identitas anonim baru butuh lolos Turnstile (bila kuncinya terpasang) SEBELUM dihitung
+    // pada batas per IP. Yang sudah punya cookie anon sah atau login sebagai siswa tidak ke sini.
+    if (turnstileAktif()) {
+      const cek = await periksaTurnstile(body?.captchaToken, ambilIp(request));
+      if (cek === "gagal") {
+        return gagal("Pemeriksaan keamanan sedang tidak bisa dihubungi. Coba lagi sebentar, ya.", 503, { kode: "captcha" });
+      }
+      if (cek === "ditolak") return gagal("Pemeriksaan keamanan belum berhasil. Coba lagi, ya.", 400, { kode: "captcha" });
+    }
     const penuh = await tahanAnonBaru(request);
     if (penuh) return penuh;
   } else if (dikenal.tipe === "siswa") {

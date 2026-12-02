@@ -31,6 +31,7 @@ export type AksiMulai =
   | { aksi: "paket" }
   | { aksi: "batas_akun"; teks: string }
   | { aksi: "verifikasi"; teks: string }
+  | { aksi: "captcha"; teks: string }
   | { aksi: "pesan"; teks: string };
 
 type Obj = Record<string, unknown>;
@@ -45,6 +46,7 @@ export function tafsirMulai(status: number, body: unknown): AksiMulai {
   if (b.kode === "batas_pengunjung_baru") return { aksi: "masuk" };
   if (b.kode === "batas_akun_baru" && typeof b.error === "string") return { aksi: "batas_akun", teks: b.error };
   if (b.kode === "email_belum_terverifikasi" && typeof b.error === "string") return { aksi: "verifikasi", teks: b.error };
+  if (b.kode === "captcha" && typeof b.error === "string") return { aksi: "captcha", teks: b.error };
   if (b.kode === "soal_belum_tersedia") return { aksi: "pesan", teks: PESAN_STOK_KOSONG };
   return { aksi: "pesan", teks: typeof b.error === "string" ? b.error : PESAN_GAGAL };
 }
@@ -79,18 +81,22 @@ export function buatAlurLatihan({ ambil, perluKlaim }: { ambil: Ambil; perluKlai
     });
     return berjalan;
   }
-  async function mulai(subtesId: string): Promise<AksiMulai> {
+  async function mulai(subtesId: string, captchaToken?: string): Promise<AksiMulai> {
     const diklaim = await klaim();
     if (diklaim !== true) return diklaim;
-    const r = await kirimJson(ambil, "/api/latihan/mulai", { subtesId });
+    const r = await kirimJson(ambil, "/api/latihan/mulai", captchaToken ? { subtesId, captchaToken } : { subtesId });
     return r ? tafsirMulai(r.status, r.body) : { aksi: "pesan", teks: PESAN_PUTUS };
   }
   /** Satu ketukan pada kartu subtes. Lanjutan dan "belum tersedia" diputuskan sebelum jatah diperiksa. */
-  async function pilih(subtes: SubtesPilihan, berjalan: SesiBerjalan[]): Promise<AksiMulai | { aksi: "kosong"; teks: string }> {
+  async function pilih(
+    subtes: SubtesPilihan,
+    berjalan: SesiBerjalan[],
+    captchaToken?: string,
+  ): Promise<AksiMulai | { aksi: "kosong"; teks: string }> {
     const lanjutan = berjalan.find((s) => s.subtes.id === subtes.id);
     if (lanjutan) return { aksi: "buka", sesiId: lanjutan.sesiId };
     if (!subtes.tersedia) return { aksi: "kosong", teks: `Soal ${subtes.nama} belum tersedia. Coba subtes lain.` };
-    const r = await mulai(subtes.id);
+    const r = await mulai(subtes.id, captchaToken);
     // Jatah terpakai latihan yang masih jalan: bukan saatnya mengajak masuk.
     if (r.aksi === "masuk" && berjalan.length > 0) {
       return { aksi: "pesan", teks: `Selesaikan dulu latihan ${berjalan[0].subtes.nama} yang belum selesai, ya.` };

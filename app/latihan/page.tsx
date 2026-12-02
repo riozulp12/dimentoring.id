@@ -39,6 +39,7 @@ export default async function LatihanPage() {
             berjalan={data.berjalan}
             adaJawaban={data.adaJawaban}
             perluVerifikasi={data.perluVerifikasi}
+            perluCaptcha={data.perluCaptcha}
           />
         ) : (
           <Terhalang status={data.status} />
