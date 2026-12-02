@@ -367,14 +367,14 @@ describe("D: tautan & batas laju", () => {
     }
   });
 
-  it("per email: 3 per jam, sesudahnya balasan tetap sukses generik tanpa email", async () => {
-    const sukses = await lupa(SISWA, "10.1.0.1");
+  it("per email: 3 per jam; sesudahnya 429 yang sama, tanpa email dan tanpa token baru", async () => {
+    await lupa(SISWA, "10.1.0.1");
     await lupa(SISWA, "10.1.0.2");
     await lupa(SISWA, "10.1.0.3");
     const catat = mock.method(console, "warn", () => {});
     const tahan = await lupa(SISWA, "10.1.0.4");
-    assert.equal(tahan.status, 200);
-    assert.deepEqual(tahan.body, sukses.body);
+    assert.equal(tahan.status, 429);
+    assert.equal(tahan.body.error, "Terlalu banyak permintaan. Coba lagi dalam satu jam.");
     assert.equal(surat.length, 3);
     assert.equal(db.password_reset_tokens.length, 3);
     assert.equal(catat.mock.callCount(), 1);
@@ -383,11 +383,11 @@ describe("D: tautan & batas laju", () => {
     assert.ok([...laju.keys()].every((k) => !k.includes(SISWA) && !k.includes("10.1.0")));
   });
 
-  it("per IP: 5 per jam", async () => {
+  it("per IP: 20 per jam; sesudahnya 429, IP lain tidak terpengaruh", async () => {
     const catat = mock.method(console, "warn", () => {});
-    for (let i = 0; i < 5; i++) await lupa(`orang${i}@contoh.id`);
+    for (let i = 0; i < 20; i++) assert.equal((await lupa(`orang${i}@contoh.id`)).status, 200);
     const tahan = await lupa(SISWA);
-    assert.equal(tahan.status, 200);
+    assert.equal(tahan.status, 429);
     assert.equal(surat.length, 0);
     assert.equal((await lupa(SISWA, "10.9.9.9")).status, 200);
     assert.equal(surat.length, 1);
@@ -746,5 +746,67 @@ describe("G: penguatan auth", () => {
     const catat = mock.method(console, "error", () => {});
     assert.equal(await sesiLib.bacaSesi(sesiSiswa()), null);
     catat.mock.restore();
+  });
+});
+
+describe("G2: batas laju & waktu respons forgot-password", () => {
+  const lupaDari = (email: string, kepala: Record<string, string>) => panggil("lupa", { email }, { kepala });
+  const aktifToken = () => db.password_reset_tokens.filter((t) => !t.used_at).length;
+
+  it("C: IP diambil dari header platform, bukan x-forwarded-for yang bisa dipalsukan klien", async () => {
+    const { ambilIp } = await import("@/lib/shared/rateLimit");
+    const h = (o: Record<string, string>) => ({ headers: new Headers(o) });
+    assert.equal(ambilIp(h({ "x-forwarded-for": "6.6.6.6, 1.1.1.1", "x-real-ip": "1.1.1.1" })), "1.1.1.1");
+    assert.equal(ambilIp(h({ "x-forwarded-for": "6.6.6.6", "x-vercel-forwarded-for": "2.2.2.2", "x-real-ip": "1.1.1.1" })), "2.2.2.2");
+    assert.equal(ambilIp(h({ "x-forwarded-for": "6.6.6.6, 1.1.1.1" })), "6.6.6.6");
+    assert.equal(ambilIp(h({})), null);
+  });
+
+  it("C: memalsukan x-forwarded-for tidak menghindari batas IP (header platform sama)", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    for (let i = 0; i < 20; i++) {
+      const res = await lupaDari(`orang${i}@contoh.id`, { "x-real-ip": "7.7.7.7", "x-forwarded-for": `9.9.9.${i}` });
+      assert.equal(res.status, 200);
+    }
+    assert.equal((await lupaDari("baru@contoh.id", { "x-real-ip": "7.7.7.7", "x-forwarded-for": "9.9.9.200" })).status, 429);
+    catat.mock.restore();
+  });
+
+  it("C: pengguna di IP bersama tidak terkunci di bawah batas", async () => {
+    for (let i = 0; i < 15; i++) await lupaDari(`siswa${i}@contoh.id`, { "x-real-ip": "7.7.7.7" });
+    const res = await lupaDari(SISWA, { "x-real-ip": "7.7.7.7" });
+    assert.equal(res.status, 200);
+    assert.equal(surat.at(-1)?.to[0], SISWA);
+  });
+
+  it("C: email tidak terdaftar ikut tertahan dengan pesan yang sama", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    const hasil = [];
+    for (const email of [SISWA, "tidak-ada@contoh.id"]) {
+      for (let i = 0; i < 3; i++) await lupaDari(email, { "x-real-ip": `3.3.3.${i}` });
+      hasil.push(await lupaDari(email, { "x-real-ip": "3.3.3.9" }));
+    }
+    catat.mock.restore();
+    assert.deepEqual([hasil[0].status, hasil[0].body], [hasil[1].status, hasil[1].body]);
+    assert.equal(hasil[0].status, 429);
+    assert.equal(hasil[0].body.error, "Terlalu banyak permintaan. Coba lagi dalam satu jam.");
+  });
+
+  it("C: permintaan yang ditahan tidak mematikan tautan reset yang sudah terkirim", async () => {
+    const catat = mock.method(console, "warn", () => {});
+    await lupaDari(SISWA, { "x-real-ip": "4.4.4.1" });
+    const token = tokenDariSurat();
+    await lupaDari("lain@contoh.id", { "x-real-ip": "4.4.4.2" });
+    await lupaDari("lain@contoh.id", { "x-real-ip": "4.4.4.2" });
+    // Dua lagi untuk SISWA sampai batas 3; token terakhir yang berlaku.
+    await lupaDari(SISWA, { "x-real-ip": "4.4.4.3" });
+    await lupaDari(SISWA, { "x-real-ip": "4.4.4.4" });
+    const tokenAktif = tokenDariSurat();
+    assert.equal(aktifToken(), 1);
+    assert.equal((await lupaDari(SISWA, { "x-real-ip": "4.4.4.5" })).status, 429);
+    assert.equal(aktifToken(), 1);
+    assert.notEqual(token, tokenAktif);
+    catat.mock.restore();
+    assert.equal((await reset(tokenAktif)).status, 200);
   });
 });

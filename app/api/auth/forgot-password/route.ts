@@ -11,7 +11,10 @@ import { tahanLajuLupaPassword } from "@/lib/latihan/http";
  * Anti-enumeration (pola sama dengan app/api/auth/login/route.ts): balasan
  * email terdaftar dan tidak terdaftar HARUS sama, termasuk saat pengiriman
  * gagal. Tautan reset selalu memakai basis URL dari konfigurasi server.
- * Dibatasi per IP & per email; yang melampaui mendapat balasan sukses yang sama.
+ * Dibatasi per IP (20/jam) & per email (3/jam, untuk SEMUA email, terdaftar atau
+ * tidak); yang melampaui mendapat 429 dengan pesan yang sama. Penghitungan dan
+ * penahanan terjadi sebelum email dicari, jadi permintaan yang ditahan tidak
+ * pernah mematikan tautan reset yang sudah terkirim.
  */
 
 function isValidEmail(value: string) {
@@ -49,7 +52,7 @@ export async function POST(request: NextRequest) {
     return errorResponse("Gagal memproses permintaan. Coba lagi nanti.", 500);
   }
   if (laju === "tahan") {
-    return NextResponse.json({ success: true, message: GENERIC_SUCCESS_MESSAGE });
+    return errorResponse("Terlalu banyak permintaan. Coba lagi dalam satu jam.", 429);
   }
 
   const { data: user, error: userQueryError } = await supabaseServer
