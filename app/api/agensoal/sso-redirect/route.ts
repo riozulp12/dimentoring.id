@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -39,7 +40,7 @@ function getSSOUrl({
 }
 
 export async function GET(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) {
     const loginParams = new URLSearchParams({
       message: "Masuk dulu untuk mengerjakan Try Out",

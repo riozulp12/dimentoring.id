@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { notifyJadwalDitetapkan } from "@/lib/notifikasi/notify";
 import { formatSlot, parseJadwalSlot, validateJadwalDitetapkan } from "@/lib/shared/jadwalPilihan";
 
@@ -18,7 +19,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ kelasId: string; enrollmentId: string }> },
 ) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return errorResponse("Belum login.", 401);
   if (session.role !== "admin") {
     return errorResponse("Cuma Admin yang bisa menetapkan jadwal.", 403);

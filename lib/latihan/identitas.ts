@@ -2,7 +2,8 @@ import "server-only";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { COOKIE_ANON_LATIHAN } from "@/lib/latihan/cookieAnon";
 import type { TipePemilik } from "@/lib/shared/latihan/kuota";
 
@@ -90,7 +91,7 @@ export async function siswaAktif(userId: string): Promise<string | null | "gagal
 
 /** null = tidak punya identitas apa pun (belum pernah latihan, tidak login sebagai siswa). */
 export async function pemilikDariKuki(kuki: Kuki): Promise<Pemilik | null | "gagal"> {
-  const session = verifySessionToken(kuki.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
   if (session) {
     const siswa = await siswaAktif(session.userId);
     if (siswa === "gagal") return "gagal";

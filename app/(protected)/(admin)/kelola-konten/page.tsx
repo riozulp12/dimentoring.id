@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import {
   getAdminReviewKontenQueue,
   getKontenInfoAdminList,
@@ -13,7 +14,7 @@ import KelolaKontenClient from "@/components/admin/KelolaKontenClient";
 /** "Kelola Konten" (Admin) — PRD Bagian 13 (konten_info, soal_ai, materi), Bagian 7.7, BR-31. */
 export default async function KelolaKontenPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

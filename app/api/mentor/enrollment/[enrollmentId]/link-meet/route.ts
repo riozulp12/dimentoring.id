@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 import { guardPemilikSiswa } from "@/lib/mentor/guardPemilikSiswa";
 import { getMentorBerhakLinkMeet } from "@/lib/mentor/linkMeetSiswa";
@@ -23,7 +24,7 @@ function errorResponse(message: string, status: number) {
 const MAKS_PANJANG_LINK = 2000;
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ enrollmentId: string }> }) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return errorResponse("Belum login.", 401);
   if (session.role !== "mentor") return errorResponse("Cuma Mentor yang bisa mengisi link Meet siswa.", 403);
   if ((await getMentorRoleStatus(session.userId)) !== "active") {

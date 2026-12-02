@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import {
   buatTokenVerifikasi,
   emailTerbukti,
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
   if (body === "terlalu_besar" || !body) return galat("Permintaan tidak valid.", 400);
 
   const diminta = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const sesi = diminta ? null : verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const sesi = diminta ? null : await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!diminta && !sesi) return galat("Masuk dulu, ya.", 401);
 
   let akun: Akun | null = null;
@@ -100,7 +101,6 @@ export async function POST(request: NextRequest) {
     nama: akun.nama,
     token,
     lanjut: body.lanjut,
-    asal: request.nextUrl.origin,
   });
   if (!terkirim) return galat(GALAT_SERVER, 502);
   return beres(sesi ? "Tautannya sudah kami kirim ke email akunmu." : GENERIK);

@@ -19,6 +19,7 @@ let db: Record<string, Row[]>;
 let tabelGagal: Set<string>;
 let idSeq = 0;
 let mayarCalls: string[];
+let badanMayar: { redirectUrl?: string }[] = [];
 
 class FakeQuery implements PromiseLike<Result> {
   private filters: ((row: Row) => boolean)[] = [];
@@ -89,6 +90,7 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
   const url = String(input);
   mayarCalls.push(`${init?.method ?? "GET"} ${url}`);
   const body = JSON.parse(String(init?.body ?? "{}"));
+  badanMayar.push(body);
   const id = `mayar-${++idSeq}`;
   return new Response(
     JSON.stringify({ statusCode: 200, messages: "success", data: { id, transactionId: `trx-${id}`, link: `https://contoh.myr.id/invoices/${id}`, redirectUrl: body.redirectUrl ?? null } }),
@@ -152,6 +154,7 @@ const lunas = (kelasId: string, slot: Row | null, userId = `u-${++idSeq}`, ditet
 beforeEach(() => {
   tabelGagal = new Set();
   mayarCalls = [];
+  badanMayar = [];
   db = {
     kelas: [kelasPrivat()],
     kelas_subtes: [],
@@ -165,15 +168,15 @@ beforeEach(() => {
   };
 });
 
-async function create(body: Record<string, unknown>) {
+async function create(body: Record<string, unknown>, asal = "http://localhost", kepala: Record<string, string> = {}) {
   const semula = process.env.NEXT_PUBLIC_CHECKOUT_INTERNAL_READY;
   process.env.NEXT_PUBLIC_CHECKOUT_INTERNAL_READY = "true";
   try {
     const token = sessionLib.createSessionToken({ userId: SISWA, role: "student" });
     const res = await createRoute.POST(
-      new NextRequest("http://localhost/api/payment/create", {
+      new NextRequest(`${asal}/api/payment/create`, {
         method: "POST",
-        headers: { cookie: `${sessionLib.SESSION_COOKIE_NAME}=${token}`, "content-type": "application/json" },
+        headers: { cookie: `${sessionLib.SESSION_COOKIE_NAME}=${token}`, "content-type": "application/json", ...kepala },
         body: JSON.stringify({ kelasId: "K-PRIV", ...body }),
       }),
     );
@@ -191,6 +194,25 @@ function pastikanDitolakTanpaJejak(jumlahPaymentAwal = 0) {
 }
 
 describe("POST /api/payment/create — slot jadwal terisi", () => {
+  it("redirectUrl dari konfigurasi server: Host/Origin palsu diabaikan walau APP_BASE_URL kosong", async () => {
+    delete process.env.APP_BASE_URL;
+    process.env.VERCEL_ENV = "preview";
+    process.env.VERCEL_URL = "proyek-abc.vercel.app";
+    try {
+      const res = await create({ jadwalPilihan: [SEN] }, "https://jahat.example", {
+        host: "jahat.example",
+        origin: "https://jahat.example",
+        "x-forwarded-host": "jahat.example",
+      });
+      assert.equal(res.status, 200);
+      assert.ok(badanMayar[0].redirectUrl?.startsWith("https://proyek-abc.vercel.app/payment-status/"), badanMayar[0].redirectUrl);
+    } finally {
+      process.env.APP_BASE_URL = "https://dimentoring.id";
+      delete process.env.VERCEL_ENV;
+      delete process.env.VERCEL_URL;
+    }
+  });
+
   it("KONTROL: slot masih kosong -> 200, invoice dibuat, payments tersimpan dengan pilihan jadwal", async () => {
     const res = await create({ jadwalPilihan: [SEN] });
     assert.equal(res.status, 200);

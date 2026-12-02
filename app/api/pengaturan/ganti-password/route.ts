@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/session";
+import { bacaSesi, ubahAkunDanCabutSesi } from "@/lib/auth/sesiAktif";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { kirimEmailPasswordDiganti } from "@/lib/email/kirimEmailPasswordDiganti";
+import { tahanLajuGantiPassword } from "@/lib/latihan/http";
 
 /**
  * Ganti Password — PRD 8 Section 1 (Pengaturan). Password Saat Ini
@@ -10,9 +13,13 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
  * yang SAMA dengan Register — satu fungsi hash/compare dipakai di semua
  * jalur auth, bukan diimplementasi ulang.
  *
- * Sukses TIDAK menghapus/reissue session cookie — sesi yang sedang aktif
- * (signed independen dari password_hash) tetap berlaku, user tidak
- * auto-logout.
+ * Sukses membatalkan semua sesi yang sudah terbit (sesi_valid_sejak), lalu
+ * menerbitkan sesi baru untuk perangkat ini — pengguna tidak auto-logout di
+ * sini, tapi harus login ulang di perangkat lain.
+ *
+ * Dibatasi 5 percobaan per jam per akun dan per IP; Password Baru tidak boleh
+ * sama dengan yang lama; sukses mengirim email pemberitahuan (gagal kirim hanya
+ * dicatat, penggantian tetap berhasil).
  */
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -28,7 +35,7 @@ function errorResponse(message: string, status: number) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return errorResponse("Belum login.", 401);
 
   let body: GantiPasswordBody;
@@ -52,9 +59,14 @@ export async function PATCH(request: NextRequest) {
     return errorResponse(`Password Baru minimal ${MIN_PASSWORD_LENGTH} karakter.`, 400);
   }
 
+  // Setiap percobaan memeriksa password dihitung, per akun dan per IP.
+  const laju = await tahanLajuGantiPassword(request, session.userId);
+  if (laju === "gagal") return errorResponse("Gagal memproses permintaan. Coba lagi nanti.", 500);
+  if (laju === "tahan") return errorResponse("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+
   const { data: user, error: userError } = await supabaseServer
     .from("users")
-    .select("id, password_hash")
+    .select("id, nama, email, password_hash")
     .eq("id", session.userId)
     .maybeSingle();
 
@@ -77,17 +89,32 @@ export async function PATCH(request: NextRequest) {
   if (!currentValid) {
     return errorResponse("Password saat ini salah.", 401);
   }
+  if (passwordBaru === passwordSaatIni) {
+    return errorResponse("Password Baru tidak boleh sama dengan password saat ini.", 400);
+  }
 
   const newHash = await hashPassword(passwordBaru);
-  const { error: updateError } = await supabaseServer
-    .from("users")
-    .update({ password_hash: newHash })
-    .eq("id", session.userId);
+  const { error: updateError } = await ubahAkunDanCabutSesi(session.userId, { password_hash: newHash });
 
   if (updateError) {
     console.error("[pengaturan/ganti-password] update failed:", updateError);
     return errorResponse("Gagal menyimpan password baru. Coba lagi nanti.", 500);
   }
 
-  return NextResponse.json({ success: true });
+  // Kegagalan kirim hanya dicatat (pengirim sudah mencatat sendiri); password sudah berubah.
+  try {
+    await kirimEmailPasswordDiganti({ email: user.email as string, nama: user.nama as string });
+  } catch (error) {
+    console.error("[pengaturan/ganti-password] email pemberitahuan gagal:", error);
+  }
+
+  const response = NextResponse.json({ success: true });
+  response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId: session.userId, role: session.role }), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  return response;
 }

@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { verifyPassword } from "@/lib/auth/password";
-import {
-  SESSION_COOKIE_NAME,
-  SESSION_MAX_AGE_SECONDS,
-  createSessionToken,
-  verifySessionToken,
-} from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, createSessionToken } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
@@ -92,7 +88,7 @@ export async function POST(request: NextRequest) {
     if (menunggu) return errorResponse("Emailmu belum diverifikasi.", 403, { reason: "email_belum_terverifikasi" });
   }
 
-  const previousSession = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const previousSession = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   const trialId = request.cookies.get(TRIAL_COOKIE_NAME)?.value ?? null;
 
   const resolved = await resolveSessionForUser({

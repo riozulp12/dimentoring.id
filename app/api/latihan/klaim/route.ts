@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { hapusCookieAnon } from "@/lib/latihan/cookieAnon";
 import { anonDariCookie, siswaAktif } from "@/lib/latihan/identitas";
 import {
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest) {
   if (!isLatihanSiswaAktif()) return tidakAktif();
   const lintas = tolakLintasSitus(request);
   if (lintas) return lintas;
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return gagal("Masuk dulu untuk menyimpan latihanmu.", 401);
   const siswa = await siswaAktif(session.userId);
   if (siswa === "gagal") return galatServer();

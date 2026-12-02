@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { createPasswordResetToken } from "@/lib/auth/passwordResetToken";
 import { kirimEmailResetPassword } from "@/lib/email/kirimEmailResetPassword";
 import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
+import { tahanLajuLupaPassword } from "@/lib/latihan/http";
 
 /**
  * Minta link Reset Password — PRD Bagian 7.0.3 lanjutan (Lupa Password).
@@ -10,6 +11,7 @@ import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
  * Anti-enumeration (pola sama dengan app/api/auth/login/route.ts): balasan
  * email terdaftar dan tidak terdaftar HARUS sama, termasuk saat pengiriman
  * gagal. Tautan reset selalu memakai basis URL dari konfigurasi server.
+ * Dibatasi per IP & per email; yang melampaui mendapat balasan sukses yang sama.
  */
 
 function isValidEmail(value: string) {
@@ -39,6 +41,15 @@ export async function POST(request: NextRequest) {
   if (!process.env.RESEND_API_KEY) {
     console.error("[forgot-password] RESEND_API_KEY belum diset.");
     return errorResponse("Layanan email belum dikonfigurasi. Coba lagi nanti.", 502);
+  }
+
+  // Juga sebelum mencari email: hitungannya sama untuk email apa pun.
+  const laju = await tahanLajuLupaPassword(request, email);
+  if (laju === "gagal") {
+    return errorResponse("Gagal memproses permintaan. Coba lagi nanti.", 500);
+  }
+  if (laju === "tahan") {
+    return NextResponse.json({ success: true, message: GENERIC_SUCCESS_MESSAGE });
   }
 
   const { data: user, error: userQueryError } = await supabaseServer

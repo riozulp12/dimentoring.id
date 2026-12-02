@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import {
   getAdminStats,
   getKontenAiPreview,
@@ -13,7 +14,7 @@ import AdminDashboardOverview from "@/components/dashboard/AdminDashboardOvervie
 
 export default async function AdminDashboard() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   // (protected)/layout.tsx sudah memastikan session ada — di sini cuma jaga
   // supaya role LAIN (mis. Siswa/Mentor) tidak bisa buka Dashboard Admin lewat URL.

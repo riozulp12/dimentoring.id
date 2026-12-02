@@ -1,7 +1,8 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 
 /**
@@ -11,7 +12,7 @@ import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
  * bergantung pada next/navigation. Mengembalikan id mentor.
  */
 export async function mentorHalamanStudio(): Promise<string> {
-  const session = verifySessionToken((await cookies()).get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi((await cookies()).get(SESSION_COOKIE_NAME)?.value);
   if (!session) redirect("/login");
   if (session.role !== "mentor") redirect(ROLE_DASHBOARD_PATH[session.role]);
   if ((await getMentorRoleStatus(session.userId)) !== "active") redirect("/dashboard/mentor");

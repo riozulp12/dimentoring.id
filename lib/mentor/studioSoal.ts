@@ -1,6 +1,6 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
-import { verifySessionToken } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 import { urutkanSubtes } from "@/lib/shared/studio-soal/penugasan";
 import type { StimulusRingkas } from "@/lib/shared/studio-soal/studioMentor";
@@ -25,7 +25,7 @@ export interface SubtesStudio {
 export async function requireMentorAktif(
   cookieValue: string | undefined,
 ): Promise<{ ok: true; mentorId: string } | { ok: false; status: number; error: string }> {
-  const session = verifySessionToken(cookieValue);
+  const session = await bacaSesi(cookieValue);
   if (!session) return { ok: false, status: 401, error: "Belum login." };
   if (session.role !== "mentor") return { ok: false, status: 403, error: "Cuma Mentor yang bisa menulis soal." };
   if ((await getMentorRoleStatus(session.userId)) !== "active") {

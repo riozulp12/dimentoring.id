@@ -40,7 +40,10 @@ const envAsli = Object.fromEntries(ENV_DIUBAH.map((k) => [k, process.env[k]]));
 
 before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
-  Object.assign(supabaseServer as unknown as Record<string, unknown>, { from: (t: string) => fake.from(t) });
+  Object.assign(supabaseServer as unknown as Record<string, unknown>, {
+    from: (t: string) => fake.from(t),
+    rpc: (n: string, a: Record<string, unknown>) => fake.rpc(n, a),
+  });
   ({ POST: lupa } = await import("@/app/api/auth/forgot-password/route"));
   ({ POST: buat } = await import("@/app/api/admin/buat-undangan/route"));
   ({ POST: daftar } = await import("@/app/api/auth/daftar-admin/route"));
@@ -71,6 +74,8 @@ beforeEach(() => {
     admin_invitations: [],
   };
   fake = buatFakeSupabase(db);
+  // Batas laju forgot-password diuji di sesi-dan-reset.test.ts; di sini selalu lolos.
+  fake.rpcHandlers.latihan_batas_laju = () => ({ data: true, error: null });
   surel = [];
   resendGagal = false;
 });

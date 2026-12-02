@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getPublicLeaderboard, type LeaderboardEntry } from "@/lib/leaderboard/getPublicLeaderboard";
 import Navbar from "@/components/ui/Navbar";
@@ -50,7 +51,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
 
 export default async function LeaderboardPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 
   // navbarProps & entries independen satu sama lain — Promise.all supaya
   // tidak menunggu bergantian.

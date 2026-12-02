@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { hasRoleAktif } from "@/lib/admin/enrollmentManual";
 import { getLeadCampaignOptions, getLeads } from "@/lib/admin/leads";
 import PageTitle from "@/components/dashboard/PageTitle";
@@ -9,7 +10,7 @@ import LeadsClient from "@/components/admin/LeadsClient";
 /** "Leads" (Admin) — PRD 7.4.6 / BR-38 (tabel leads dari Assessment gratis). */
 export default async function LeadsPage() {
   const cookieStore = await cookies();
-  const session = verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);

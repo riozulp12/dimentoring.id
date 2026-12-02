@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import {
-  SESSION_COOKIE_NAME,
-  SESSION_MAX_AGE_SECONDS,
-  createSessionToken,
-  verifySessionToken,
-} from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, createSessionToken } from "@/lib/auth/session";
+import { bacaSesi, ubahAkunDanCabutSesi } from "@/lib/auth/sesiAktif";
 import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { generateReferralCode } from "@/lib/auth/generateReferralCode";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
@@ -55,7 +51,8 @@ async function buktikanLewatGoogle(userId: string, statusAkun: unknown): Promise
   const menunggu = await menungguVerifikasiDaftar(userId, statusAkun);
   if (menunggu === "gagal") return;
   if (menunggu) {
-    const { error } = await supabaseServer.from("users").update({ password_hash: null }).eq("id", userId);
+    // Sesi yang dipegang pendaftar itu ikut dibatalkan.
+    const { error } = await ubahAkunDanCabutSesi(userId, { password_hash: null });
     if (error) {
       console.error("[google-callback] buang password akun belum terverifikasi gagal:", error);
       return;
@@ -156,7 +153,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const previousSession = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const previousSession = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   const trialId = request.cookies.get(TRIAL_COOKIE_NAME)?.value ?? null;
 
   const resolved = await resolveSessionForUser({

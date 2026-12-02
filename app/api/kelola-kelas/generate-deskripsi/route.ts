@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { generateKelasDeskripsi } from "@/lib/ai/generateKelasDeskripsi";
 import { TINGKAT_KELAS_LABEL, TIPE_KELAS_LABEL, PROGRAM_KATEGORI_LABEL } from "@/lib/shared/kelasLabels";
 import type { ProgramKategori } from "@/lib/shared/kelasLabels";
@@ -20,7 +21,7 @@ interface GenerateDeskripsiBody {
 }
 
 export async function POST(request: NextRequest) {
-  const session = verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) {
     return errorResponse("Belum login.", 401);
   }
