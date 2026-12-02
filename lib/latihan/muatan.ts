@@ -45,6 +45,32 @@ function kontenAman(tipe: string, konten: unknown, kodeBoleh: Set<string>): Obj 
   return aman;
 }
 
+/**
+ * Kunci yang boleh sampai ke klien SESUDAH soal dijawab: hanya bidang yang dikenal per tipe
+ * (bentuk di lib/shared/studio-soal/tipe.ts), dengan tipe nilai dipaksa. Bidang lain di JSON
+ * kunci (catatan internal, penulis, dsb.) dibuang; tipe yang tidak dikenal = tanpa isi.
+ */
+export function kunciAman(tipe: string, kunci: unknown): Obj {
+  const isi = objek(kunci);
+  const aman: Obj = { v: 1 };
+  if (tipe === "pilihan_ganda") {
+    if (typeof isi.opsi === "string") aman.opsi = isi.opsi;
+  } else if (tipe === "majemuk_kompleks") {
+    const baris = objek(isi.per_baris);
+    aman.per_baris = Object.fromEntries(Object.entries(baris).filter(([, v]) => v === 0 || v === 1));
+  } else if (tipe === "isian") {
+    aman.rumpang = Object.fromEntries(
+      Object.entries(objek(isi.rumpang)).map(([id, r]) => {
+        const k = objek(r);
+        const rumpang: Obj = { diterima: Array.isArray(k.diterima) ? k.diterima.filter((d) => typeof d === "string") : [] };
+        if (typeof k.toleransi === "string" || typeof k.toleransi === "number") rumpang.toleransi = k.toleransi;
+        return [id, rumpang];
+      }),
+    );
+  }
+  return aman;
+}
+
 export interface BahanSoal {
   soalId: string;
   urutan: number;
@@ -60,7 +86,8 @@ export interface BahanSoal {
  * Gambar yang penandanya hanya ada di pembahasan ditahan sampai soalnya dijawab.
  */
 export function susunSoal(bahan: BahanSoal): { soal: Omit<SoalMuatan, "media">; mediaPerlu: string[] } {
-  const { hasil, bacaan } = bahan;
+  const { bacaan } = bahan;
+  const hasil = bahan.hasil ? { ...bahan.hasil, kunci: kunciAman(bahan.tipe, bahan.hasil.kunci) } : null;
   const kodeBoleh = new Set([...penandaGambar(bahan.redaksi), ...(hasil ? penandaGambar(hasil.pembahasan) : [])]);
   const konten = kontenAman(bahan.tipe, bahan.konten, kodeBoleh);
   return {

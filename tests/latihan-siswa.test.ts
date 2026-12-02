@@ -1105,3 +1105,45 @@ describe("data halaman latihan (muatan RSC)", () => {
     assert.equal((await muat(anonA, sesi)).status, "terlalu_sering");
   });
 });
+
+describe("kunci sesudah dijawab: hanya bidang yang dikenal", () => {
+  it("bidang tambahan di kunci (catatan internal) tidak ikut ke klien; kunci tetap benar", async () => {
+    const sesi = (await mulai(anonA)).body.sesiId;
+    const r = await jawab(anonA, sesi, PG, { opsi: "A" });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.soal.hasil.kunci, { v: 1, opsi: "C" });
+    assert.ok(!r.teks.includes("RAHASIA-1 kunci"));
+    const lagi = await baca(anonA, sesi);
+    assert.ok(!lagi.teks.includes("RAHASIA-1 kunci"));
+    assert.deepEqual(lagi.body.sesi.soal[0].hasil.kunci, { v: 1, opsi: "C" });
+  });
+
+  it("kunciAman per tipe: bidang dikenal dipertahankan, selebihnya dibuang", async () => {
+    const { kunciAman } = await import("@/lib/latihan/muatan");
+    const asing = { penulis: "BOCOR", catatan: "BOCOR", peninjau_id: "BOCOR" };
+    assert.deepEqual(kunciAman("pilihan_ganda", { v: 1, opsi: "B", ...asing }), { v: 1, opsi: "B" });
+    assert.deepEqual(kunciAman("majemuk_kompleks", { v: 1, per_baris: { p1: 0, p2: 1, p3: 7, p4: "x" }, ...asing }), {
+      v: 1,
+      per_baris: { p1: 0, p2: 1 },
+    });
+    assert.deepEqual(
+      kunciAman("isian", {
+        v: 1,
+        rumpang: { r1: { diterima: ["1/2", 5, "0,5"], toleransi: "0,01", ...asing }, r2: { diterima: ["Jakarta"], toleransi: null, catatan: "BOCOR" } },
+        ...asing,
+      }),
+      { v: 1, rumpang: { r1: { diterima: ["1/2", "0,5"], toleransi: "0,01" }, r2: { diterima: ["Jakarta"] } } },
+    );
+    assert.deepEqual(kunciAman("tipe_baru", { v: 1, opsi: "A", ...asing }), { v: 1 });
+    assert.deepEqual(kunciAman("pilihan_ganda", null), { v: 1 });
+    assert.ok(!JSON.stringify([kunciAman("isian", { rumpang: { r: { diterima: [], ...asing } }, ...asing })]).includes("BOCOR"));
+  });
+
+  it("penilai dan tampilan: kunci yang sudah disaring tetap dipakai apa adanya oleh tampilan hasil", async () => {
+    const { barisIsi } = await import("@/lib/shared/latihan/klien");
+    const { kunciAman } = await import("@/lib/latihan/muatan");
+    const konten = { v: 1, opsi: [{ label: "A", teks: "satu" }, { label: "C", teks: "tiga" }] };
+    const tampil = (k: unknown) => JSON.stringify(barisIsi("pilihan_ganda", konten, k));
+    assert.equal(tampil(kunciAman("pilihan_ganda", { v: 1, opsi: "C", catatan: "X" })), tampil({ v: 1, opsi: "C" }));
+  });
+});
