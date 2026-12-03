@@ -14,6 +14,8 @@ import {
   type JuaraBerapa,
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
+import type { KonfigurasiSnbt } from "@/lib/assessment/snbt/konfigurasi";
+import FormSnbt from "./FormSnbt";
 
 export interface PtnJurusanOption {
   id: string;
@@ -128,9 +130,12 @@ function AccordionSection({
 export default function AssessmentSNBPForm({
   ptnJurusanOptions,
   tahunData,
+  snbt,
 }: {
   ptnJurusanOptions: PtnJurusanOption[];
   tahunData: number | null;
+  /** null = belum ada konfigurasi SNBT aktif: tab tetap "Segera Hadir". */
+  snbt: { konfigurasi: KonfigurasiSnbt; options: PtnJurusanOption[] } | null;
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AssessmentTab>("snbp");
@@ -239,7 +244,7 @@ export default function AssessmentSNBPForm({
             Assessment Prediksi Masuk PTN
           </h1>
           <p className="text-base text-[#7E7C7C] sm:text-lg">
-            Pilih jalur yang ingin kamu cek peluangnya
+            Pilih jalur seleksi yang ingin kamu cek
           </p>
         </div>
 
@@ -263,6 +268,7 @@ export default function AssessmentSNBPForm({
           })}
         </div>
 
+        {activeTab !== "snbt" ? (
         <div className="flex w-full items-center gap-4 rounded-[24px] border border-[#FDD803] bg-[#FFF5BA] px-5 py-4 sm:gap-6 sm:rounded-[32px] sm:px-8">
           <p className="min-w-0 flex-1 text-sm leading-[1.5] tracking-[-0.02em] text-[#988101] sm:text-base">
             <span className="font-semibold">Disclaimer: </span>
@@ -271,9 +277,12 @@ export default function AssessmentSNBPForm({
           </p>
           <Mascot variant="Guidance" alt="" className="hidden h-14 w-auto shrink-0 sm:block lg:h-16" />
         </div>
+        ) : null}
       </header>
 
-      {activeTab !== "snbp" ? (
+      {activeTab === "snbt" && snbt ? (
+        <FormSnbt konfigurasi={snbt.konfigurasi} options={snbt.options} />
+      ) : activeTab !== "snbp" ? (
         <section className="flex min-h-[240px] w-full flex-col items-center justify-center gap-4 rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white px-5 py-12 text-center shadow-[1px_2px_4px_rgba(0,0,0,0.1)] sm:min-h-[320px] sm:py-20">
           <Mascot variant="Confuse" alt="" className="h-24 w-auto sm:h-32" />
           <p className="text-lg font-semibold text-[#081EEA] sm:text-xl">Segera Hadir</p>

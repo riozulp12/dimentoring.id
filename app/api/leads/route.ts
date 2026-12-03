@@ -33,7 +33,6 @@ import {
 
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SUMBER: LeadSumber = "assessment_snbp";
 const PESAN_SUKSES = "Terima kasih! Tim Dimentoring akan menghubungi kamu lewat WhatsApp.";
 
 interface LeadBody {
@@ -98,13 +97,14 @@ export async function POST(request: NextRequest) {
   }
 
   let assessmentId: string | null = null;
+  let sumber: LeadSumber = "assessment_snbp";
   if (body.assessmentId !== undefined && body.assessmentId !== null && body.assessmentId !== "") {
     if (typeof body.assessmentId !== "string" || !UUID_RE.test(body.assessmentId)) {
       return errorResponse("Hasil Assessment tidak valid.", 400);
     }
     const { data: assessment, error } = await supabaseServer
       .from("assessments")
-      .select("id, user_id, anonymous_trial_id")
+      .select("id, user_id, anonymous_trial_id, jalur")
       .eq("id", body.assessmentId)
       .maybeSingle();
     if (error) {
@@ -119,13 +119,14 @@ export async function POST(request: NextRequest) {
       return errorResponse("Hasil Assessment ini bukan milikmu.", 403);
     }
     assessmentId = assessment!.id as string;
+    if (assessment!.jalur === "snbt") sumber = "assessment_snbt";
   }
 
   const atribusi = bacaAtribusi(request.cookies);
   const { error: rpcError } = await supabaseServer.rpc("simpan_lead", {
     p_no_wa: noWa,
     p_nama: nama,
-    p_sumber: SUMBER,
+    p_sumber: sumber,
     p_assessment_id: assessmentId,
     p_anonymous_trial_id: trialId,
     p_user_id: session?.userId ?? null,

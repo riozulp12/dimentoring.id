@@ -15,7 +15,7 @@ export const CONSENT_VERSI = "v1";
 export const LEAD_CONSENT_TEXT =
   "Saya setuju nomor WhatsApp ini dihubungi tim pengelola dimentoring.id untuk membahas hasil Assessment saya dan informasi layanan belajar kami. Jika usia saya di bawah 18 tahun, saya sudah mendapat izin orang tua atau wali. Saya bisa menarik persetujuan kapan saja dengan menghubungi info.dimentoring@gmail.com.";
 
-export const LEAD_SUMBER = ["assessment_snbp"] as const;
+export const LEAD_SUMBER = ["assessment_snbp", "assessment_snbt"] as const;
 export type LeadSumber = (typeof LEAD_SUMBER)[number];
 
 export const LEAD_STATUS = ["baru", "dihubungi", "daftar", "tidak_tertarik"] as const;

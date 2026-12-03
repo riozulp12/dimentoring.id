@@ -72,6 +72,8 @@ async function getTargetPtn(userId: string): Promise<TargetPtnData | null> {
     .from("assessments")
     .select("id")
     .eq("user_id", userId)
+    // Kartu ini memakai assessment_pilihan, yang hanya diisi jalur SNBP.
+    .eq("jalur", "snbp")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

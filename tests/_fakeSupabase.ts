@@ -80,6 +80,10 @@ export function buatFakeSupabase(db: Db) {
       this.filters.push((row) => (row[column] as string | number) > value);
       return this;
     }
+    lt(column: string, value: string | number) {
+      this.filters.push((row) => (row[column] as string | number) < value);
+      return this;
+    }
     ilike(column: string, pola: string) {
       const harfiah = pola.split("%").map((bagian) => bagian.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&"));
       const regex = new RegExp(`^${harfiah.join(".*")}$`, "i");

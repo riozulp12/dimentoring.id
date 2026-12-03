@@ -1,0 +1,116 @@
+/**
+ * Konfigurasi Assessment SNBT per tahun seleksi (tabel snbt_konfigurasi,
+ * db/add_assessment_snbt_a1.sql). Aturan, jadwal, ambang, dan teks TIDAK ditanam
+ * di kode: modul ini hanya membaca dan memeriksa bentuk barisnya. Modul murni.
+ */
+
+/** Naikkan saat cara menghitung/menyusun hasil berubah; tersimpan di setiap hasil. */
+export const VERSI_MODEL = "snbt-persaingan-a1.0";
+
+export type StatusKebijakan = "resmi" | "dugaan" | "belum_diumumkan";
+export type JenisPtn = "Akademik" | "Vokasi" | "PTKIN";
+export type PenandaPortofolio = "seni" | "olahraga";
+
+export interface AturanKomposisi {
+  jumlah: number;
+  bebas?: boolean;
+  sarjana?: number;
+  vokasi?: number;
+  min_d3?: number;
+}
+
+export interface AmbangPersaingan {
+  /** false = kategori tidak ditampilkan dan tidak disimpan. */
+  disetujui: boolean;
+  catatan: string;
+  /** Batas ATAS rasio peminat/daya tampung untuk rendah, sedang, tinggi; di atasnya sangat tinggi. */
+  batas: [number, number, number];
+}
+
+export interface AturanSnbt {
+  info_pendaftaran: string;
+  penjelasan_snbp: string;
+  syarat_peserta: string;
+  kip: { jenis_ptn_dilarang: string[]; pesan: string };
+  pola_jenis_ptn: { PTKIN: string; Vokasi: string };
+  pola_portofolio: { seni: string; olahraga: string };
+}
+
+export interface SnapshotData {
+  tahun_daya_tampung: number;
+  tahun_peminat: number;
+  definisi_peminat: string;
+  sumber: string;
+  tanggal_ambil: string;
+  catatan_daya_tampung?: string;
+}
+
+export interface SubtesSnbt {
+  kode: string;
+  nama: string;
+  urutan: number;
+}
+
+export interface KonfigurasiSnbt {
+  id: string;
+  tahunSeleksi: number;
+  versi: number;
+  statusKebijakan: StatusKebijakan;
+  diverifikasiPada: string | null;
+  /** Tahun asal aturan yang dipakai (beda dari tahunSeleksi bila belum diumumkan). */
+  aturanDariTahun: number;
+  jadwal: Record<string, string | null>;
+  maksPilihan: number;
+  komposisi: AturanKomposisi[];
+  subtes: SubtesSnbt[];
+  skorMin: number;
+  skorMaks: number;
+  aturan: AturanSnbt;
+  tahunSnbpPenggugur: number[];
+  disclaimer: string;
+  snapshotData: SnapshotData;
+  ambang: AmbangPersaingan;
+}
+
+const objek = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Baris mentah snbt_konfigurasi -> konfigurasi; null bila bentuknya tidak bisa dipakai. */
+export function bacaKonfigurasi(baris: unknown): KonfigurasiSnbt | null {
+  if (!objek(baris)) return null;
+  const { komposisi, subtes, aturan, ambang, snapshot_data: snapshot, tahun_snbp_penggugur: penggugur } = baris;
+  if (!Array.isArray(komposisi) || !Array.isArray(subtes) || !Array.isArray(penggugur)) return null;
+  if (!objek(aturan) || !objek(aturan.kip) || !objek(aturan.pola_jenis_ptn) || !objek(aturan.pola_portofolio)) return null;
+  if (!objek(ambang) || !objek(snapshot)) return null;
+  const batas = ambang.batas;
+  if (!Array.isArray(batas) || batas.length !== 3 || !batas.every((b) => typeof b === "number")) return null;
+  if (!(batas[0] < batas[1] && batas[1] < batas[2])) return null;
+  const skorMin = Number(baris.skor_min);
+  const skorMaks = Number(baris.skor_maks);
+  const maksPilihan = Number(baris.maks_pilihan);
+  if (!Number.isFinite(skorMin) || !Number.isFinite(skorMaks) || !(maksPilihan >= 1 && maksPilihan <= 4)) return null;
+
+  return {
+    id: String(baris.id),
+    tahunSeleksi: Number(baris.tahun_seleksi),
+    versi: Number(baris.versi),
+    statusKebijakan: baris.status_kebijakan as StatusKebijakan,
+    diverifikasiPada: (baris.diverifikasi_pada as string | null) ?? null,
+    aturanDariTahun: Number(baris.aturan_dari_tahun),
+    jadwal: objek(baris.jadwal) ? (baris.jadwal as Record<string, string | null>) : {},
+    maksPilihan,
+    komposisi: komposisi as AturanKomposisi[],
+    subtes: [...(subtes as SubtesSnbt[])].sort((a, b) => a.urutan - b.urutan),
+    skorMin,
+    skorMaks,
+    aturan: aturan as unknown as AturanSnbt,
+    tahunSnbpPenggugur: penggugur as number[],
+    disclaimer: String(baris.disclaimer ?? ""),
+    snapshotData: snapshot as unknown as SnapshotData,
+    ambang: { disetujui: ambang.disetujui === true, catatan: String(ambang.catatan ?? ""), batas: batas as [number, number, number] },
+  };
+}
+
+export function bannerKebijakan(cfg: KonfigurasiSnbt): string | null {
+  if (cfg.statusKebijakan !== "belum_diumumkan") return null;
+  return `Berdasarkan aturan ${cfg.aturanDariTahun}; aturan ${cfg.tahunSeleksi} belum diumumkan.`;
+}

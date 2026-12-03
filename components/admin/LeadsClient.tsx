@@ -17,7 +17,7 @@ import type { LeadItem } from "@/lib/admin/leads";
 
 const TANPA_CAMPAIGN = "__tanpa__"; // sama dengan lib/admin/leads.ts
 
-const SUMBER_LABEL: Record<string, string> = { assessment_snbp: "Assessment SNBP" };
+const SUMBER_LABEL: Record<string, string> = { assessment_snbp: "Assessment SNBP", assessment_snbt: "Assessment SNBT" };
 
 const STATUS_BADGE: Record<LeadStatus, string> = {
   baru: "bg-[#EEF0FF] text-[#081EEA]",
