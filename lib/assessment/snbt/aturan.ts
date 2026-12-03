@@ -4,12 +4,12 @@ import type { KonfigurasiSnbt, PenandaPortofolio } from "./konfigurasi";
 const cocok = (pola: string, teks: string) => new RegExp(pola, "i").test(teks);
 
 /** Dari NAMA PTN: hanya dipakai untuk peringatan KIP Kuliah. */
-export function diBawahKemenag(namaUniversitas: string, cfg: KonfigurasiSnbt): boolean {
+export function diBawahKemenag(namaUniversitas: string, cfg: Pick<KonfigurasiSnbt, "aturan">): boolean {
   return cocok(cfg.aturan.pola_uin, namaUniversitas.trim());
 }
 
 /** Penanda dari NAMA prodi: petunjuk untuk dicek ulang, bukan data resmi. */
-export function penandaPortofolio(namaJurusan: string, cfg: KonfigurasiSnbt): PenandaPortofolio | null {
+export function penandaPortofolio(namaJurusan: string, cfg: Pick<KonfigurasiSnbt, "aturan">): PenandaPortofolio | null {
   if (cocok(cfg.aturan.pola_portofolio.olahraga, namaJurusan)) return "olahraga";
   return cocok(cfg.aturan.pola_portofolio.seni, namaJurusan) ? "seni" : null;
 }
@@ -28,7 +28,10 @@ export interface HasilKomposisi {
   peringatan: string[];
 }
 
-export function validasiKomposisi(pilihan: PilihanDiperiksa[], cfg: KonfigurasiSnbt): HasilKomposisi {
+export function validasiKomposisi(
+  pilihan: PilihanDiperiksa[],
+  cfg: Pick<KonfigurasiSnbt, "maksPilihan" | "komposisi" | "aturan" | "aturanDariTahun">,
+): HasilKomposisi {
   const galat: string[] = [];
   const peringatan: string[] = [];
   const n = pilihan.length;

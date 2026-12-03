@@ -418,6 +418,93 @@ describe("halaman hasil SNBT", () => {
   });
 });
 
+describe("kalimat urutan", () => {
+  const KALIMAT = /Urutanmu sudah tersusun dari persaingan tertinggi ke terendah/;
+
+  it("tampil hanya bila minimal dua pilihan dan semuanya punya rasio", () => {
+    const kosong = { jumlah_peminat_tahun_lalu: 0 };
+    assert.match(renderHasil([prodi(1, { jumlah_peminat_tahun_lalu: 900 }), prodi(2)]), KALIMAT);
+    assert.doesNotMatch(renderHasil([prodi(1, kosong), prodi(2, kosong)]), KALIMAT);
+    assert.doesNotMatch(renderHasil([prodi(1), prodi(2, kosong)]), KALIMAT);
+    assert.doesNotMatch(renderHasil([prodi(1)]), KALIMAT);
+  });
+});
+
+describe("teks disclaimer", () => {
+  it("migrasi dan schema menyebut tahun data yang tertera, bukan tahun berjalan", () => {
+    for (const berkas of ["db/add_assessment_snbt_a1.sql", "db/schema.sql"]) {
+      const sql = readFileSync(berkas, "utf8");
+      assert.match(sql, /daya tampung pada tahun data yang tertera/, berkas);
+      assert.doesNotMatch(sql, /tahun berjalan; skormu/, berkas);
+      assert.doesNotMatch(sql, /daya tampung tahun berjalan/, berkas);
+    }
+  });
+});
+
+/**
+ * Tanpa DOM: jalankan fungsi AssessmentSNBPForm dengan hook tiruan, klik tombol tab, lalu catat
+ * letak TabSnbt di pohon elemen. React mempertahankan state selama jenis dan letaknya sama.
+ */
+function klikTab(snbtDibuka: boolean, urutan: string[]): ({ letak: string; tersembunyi: boolean } | null)[] {
+  const kode = `
+    (await import("node:module")).default._extensions[".css"] = () => {};
+    const React = (await import("react")).default;
+    const mod = await import("./app/assessment/AssessmentSNBPForm.tsx");
+    const Form = typeof mod.default === "function" ? mod.default : mod.default.default;
+    const slot = [];
+    let i = 0;
+    React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE.H = {
+      useState(awal) {
+        const n = i++;
+        if (!(n in slot)) slot[n] = typeof awal === "function" ? awal() : awal;
+        return [slot[n], (v) => { slot[n] = typeof v === "function" ? v(slot[n]) : v; }];
+      },
+      useMemo: (f) => f(),
+      useContext: () => ({ push() {} }),
+    };
+    let temuan, tombol;
+    function telusuri(node, letak, tersembunyi) {
+      if (Array.isArray(node)) return node.forEach((n, j) => telusuri(n, letak + "." + j, tersembunyi));
+      if (!node || typeof node !== "object" || !node.props) return;
+      const jenis = typeof node.type === "function" ? node.type.name : String(node.type);
+      if (jenis === "TabSnbt") temuan = { letak: letak + ">" + jenis, tersembunyi };
+      if (jenis === "button" && "aria-pressed" in node.props) tombol[node.key] = node.props.onClick;
+      telusuri(node.props.children, letak + ">" + jenis, tersembunyi || node.props.hidden === true);
+    }
+    function gambar() {
+      i = 0; temuan = null; tombol = {};
+      telusuri(Form({ ptnJurusanOptions: [], tahunData: 2026, snbtDibuka: process.argv[1] === "true" }), "", false);
+      return temuan;
+    }
+    const hasil = [gambar()];
+    for (const tab of JSON.parse(process.argv[2])) { tombol[tab](); hasil.push(gambar()); }
+    process.stdout.write(JSON.stringify(hasil));
+  `;
+  return JSON.parse(
+    execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", kode, String(snbtDibuka), JSON.stringify(urutan)], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      env: { ...process.env, NODE_OPTIONS: "" },
+    }),
+  );
+}
+
+describe("pindah tab", () => {
+  it("TabSnbt baru ada setelah tabnya dibuka, lalu tetap terpasang dan hanya disembunyikan", () => {
+    const [awal, mandiri, snbp, snbt, keSnbp, keMandiri, kembali] = klikTab(true, ["mandiri", "snbp", "snbt", "snbp", "mandiri", "snbt"]);
+    assert.deepEqual([awal, mandiri, snbp], [null, null, null], "tab lain tidak memasang TabSnbt, jadi data SNBT tidak dimuat");
+    assert.ok(snbt);
+    assert.equal(snbt.tersembunyi, false);
+    assert.deepEqual(keSnbp, { letak: snbt.letak, tersembunyi: true });
+    assert.deepEqual(keMandiri, { letak: snbt.letak, tersembunyi: true });
+    assert.deepEqual(kembali, snbt);
+  });
+
+  it("SNBT belum dibuka: TabSnbt tidak pernah dipasang", () => {
+    assert.deepEqual(klikTab(false, ["snbt", "snbp"]), [null, null, null]);
+  });
+});
+
 describe("tahun data", () => {
   const konfig = { snapshot_data: { ...(barisKonfigurasi().snapshot_data as Row), tahun_daya_tampung: 2026, tahun_peminat: 2024 } };
 
@@ -451,12 +538,26 @@ describe("rute dan gerbang", () => {
   let halaman: typeof import("@/lib/assessment/dataHalaman");
   let dasbor: typeof import("@/lib/dashboard/getSiswaDashboardData");
   let sesi: typeof import("@/lib/auth/session");
+  /** Saringan eq tiap query ptn_jurusan, satu daftar per query. */
+  let bacaPtn: string[][] = [];
 
   before(async () => {
     process.env.NEXT_PUBLIC_LEAD_CAPTURE_ENABLED = "true";
     const { supabaseServer } = await import("@/lib/supabase/server");
     Object.assign(supabaseServer as unknown as Record<string, unknown>, {
-      from: (t: string) => fake.from(t),
+      from: (t: string) => {
+        const q = fake.from(t);
+        if (t === "ptn_jurusan") {
+          const saringan: string[] = [];
+          bacaPtn.push(saringan);
+          const eq = q.eq.bind(q);
+          q.eq = (kolom: string, nilai: unknown) => {
+            saringan.push(`${kolom}=${nilai}`);
+            return eq(kolom, nilai);
+          };
+        }
+        return q;
+      },
       rpc: (n: string, a: Record<string, unknown>) => fake.rpc(n, a),
     });
     rute = await import("@/app/api/assessment/snbt/route");
@@ -469,6 +570,8 @@ describe("rute dan gerbang", () => {
   });
 
   beforeEach(() => {
+    halaman.kosongkanCacheOpsi();
+    bacaPtn = [];
     db = { snbt_konfigurasi: [barisKonfigurasi()], ptn_jurusan: [{ ...prodi(1), jalur: "snbt" }], assessments: [] };
     fake = buatFakeSupabase(db);
     let nomor = 0;
@@ -566,9 +669,80 @@ describe("rute dan gerbang", () => {
       assert.equal(res.status, 200);
       const json = await res.json();
       assert.deepEqual(json.options.map((o: { jurusan: string }) => o.jurusan), ["PRODI_SNBT"]);
-      assert.equal(json.konfigurasi.ambang.catatan, "");
       db.snbt_konfigurasi = [];
       assert.equal((await rute.GET()).status, 503);
+    });
+
+    it("GET dan data halaman tidak memuat ambang, batas, maupun catatan internal", async () => {
+      const dasar = barisKonfigurasi();
+      db.snbt_konfigurasi = [
+        barisKonfigurasi({
+          aturan: { ...(dasar.aturan as Row), catatan_internal: "RAHASIA" },
+          komposisi: (dasar.komposisi as Row[]).map((k) => ({ ...k, catatan: "RAHASIA" })),
+          subtes: (dasar.subtes as Row[]).map((k) => ({ ...k, catatan: "RAHASIA" })),
+          snapshot_data: { ...(dasar.snapshot_data as Row), catatan_daya_tampung: "RAHASIA" },
+          ambang: { disetujui: false, catatan: "RAHASIA", batas: [1.82, 5.03, 12.69] },
+        }),
+      ];
+      const INTERNAL = /RAHASIA|ambang|"batas"|disetujui|12\.69|catatan|definisi_peminat|sumber|tanggal_ambil|diverifikasi_?pada/i;
+      const json = await (await rute.GET()).json();
+      assert.doesNotMatch(JSON.stringify(json), INTERNAL);
+      assert.deepEqual(json.konfigurasi.snapshotData, { tahun_peminat: 2025, tahun_daya_tampung: 2026 });
+      assert.deepEqual(Object.keys(json.konfigurasi).sort(), [
+        "aturan", "aturanDariTahun", "disclaimer", "jadwal", "komposisi", "maksPilihan",
+        "skorMaks", "skorMin", "snapshotData", "statusKebijakan", "subtes", "tahunSeleksi",
+      ]);
+      assert.doesNotMatch(JSON.stringify(await halaman.muatDataHalamanAssessment()), INTERNAL);
+      // Yang dikirim ke klien tetap cukup untuk merender formulir.
+      const html = render("./app/assessment/FormSnbt.tsx", { konfigurasi: json.konfigurasi, options: json.options });
+      assert.match(html, /Data: peminat 2025, daya tampung 2026\./);
+    });
+
+    it("submit tetap menghitung kategori di server", async () => {
+      assert.equal((await kirim(badan([uuid(2)]))).status, 201);
+      assert.equal((rpc("simpan_assessment_snbt")[0].args.p_pilihan as Row[])[0].kategori, "sedang");
+    });
+
+    it("query disaring jalur dan tahun; GET kedua dalam jendela cache tidak membaca ulang ptn_jurusan", async (t) => {
+      let kini = Date.parse("2026-12-03T00:00:00Z");
+      t.mock.method(Date, "now", () => kini);
+      const ambil = async () => (await (await rute.GET()).json()).options.map((o: { jurusan: string }) => o.jurusan);
+
+      assert.deepEqual(await ambil(), ["PRODI_SNBT"]);
+      assert.ok(bacaPtn.length > 0);
+      assert.ok(bacaPtn.every((s) => s.includes("jalur=snbt") && s.includes("tahun_data=2026")));
+      const pertama = bacaPtn.length;
+      kini += 9 * 60 * 1000;
+      assert.deepEqual(await ambil(), ["PRODI_SNBT"]);
+      assert.equal(bacaPtn.length, pertama);
+      kini += 2 * 60 * 1000;
+      await ambil();
+      assert.equal(bacaPtn.length, pertama * 2, "lewat 10 menit dibaca ulang");
+
+      // Cache per tahun data: konfigurasi pindah tahun tidak memakai isi tahun lain.
+      const dasar = barisKonfigurasi();
+      db.snbt_konfigurasi = [barisKonfigurasi({ snapshot_data: { ...(dasar.snapshot_data as Row), tahun_daya_tampung: 2025, tahun_peminat: 2024 } })];
+      assert.deepEqual(await ambil(), ["PRODI_LAMA"]);
+    });
+
+    it("halaman /assessment menyaring jalur SNBP di query dan memakai cache", async () => {
+      await halaman.muatDataHalamanAssessment();
+      assert.ok(bacaPtn.length > 0);
+      assert.ok(bacaPtn.every((s) => s.includes("jalur=snbp")));
+      const pertama = bacaPtn.length;
+      assert.match(JSON.stringify(await halaman.muatDataHalamanAssessment()), /PRODI_SNBP/);
+      assert.equal(bacaPtn.length, pertama);
+    });
+
+    it("bacaan gagal atau kosong tidak disimpan di cache", async () => {
+      fake.gagal.add("ptn_jurusan");
+      assert.equal((await rute.GET()).status, 503);
+      fake.gagal.delete("ptn_jurusan");
+      const isi = db.ptn_jurusan;
+      db.ptn_jurusan = [];
+      assert.equal((await rute.GET()).status, 503);
+      db.ptn_jurusan = isi;
+      assert.equal((await rute.GET()).status, 200);
     });
 
     it("submit prodi tahun lain ditolak dan tidak disimpan", async () => {

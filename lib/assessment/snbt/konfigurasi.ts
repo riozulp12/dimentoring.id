@@ -73,6 +73,39 @@ export interface KonfigurasiSnbt {
   ambang: AmbangPersaingan;
 }
 
+/** Satu-satunya bagian konfigurasi yang dikirim ke browser: hanya yang dipakai formulir. */
+export type KonfigurasiForm = Pick<
+  KonfigurasiSnbt,
+  "tahunSeleksi" | "statusKebijakan" | "aturanDariTahun" | "jadwal" | "maksPilihan" | "komposisi" | "subtes" | "skorMin" | "skorMaks" | "aturan" | "disclaimer"
+> & { snapshotData: Pick<SnapshotData, "tahun_peminat" | "tahun_daya_tampung"> };
+
+/** Disalin field per field, supaya ambang dan catatan internal (termasuk kunci tambahan di JSONB) tidak ikut. */
+export function konfigurasiUntukForm(cfg: KonfigurasiSnbt): KonfigurasiForm {
+  const { aturan, snapshotData } = cfg;
+  return {
+    tahunSeleksi: cfg.tahunSeleksi,
+    statusKebijakan: cfg.statusKebijakan,
+    aturanDariTahun: cfg.aturanDariTahun,
+    jadwal: cfg.jadwal,
+    maksPilihan: cfg.maksPilihan,
+    komposisi: cfg.komposisi.map(({ jumlah, bebas, sarjana, vokasi, min_d3 }) => ({ jumlah, bebas, sarjana, vokasi, min_d3 })),
+    subtes: cfg.subtes.map(({ kode, nama, urutan }) => ({ kode, nama, urutan })),
+    skorMin: cfg.skorMin,
+    skorMaks: cfg.skorMaks,
+    aturan: {
+      info_pendaftaran: aturan.info_pendaftaran,
+      penjelasan_snbp: aturan.penjelasan_snbp,
+      syarat_peserta: aturan.syarat_peserta,
+      kip: { pesan: aturan.kip.pesan },
+      pola_uin: aturan.pola_uin,
+      maks_sarjana: aturan.maks_sarjana,
+      pola_portofolio: { seni: aturan.pola_portofolio.seni, olahraga: aturan.pola_portofolio.olahraga },
+    },
+    disclaimer: cfg.disclaimer,
+    snapshotData: { tahun_peminat: snapshotData.tahun_peminat, tahun_daya_tampung: snapshotData.tahun_daya_tampung },
+  };
+}
+
 const objek = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Baris mentah snbt_konfigurasi -> konfigurasi; null bila bentuknya tidak bisa dipakai. */
@@ -113,7 +146,7 @@ export function bacaKonfigurasi(baris: unknown): KonfigurasiSnbt | null {
   };
 }
 
-export function bannerKebijakan(cfg: KonfigurasiSnbt): string | null {
+export function bannerKebijakan(cfg: Pick<KonfigurasiSnbt, "statusKebijakan" | "aturanDariTahun" | "tahunSeleksi">): string | null {
   if (cfg.statusKebijakan !== "belum_diumumkan") return null;
   return `Berdasarkan aturan ${cfg.aturanDariTahun}; aturan ${cfg.tahunSeleksi} belum diumumkan.`;
 }

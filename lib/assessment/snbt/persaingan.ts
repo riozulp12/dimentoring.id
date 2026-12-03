@@ -1,5 +1,5 @@
 /**
- * Perkiraan tingkat persaingan = peminat tahun lalu / daya tampung tahun berjalan,
+ * Perkiraan tingkat persaingan = peminat tahun lalu / daya tampung pada tahun data konfigurasi,
  * dikelompokkan dengan ambang dari konfigurasi. Klasifikasi Dimentoring, bukan
  * istilah resmi SNPMB, dan bukan perkiraan hasil seleksi. Modul murni.
  */

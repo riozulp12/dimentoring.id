@@ -151,7 +151,7 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
               ))}
             </ol>
           </div>
-        ) : data.pilihan.length > 1 ? (
+        ) : data.pilihan.length >= 2 && data.pilihan.every((p) => p.rasio !== null) ? (
           <p className="text-base text-black">Urutanmu sudah tersusun dari persaingan tertinggi ke terendah.</p>
         ) : null}
         {portofolio.catatan.map((t) => (

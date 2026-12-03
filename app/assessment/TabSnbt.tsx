@@ -5,7 +5,7 @@ import Button from "@/components/ui/Button";
 import type { DataFormSnbt } from "@/lib/assessment/dataHalaman";
 import FormSnbt from "./FormSnbt";
 
-/** Data SNBT diambil saat tab ini dibuka; disimpan induk supaya pindah tab tidak mengambil ulang. */
+/** Dipasang induk saat tab SNBT pertama dibuka (barulah data diambil), lalu hanya disembunyikan. */
 export default function TabSnbt({ data, onMuat }: { data: DataFormSnbt | null; onMuat: (data: DataFormSnbt) => void }) {
   const [galat, setGalat] = useState<string | null>(null);
   const [percobaan, setPercobaan] = useState(0);

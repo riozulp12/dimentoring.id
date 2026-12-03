@@ -140,6 +140,8 @@ export default function AssessmentSNBPForm({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AssessmentTab>("snbp");
   const [dataSnbt, setDataSnbt] = useState<DataFormSnbt | null>(null);
+  // Sekali dibuka, TabSnbt tetap terpasang (hanya disembunyikan) supaya isiannya tidak hilang.
+  const [snbtPernahDibuka, setSnbtPernahDibuka] = useState(false);
 
   const [openSections, setOpenSections] = useState({ raport: true, prestasi: true, pilihan: true });
   function toggleSection(key: keyof typeof openSections) {
@@ -256,7 +258,10 @@ export default function AssessmentSNBPForm({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => {
+                  setActiveTab(tab.key);
+                  if (tab.key === "snbt") setSnbtPernahDibuka(true);
+                }}
                 aria-pressed={isActive}
                 className={[
                   "rounded-[12px] px-5 py-2 text-sm font-medium tracking-[-0.02em] drop-shadow-[2px_2px_0px_black] transition-colors sm:px-8 sm:py-3 sm:text-base",
@@ -281,9 +286,13 @@ export default function AssessmentSNBPForm({
         ) : null}
       </header>
 
-      {activeTab === "snbt" && snbtDibuka ? (
-        <TabSnbt data={dataSnbt} onMuat={setDataSnbt} />
-      ) :activeTab !== "snbp" ? (
+      {snbtDibuka && snbtPernahDibuka ? (
+        <div hidden={activeTab !== "snbt"}>
+          <TabSnbt data={dataSnbt} onMuat={setDataSnbt} />
+        </div>
+      ) : null}
+
+      {activeTab === "snbt" && snbtDibuka ? null : activeTab !== "snbp" ? (
         <section className="flex min-h-[240px] w-full flex-col items-center justify-center gap-4 rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white px-5 py-12 text-center shadow-[1px_2px_4px_rgba(0,0,0,0.1)] sm:min-h-[320px] sm:py-20">
           <Mascot variant="Confuse" alt="" className="h-24 w-auto sm:h-32" />
           <p className="text-lg font-semibold text-[#081EEA] sm:text-xl">Segera Hadir</p>

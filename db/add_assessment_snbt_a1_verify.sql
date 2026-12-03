@@ -21,9 +21,10 @@ SELECT r AS peran, has_function_privilege(r, 'simpan_assessment_snbt(jsonb,jsonb
 -- ---- KUERI 5: sumber lead. Harapan: definisi memuat assessment_snbp dan assessment_snbt ----
 SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'leads_sumber_valid';
 
--- ---- KUERI 6: konfigurasi. Harapan: 2026 resmi aktif=false; 2027 belum_diumumkan aktif=true; disetujui=false ----
+-- ---- KUERI 6: konfigurasi. Harapan: 2026 resmi aktif=false; 2027 belum_diumumkan aktif=true; disetujui=false; disclaimer_benar=true ----
 SELECT tahun_seleksi, versi, aktif, status_kebijakan, aturan_dari_tahun,
-       ambang->>'disetujui' AS disetujui, ambang->'batas' AS batas, jadwal
+       ambang->>'disetujui' AS disetujui, ambang->'batas' AS batas, jadwal,
+       disclaimer LIKE '%daya tampung pada tahun data yang tertera%' AS disclaimer_benar
   FROM snbt_konfigurasi ORDER BY tahun_seleksi;
 
 -- ---- KUERI 7: kelengkapan data SNBT di ptn_jurusan (pembanding CSV: 4930 baris, 0 kosong) ----

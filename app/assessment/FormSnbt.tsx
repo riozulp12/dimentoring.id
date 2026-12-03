@@ -6,7 +6,7 @@ import Button from "@/components/ui/Button";
 import InputField from "@/components/ui/InputField";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import { diBawahKemenag, penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
-import { bannerKebijakan, type KonfigurasiSnbt } from "@/lib/assessment/snbt/konfigurasi";
+import { bannerKebijakan, type KonfigurasiForm } from "@/lib/assessment/snbt/konfigurasi";
 import { LABEL_STATUS_PESERTA, STATUS_PESERTA, type StatusPeserta } from "@/lib/assessment/snbt/pengajuan";
 import { JENIS_SUMBER, LABEL_SUMBER, type JenisSumber } from "@/lib/assessment/snbt/skor";
 import type { PtnJurusanOption } from "./AssessmentSNBPForm";
@@ -68,7 +68,7 @@ const YA_TIDAK: { value: "ya" | "tidak"; label: string }[] = [
 ];
 const kotakPeringatan = "rounded-[16px] border border-[#FDD803] bg-[#FFF5BA] px-4 py-3 text-base text-[#6B5800]";
 
-export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: KonfigurasiSnbt; options: PtnJurusanOption[] }) {
+export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: KonfigurasiForm; options: PtnJurusanOption[] }) {
   const router = useRouter();
   const [status, setStatus] = useState<StatusPeserta | "">("");
   // Riwayat SNBP dan KIP hanya untuk peringatan di form ini: tidak dikirim, tidak disimpan.

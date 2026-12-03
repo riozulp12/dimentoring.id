@@ -188,7 +188,7 @@ SELECT 2026, 1, false, 'resmi', NULL, 2026,
       "maks_sarjana": 2,
       "pola_portofolio": {"seni": "\\b(seni|senirupa|musik|musikologi|etnomusikologi|tari|teater|karawitan|pedalangan|kriya)\\b|desain (dan )?(komunikasi visual|grafis|interior|produk|mode)", "olahraga": "olahraga|keolahragaan|jasmani|kepelatihan|pjkr"}
     }$j$::jsonb,
-    'Kategori persaingan adalah klasifikasi Dimentoring, bukan istilah resmi SNPMB, dan bukan jaminan hasil seleksi. Dihitung dari perbandingan peminat tahun lalu dengan daya tampung tahun berjalan; skormu tidak ikut dihitung. Cek aturan dan data terbaru di laman resmi SNPMB.',
+    'Kategori persaingan adalah klasifikasi Dimentoring, bukan istilah resmi SNPMB, dan bukan jaminan hasil seleksi. Dihitung dari perbandingan peminat tahun lalu dengan daya tampung pada tahun data yang tertera; skormu tidak ikut dihitung. Cek aturan dan data terbaru di laman resmi SNPMB.',
     $j${
       "tahun_daya_tampung": 2026,
       "tahun_peminat": 2025,
