@@ -12,7 +12,7 @@ Layanan di dimentoring.id dikelola oleh tim pengelola dimentoring.id, beralamat 
 ## 2. Data yang kami kumpulkan
 
 - **Akun:** nama, email, nomor WhatsApp, tingkat kelas, dan data profil yang kamu isi sendiri (mis. sekolah, kota). Untuk mentor: PTN, semester, dan jurusan.
-- **Assessment:** nilai rapor, data prestasi, dan pilihan PTN/jurusan yang kamu masukkan, beserta hasil perhitungannya. Untuk Assessment SNBT, yang disimpan (juga bila kamu belum punya akun) adalah pilihan program studi beserta urutannya, skor yang kamu isi bila ada beserta jenis sumbernya, dan status peserta, sedangkan jawabanmu soal KIP Kuliah dan riwayat SNBP tidak disimpan. **[PERLU PERSETUJUAN RIO]**
+- **Assessment:** nilai rapor, data prestasi, dan pilihan PTN/jurusan yang kamu masukkan, beserta hasil perhitungannya. Untuk Assessment SNBT, yang disimpan (juga bila kamu belum punya akun) adalah pilihan program studi beserta urutannya, skor yang kamu isi bila ada beserta jenis sumbernya, dan status peserta, sedangkan jawabanmu soal KIP Kuliah dan riwayat SNBP tidak disimpan.
 - **Nomor WhatsApp dari formulir hasil Assessment:** hanya kalau kamu mengisinya sendiri dan mencentang persetujuan.
 - **Kegiatan belajar:** pendaftaran kelas, presensi sesi, dan hasil try out.
 - **Pembayaran:** diproses oleh penyedia layanan pembayaran pihak ketiga. Kami tidak menyimpan nomor kartu atau rekening kamu.

@@ -123,7 +123,10 @@ export default async function KebijakanPage() {
                   </li>
                   <li>
                     <span className="font-semibold">Assessment:</span> nilai rapor, data prestasi, dan pilihan
-                    PTN/jurusan yang kamu masukkan, beserta hasil perhitungannya.
+                    PTN/jurusan yang kamu masukkan, beserta hasil perhitungannya. Untuk Assessment SNBT, yang disimpan
+                    (juga bila kamu belum punya akun) adalah pilihan program studi beserta urutannya, skor yang kamu isi
+                    bila ada beserta jenis sumbernya, dan status peserta, sedangkan jawabanmu soal KIP Kuliah dan
+                    riwayat SNBP tidak disimpan.
                   </li>
                   <li>
                     <span className="font-semibold">Nomor WhatsApp dari formulir hasil Assessment:</span> hanya kalau
