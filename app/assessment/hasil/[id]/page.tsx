@@ -8,7 +8,7 @@ import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { muatKelasRekomendasi } from "@/lib/assessment/kelasRekomendasi";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import HasilSnbt from "./HasilSnbt";
-import { KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
+import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
 import { harusTampilLeadCapture, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
 import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan, URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
 import { CATATAN_CADANGAN, rapikanCatatan } from "@/lib/shared/catatanAssessment";
@@ -339,12 +339,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
         <KepalaHasil
           judul="Hasil Assessment Prediksi SNBP"
           subjudul="Jalur nilai raport dan prestasi"
-          disclaimer={
-            <>
-              Hasil ini adalah estimasi berbasis data keketatan historis (tahun data: {tahunData ?? "-"}), bukan
-              jaminan kelulusan. Kebijakan kampus & jumlah peminat tahun berjalan bisa berubah.
-            </>
-          }
+          disclaimer={<DisclaimerEstimasi tahunData={tahunData ?? "-"} />}
         />
 
         <AssessmentHasilAccordions data={hasilData} />

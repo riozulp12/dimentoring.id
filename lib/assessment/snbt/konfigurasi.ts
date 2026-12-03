@@ -7,10 +7,6 @@
 /** Naikkan saat cara menghitung/menyusun hasil berubah; tersimpan di setiap hasil. */
 export const VERSI_MODEL = "snbt-persaingan-a1.2";
 
-/** Label keketatan mengikuti SNBP, jadi disclaimernya di kode; kolom disclaimer tidak ditampilkan. */
-export const DISCLAIMER_SNBT =
-  "Label dan ambang keketatan sama dengan Assessment SNBP, dihitung dari peminat tahun lalu dibanding daya tampung, dan bukan jaminan seleksi.";
-
 export type StatusKebijakan = "resmi" | "dugaan" | "belum_diumumkan";
 export type PenandaPortofolio = "seni" | "olahraga";
 
@@ -73,7 +69,7 @@ export type KonfigurasiForm = Pick<
   KonfigurasiSnbt,
   "tahunSeleksi" | "statusKebijakan" | "aturanDariTahun" | "jadwal" | "maksPilihan" | "komposisi"
 > & {
-  aturan: Pick<AturanSnbt, "info_pendaftaran" | "maks_sarjana" | "pola_portofolio">;
+  aturan: Pick<AturanSnbt, "maks_sarjana" | "pola_portofolio">;
   snapshotData: Pick<SnapshotData, "tahun_peminat" | "tahun_daya_tampung">;
 };
 
@@ -88,7 +84,6 @@ export function konfigurasiUntukForm(cfg: KonfigurasiSnbt): KonfigurasiForm {
     maksPilihan: cfg.maksPilihan,
     komposisi: cfg.komposisi.map(({ jumlah, bebas, sarjana, vokasi, min_d3 }) => ({ jumlah, bebas, sarjana, vokasi, min_d3 })),
     aturan: {
-      info_pendaftaran: aturan.info_pendaftaran,
       maks_sarjana: aturan.maks_sarjana,
       pola_portofolio: { seni: aturan.pola_portofolio.seni, olahraga: aturan.pola_portofolio.olahraga },
     },
@@ -132,7 +127,8 @@ export function bacaKonfigurasi(baris: unknown): KonfigurasiSnbt | null {
   };
 }
 
-export function bannerKebijakan(cfg: Pick<KonfigurasiSnbt, "statusKebijakan" | "aturanDariTahun" | "tahunSeleksi">): string | null {
-  if (cfg.statusKebijakan !== "belum_diumumkan") return null;
-  return `Berdasarkan aturan ${cfg.aturanDariTahun}; aturan ${cfg.tahunSeleksi} belum diumumkan.`;
+/** Note di form dan hasil: aturan tahun mana yang dipakai, dan kapan prodi dipilih. */
+export function catatanKebijakan(cfg: Pick<KonfigurasiSnbt, "statusKebijakan" | "aturanDariTahun" | "tahunSeleksi">): string {
+  const belum = cfg.statusKebijakan === "belum_diumumkan" ? `; aturan ${cfg.tahunSeleksi} belum diumumkan` : "";
+  return `Note: Perhitungan memakai aturan ${cfg.aturanDariTahun}${belum}. Di SNBT ${cfg.aturanDariTahun}, prodi dipilih saat mendaftar UTBK, sebelum tes, dan terkunci setelah "simpan permanen".`;
 }

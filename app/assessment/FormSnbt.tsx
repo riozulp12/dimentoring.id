@@ -5,8 +5,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import { penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
-import { bannerKebijakan, DISCLAIMER_SNBT, type KonfigurasiForm } from "@/lib/assessment/snbt/konfigurasi";
+import { catatanKebijakan, type KonfigurasiForm } from "@/lib/assessment/snbt/konfigurasi";
 import type { PtnJurusanOption } from "./AssessmentSNBPForm";
+import { BlokCatatan, DisclaimerEstimasi, KotakDisclaimer } from "./hasil/[id]/KartuHasil";
 
 const LABEL_JADWAL: Record<string, string> = {
   pendaftaran_utbk_buka: "Pendaftaran UTBK dibuka",
@@ -83,7 +84,6 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
     }
   }
 
-  const banner = bannerKebijakan(cfg);
   const jadwal = Object.entries(cfg.jadwal).filter(([, v]) => v);
 
   return (
@@ -91,14 +91,11 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
       <div className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-[#081EEA] sm:text-xl">Perkiraan tingkat persaingan SNBT {cfg.tahunSeleksi}</h2>
         <p className="text-base text-[#7E7C7C]">Susun portofolio 1 sampai {cfg.maksPilihan} pilihan (ambisius, realistis, aman) sebelum mendaftar.</p>
-        <p className="text-base text-black">{cfg.aturan.info_pendaftaran}</p>
-        {banner ? (
-          <p className="rounded-[16px] border border-[#081EEA] bg-[#EEF0FF] px-4 py-3 text-base font-medium text-[#081EEA]">{banner}</p>
-        ) : null}
-        <p className={kotakPeringatan}>
-          <span className="font-semibold">Disclaimer: </span>
-          {DISCLAIMER_SNBT} Data: peminat {cfg.snapshotData.tahun_peminat}, daya tampung {cfg.snapshotData.tahun_daya_tampung}.
-        </p>
+        <KotakDisclaimer>
+          <DisclaimerEstimasi tahunData={cfg.snapshotData.tahun_daya_tampung} />
+          <span className="block">{`Data: peminat ${cfg.snapshotData.tahun_peminat}, daya tampung ${cfg.snapshotData.tahun_daya_tampung}.`}</span>
+        </KotakDisclaimer>
+        <BlokCatatan>{catatanKebijakan(cfg)}</BlokCatatan>
         <p className="text-sm text-[#7E7C7C]">
           {jadwal.length > 0
             ? jadwal.map(([k, v]) => `${LABEL_JADWAL[k] ?? k}: ${v}`).join(" · ")

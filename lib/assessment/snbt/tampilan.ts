@@ -1,6 +1,6 @@
 /** Baris tersimpan -> data halaman hasil SNBT. Modul murni. */
 import { infoKomposisi } from "./aturan";
-import { bacaKonfigurasi, bannerKebijakan, type SnapshotData } from "./konfigurasi";
+import { bacaKonfigurasi, catatanKebijakan, type SnapshotData } from "./konfigurasi";
 import type { BarisPilihanSnbt, BarisSnbt } from "./pengajuan";
 import { keketatanSnbt, ringkasanPortofolio, type RingkasanPortofolio } from "./persaingan";
 import { JENIS_SUMBER, LABEL_SUMBER, type BarisSkor, type JenisSumber } from "./skor";
@@ -9,7 +9,7 @@ export type PilihanTampil = BarisPilihanSnbt & { keketatan: { score: number; lab
 
 export interface TampilanHasilSnbt {
   tahunSeleksi: number;
-  banner: string | null;
+  catatan: string;
   /** Fakta singkat dari aturan konfigurasi. */
   info: string[];
   pilihan: PilihanTampil[];
@@ -38,7 +38,7 @@ export function susunTampilanHasil(snbt: BarisSnbt, pilihan: BarisPilihanSnbt[],
   const namaSubtes = new Map(cfg.subtes.map((s) => [s.kode, s]));
   return {
     tahunSeleksi: cfg.tahunSeleksi,
-    banner: bannerKebijakan(cfg),
+    catatan: catatanKebijakan(cfg),
     info,
     pilihan: urut,
     portofolio: ringkasanPortofolio(

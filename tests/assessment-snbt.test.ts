@@ -12,7 +12,7 @@ import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
 import { calculateKeketatan } from "@/lib/assessment/calculatePeluang";
 import { diBawahKemenag, penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
-import { bacaKonfigurasi, bannerKebijakan, DISCLAIMER_SNBT, VERSI_MODEL, type KonfigurasiSnbt } from "@/lib/assessment/snbt/konfigurasi";
+import { bacaKonfigurasi, catatanKebijakan, VERSI_MODEL, type KonfigurasiSnbt } from "@/lib/assessment/snbt/konfigurasi";
 import { susunPengajuan, type ProdiRow } from "@/lib/assessment/snbt/pengajuan";
 import { artiKeketatan, hitungRasio, keketatanSnbt, peminatPerKursi, ringkasanPortofolio } from "@/lib/assessment/snbt/persaingan";
 import { susunTampilanHasil } from "@/lib/assessment/snbt/tampilan";
@@ -20,8 +20,17 @@ import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 
 const TRIAL = "11111111-1111-4111-8111-111111111111";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+/** Disclaimer halaman hasil SNBP (PRD 7.4), apa adanya dalam HTML. */
+const DISCLAIMER_SNBP = (tahun: number) =>
+  `Hasil ini adalah estimasi berbasis data keketatan historis (tahun data: ${tahun}), bukan jaminan kelulusan. Kebijakan kampus &amp; jumlah peminat tahun berjalan bisa berubah.`;
+/** Isi paragraf disclaimer: dari label "Disclaimer: " sampai paragraf ditutup. */
+const isiDisclaimer = (html: string) => html.match(/Disclaimer: <\/span>([\s\S]*?)<\/p>/)?.[1];
+const BARIS_DATA = '<span class="block">Data: peminat 2025, daya tampung 2026.</span>';
+const NOTE_DUGAAN = "Note: Perhitungan memakai aturan 2026; aturan 2027 belum diumumkan.";
+const NOTE_PRODI = "Di SNBT 2026, prodi dipilih saat mendaftar UTBK, sebelum tes, dan terkunci setelah &quot;simpan permanen&quot;.";
+const isiNote = (html: string) => [...html.matchAll(/<p[^>]*>(Note: [^<]*)<\/p>/g)].map((m) => m[1]);
 const TERLARANG = /passing\s*grade|peluang|skor\s+aman|skor\s+minimum/i;
-/** Isi kolom disclaimer di SQL; tampilan memakai DISCLAIMER_SNBT. */
+/** Isi kolom disclaimer di SQL; kolom itu tidak ditampilkan. */
 const DISCLAIMER_SQL = "Keketatan dihitung dari peminat tahun lalu dibanding daya tampung. Ini perkiraan Dimentoring, bukan jaminan hasil seleksi.";
 
 function barisKonfigurasi(ubah: Row = {}): Row {
@@ -264,8 +273,10 @@ describe("formulir SNBT", () => {
     const html = render("./app/assessment/FormSnbt.tsx", { konfigurasi: cfg(), options: [] });
     assert.match(html, /Pilihan program studi \(urutan = prioritas\)/);
     assert.match(html, /Lihat Perkiraan Persaingan/);
-    // Disclaimer menyebut SNBP sebagai acuan label, bukan pertanyaan.
-    assert.doesNotMatch(html.replace(DISCLAIMER_SNBT, ""), /Tentang kamu|Status peserta|SNBP|KIP|Skor|subtes|type="radio"/i);
+    assert.doesNotMatch(html, /Tentang kamu|Status peserta|SNBP|KIP|Skor|subtes|type="radio"|sama dengan/i);
+    assert.equal(isiDisclaimer(html), DISCLAIMER_SNBP(2026) + BARIS_DATA);
+    assert.deepEqual(isiNote(html), [`${NOTE_DUGAAN} ${NOTE_PRODI}`]);
+    assert.doesNotMatch(html, /Berdasarkan aturan|Prodi dipilih saat pendaftaran/);
     assert.doesNotMatch(readFileSync("app/assessment/FormSnbt.tsx", "utf8"), /statusPeserta|skor|kip/i);
   });
 });
@@ -288,13 +299,20 @@ describe("rasio per kursi", () => {
   });
 });
 
-describe("banner kebijakan", () => {
-  it("muncul saat status belum diumumkan", () => {
-    assert.match(bannerKebijakan(cfg()) ?? "", /berdasarkan aturan 2026; aturan 2027 belum diumumkan/i);
+describe("note kebijakan", () => {
+  const resmi = () => cfg({ status_kebijakan: "resmi", tahun_seleksi: 2026 });
+  const PRODI = 'Di SNBT 2026, prodi dipilih saat mendaftar UTBK, sebelum tes, dan terkunci setelah "simpan permanen".';
+
+  it("belum diumumkan: aturan tahun acuan; resmi: kalimat tahun berjalan; bagian kedua tetap", () => {
+    assert.equal(catatanKebijakan(cfg()), `Note: Perhitungan memakai aturan 2026; aturan 2027 belum diumumkan. ${PRODI}`);
+    assert.equal(catatanKebijakan(resmi()), `Note: Perhitungan memakai aturan 2026. ${PRODI}`);
   });
 
-  it("tidak muncul saat resmi", () => {
-    assert.equal(bannerKebijakan(cfg({ status_kebijakan: "resmi", tahun_seleksi: 2026 })), null);
+  it("satu paragraf pendek", () => {
+    for (const teks of [catatanKebijakan(cfg()), catatanKebijakan(resmi())]) {
+      assert.ok(teks.length <= 200, String(teks.length));
+      assert.doesNotMatch(teks, /\n/);
+    }
   });
 });
 
@@ -358,6 +376,25 @@ describe("halaman hasil SNBT", () => {
     assert.doesNotMatch(html, TERLARANG);
   });
 
+  it("disclaimer identik dengan SNBP kecuali baris data, tanpa perbandingan 'sama dengan'", () => {
+    const html = renderHasil(rows);
+    assert.equal(isiDisclaimer(html), DISCLAIMER_SNBP(2026) + BARIS_DATA);
+    assert.doesNotMatch(html, /sama dengan/i);
+    for (const berkas of ["app/assessment/hasil/[id]/page.tsx", "app/assessment/hasil/[id]/HasilSnbt.tsx", "app/assessment/FormSnbt.tsx"]) {
+      assert.match(readFileSync(berkas, "utf8"), /<DisclaimerEstimasi tahunData=/, berkas);
+    }
+  });
+
+  it("note satu paragraf menggantikan banner; versi resmi memakai kalimat tahun berjalan", () => {
+    const html = renderHasil(rows);
+    assert.deepEqual(isiNote(html), [`${NOTE_DUGAAN} ${NOTE_PRODI}`]);
+    assert.ok(html.indexOf("Disclaimer: ") < html.indexOf("Note: "));
+    assert.doesNotMatch(html, /Berdasarkan aturan/);
+    const resmi = renderHasil(rows, {}, { status_kebijakan: "resmi", tahun_seleksi: 2026 });
+    assert.deepEqual(isiNote(resmi), [`Note: Perhitungan memakai aturan 2026. ${NOTE_PRODI}`]);
+    assert.doesNotMatch(resmi, /belum diumumkan/);
+  });
+
   it("teks berwarna sama dengan hasil SNBP", () => {
     const empat = [800, 1500, 2000, 4000].map((daya, i) => prodi(i + 1, { jenjang: "D4", kuota_tahun_berjalan: daya, jumlah_peminat_tahun_lalu: 10000 }));
     const html = renderHasil(empat);
@@ -382,14 +419,11 @@ describe("halaman hasil SNBT", () => {
     assert.doesNotMatch(html, /Keketatan \d|%<|Rasio:|4\.321/);
   });
 
-  it("kartu, banner, disclaimer satu kalimat, kelas, lead, dan daftar", () => {
+  it("kartu, kelas, lead, dan daftar", () => {
     const html = renderHasil(rows);
     assert.match(html, /Pilihan 1[\s\S]*S1 Jurusan 1[\s\S]*UIN Walisongo/);
     assert.match(html, /Peminat 2025[\s\S]*300/);
     assert.match(html, /Daya tampung 2026[\s\S]*100/);
-    assert.ok(html.includes(DISCLAIMER_SNBT));
-    assert.match(DISCLAIMER_SNBT, /^[^.]*sama dengan Assessment SNBP[^.]*peminat tahun lalu[^.]*daya tampung[^.]*bukan jaminan seleksi\.$/);
-    assert.match(html, /aturan 2027 belum diumumkan/);
     assert.match(html, /Kemungkinan perlu portofolio seni/);
     assert.match(html, /Intensif UTBK/);
     assert.match(html, /Kirim ke WhatsApp/);
@@ -440,8 +474,8 @@ describe("halaman hasil SNBT", () => {
       data: tampilan,
       cta: { assessmentId: uuid(500), kelasRekomendasi: [], kelasPersonal: false, isGuest: false, showDaftarCta: false, showLeadCapture: false, leadSudahTerkirim: false },
     });
-    assert.doesNotMatch(html, /Disclaimer lama|Rendah/);
-    assert.ok(html.includes(DISCLAIMER_SNBT));
+    assert.doesNotMatch(html, /Disclaimer lama|Rendah|sama dengan/);
+    assert.equal(isiDisclaimer(html), DISCLAIMER_SNBP(2026) + BARIS_DATA);
     assert.match(html, /Keketatan 33,33% - Sangat Longgar/);
     assert.match(html, /Penalaran Umum[\s\S]*700/);
   });
@@ -737,12 +771,12 @@ describe("rute dan gerbang", () => {
         "aturan", "aturanDariTahun", "jadwal", "komposisi", "maksPilihan",
         "snapshotData", "statusKebijakan", "tahunSeleksi",
       ]);
-      assert.deepEqual(Object.keys(json.konfigurasi.aturan).sort(), ["info_pendaftaran", "maks_sarjana", "pola_portofolio"]);
+      assert.deepEqual(Object.keys(json.konfigurasi.aturan).sort(), ["maks_sarjana", "pola_portofolio"]);
       assert.doesNotMatch(JSON.stringify(await halaman.muatDataHalamanAssessment()), INTERNAL);
       // Yang dikirim ke klien tetap cukup untuk merender formulir.
       const html = render("./app/assessment/FormSnbt.tsx", { konfigurasi: json.konfigurasi, options: json.options });
       assert.match(html, /Data: peminat 2025, daya tampung 2026\./);
-      assert.ok(html.includes(DISCLAIMER_SNBT));
+      assert.equal(isiDisclaimer(html), DISCLAIMER_SNBP(2026) + BARIS_DATA);
     });
 
     it("submit menyimpan rasio hitungan server tanpa kategori", async () => {

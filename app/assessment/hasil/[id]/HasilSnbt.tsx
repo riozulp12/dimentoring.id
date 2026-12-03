@@ -1,10 +1,9 @@
 /** Halaman hasil Assessment SNBT: keketatan per pilihan prodi, setata letak dengan hasil SNBP. */
-import { DISCLAIMER_SNBT } from "@/lib/assessment/snbt/konfigurasi";
 import { artiKeketatan, peminatPerKursi } from "@/lib/assessment/snbt/persaingan";
 import type { PilihanTampil, TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
 import { AccordionTerbuka, type KelasRekomendasiData } from "./AssessmentHasilAccordions";
 import { CtaDaftar, DaftarKelas } from "./CtaHasil";
-import { BingkaiHasil, BingkaiPilihan, KELAS_MAIN_HASIL, KepalaHasil, labelColorClass } from "./KartuHasil";
+import { BingkaiHasil, BingkaiPilihan, DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 
 export interface CtaHasilSnbt {
@@ -73,17 +72,13 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
       <KepalaHasil
         judul="Perkiraan tingkat persaingan"
         subjudul={`Assessment SNBT ${data.tahunSeleksi}`}
-        banner={
-          data.banner ? (
-            <p className="rounded-[20px] border border-[#081EEA] bg-[#EEF0FF] px-5 py-3 text-base font-medium text-[#081EEA]">{data.banner}</p>
-          ) : null
-        }
         disclaimer={
           <>
-            {DISCLAIMER_SNBT}
+            <DisclaimerEstimasi tahunData={snapshotData.tahun_daya_tampung} />
             <span className="block">{`Data: peminat ${snapshotData.tahun_peminat}, daya tampung ${snapshotData.tahun_daya_tampung}.`}</span>
           </>
         }
+        catatan={data.catatan}
       />
 
       <div className="flex flex-col gap-6 sm:gap-10">
