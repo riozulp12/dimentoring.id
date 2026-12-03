@@ -7,7 +7,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import { penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
 import { catatanKebijakan, type KonfigurasiForm } from "@/lib/assessment/snbt/konfigurasi";
 import type { PtnJurusanOption } from "./AssessmentSNBPForm";
-import { BlokCatatan, DisclaimerEstimasi, KotakDisclaimer } from "./hasil/[id]/KartuHasil";
+import { DisclaimerSnbt, KotakDisclaimer, KotakNote } from "./hasil/[id]/KartuHasil";
 
 const LABEL_JADWAL: Record<string, string> = {
   pendaftaran_utbk_buka: "Pendaftaran UTBK dibuka",
@@ -90,12 +90,11 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
     <section className="flex flex-col gap-6 sm:gap-8">
       <div className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-[#081EEA] sm:text-xl">Perkiraan tingkat persaingan SNBT {cfg.tahunSeleksi}</h2>
-        <p className="text-base text-[#7E7C7C]">Susun portofolio 1 sampai {cfg.maksPilihan} pilihan (ambisius, realistis, aman) sebelum mendaftar.</p>
+        <p className="text-base text-[#7E7C7C]">Susun portofolio 1 sampai {cfg.maksPilihan} pilihan sebelum mendaftar.</p>
         <KotakDisclaimer>
-          <DisclaimerEstimasi tahunData={cfg.snapshotData.tahun_daya_tampung} />
-          <span className="block">{`Data: peminat ${cfg.snapshotData.tahun_peminat}, daya tampung ${cfg.snapshotData.tahun_daya_tampung}.`}</span>
+          <DisclaimerSnbt tahunPeminat={cfg.snapshotData.tahun_peminat} tahunDayaTampung={cfg.snapshotData.tahun_daya_tampung} />
         </KotakDisclaimer>
-        <BlokCatatan>{catatanKebijakan(cfg)}</BlokCatatan>
+        <KotakNote>{catatanKebijakan(cfg)}</KotakNote>
         <p className="text-sm text-[#7E7C7C]">
           {jadwal.length > 0
             ? jadwal.map(([k, v]) => `${LABEL_JADWAL[k] ?? k}: ${v}`).join(" · ")

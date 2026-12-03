@@ -23,24 +23,41 @@ export function DisclaimerEstimasi({ tahunData }: { tahunData: number | string }
   );
 }
 
-export function KotakDisclaimer({ children }: { children: ReactNode }) {
+/** Disclaimer SNBT, dengan tahun data dari konfigurasi. */
+export function DisclaimerSnbt({ tahunPeminat, tahunDayaTampung }: { tahunPeminat: number; tahunDayaTampung: number }) {
+  return <>{`Estimasi dari data keketatan historis (peminat ${tahunPeminat}, daya tampung ${tahunDayaTampung}), bukan jaminan kelulusan.`}</>;
+}
+
+const WARNA_PESAN = {
+  kuning: { kartu: "border-[#FDD803] bg-[#FFF5BA]", teks: "text-[#988101]" },
+  biru: { kartu: "border-[#081EEA] bg-[#EEF0FF]", teks: "text-[#081EEA]" },
+};
+
+function KartuPesan({ label, warna, maskot, children }: { label: string; warna: keyof typeof WARNA_PESAN; maskot?: boolean; children: ReactNode }) {
   return (
-    <div className="flex w-full items-center gap-4 rounded-[24px] border border-[#FDD803] bg-[#FFF5BA] px-5 py-4 sm:gap-6 sm:rounded-[32px] sm:px-8">
-      <p className="min-w-0 flex-1 text-sm leading-[1.5] tracking-[-0.02em] text-[#988101] sm:text-base">
-        <span className="font-semibold">Disclaimer: </span>
+    <div className={`flex w-full items-center gap-4 rounded-[24px] border px-5 py-4 sm:gap-6 sm:rounded-[32px] sm:px-8 ${WARNA_PESAN[warna].kartu}`}>
+      <p className={`min-w-0 flex-1 text-sm leading-[1.5] tracking-[-0.02em] sm:text-base ${WARNA_PESAN[warna].teks}`}>
+        <span className="font-semibold">{`${label}: `}</span>
         {children}
       </p>
-      <Mascot variant="Guidance" alt="" className="hidden h-14 w-auto shrink-0 sm:block lg:h-16" />
+      {maskot ? <Mascot variant="Guidance" alt="" className="hidden h-14 w-auto shrink-0 sm:block lg:h-16" /> : null}
     </div>
   );
 }
 
-/** Blok catatan, mengikuti gaya bagian "Note" hasil SNBP. */
-export function BlokCatatan({ children }: { children: ReactNode }) {
+export function KotakDisclaimer({ children }: { children: ReactNode }) {
   return (
-    <div className="w-full rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white px-5 py-5 shadow-[1px_2px_4px_rgba(0,0,0,0.1)] sm:px-10 lg:px-16">
-      <p className="text-base leading-[1.5] tracking-[-0.02em] text-black sm:text-xl">{children}</p>
-    </div>
+    <KartuPesan label="Disclaimer" warna="kuning" maskot>
+      {children}
+    </KartuPesan>
+  );
+}
+
+export function KotakNote({ children }: { children: ReactNode }) {
+  return (
+    <KartuPesan label="Note" warna="biru">
+      {children}
+    </KartuPesan>
   );
 }
 
@@ -52,7 +69,7 @@ export function KepalaHasil({ judul, subjudul, disclaimer, catatan }: { judul: s
         <p className="text-base text-[#7E7C7C] sm:text-lg">{subjudul}</p>
       </div>
       <KotakDisclaimer>{disclaimer}</KotakDisclaimer>
-      {catatan ? <BlokCatatan>{catatan}</BlokCatatan> : null}
+      {catatan ? <KotakNote>{catatan}</KotakNote> : null}
     </header>
   );
 }

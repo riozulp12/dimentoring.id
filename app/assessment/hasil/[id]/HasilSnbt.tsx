@@ -3,7 +3,7 @@ import { artiKeketatan, peminatPerKursi } from "@/lib/assessment/snbt/persaingan
 import type { PilihanTampil, TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
 import { AccordionTerbuka, type KelasRekomendasiData } from "./AssessmentHasilAccordions";
 import { CtaDaftar, DaftarKelas } from "./CtaHasil";
-import { BingkaiHasil, BingkaiPilihan, DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil, labelColorClass } from "./KartuHasil";
+import { BingkaiHasil, BingkaiPilihan, DisclaimerSnbt, KELAS_MAIN_HASIL, KepalaHasil, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 
 export interface CtaHasilSnbt {
@@ -72,12 +72,7 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
       <KepalaHasil
         judul="Perkiraan tingkat persaingan"
         subjudul={`Assessment SNBT ${data.tahunSeleksi}`}
-        disclaimer={
-          <>
-            <DisclaimerEstimasi tahunData={snapshotData.tahun_daya_tampung} />
-            <span className="block">{`Data: peminat ${snapshotData.tahun_peminat}, daya tampung ${snapshotData.tahun_daya_tampung}.`}</span>
-          </>
-        }
+        disclaimer={<DisclaimerSnbt tahunPeminat={snapshotData.tahun_peminat} tahunDayaTampung={snapshotData.tahun_daya_tampung} />}
         catatan={data.catatan}
       />
 

@@ -127,8 +127,8 @@ export function bacaKonfigurasi(baris: unknown): KonfigurasiSnbt | null {
   };
 }
 
-/** Note di form dan hasil: aturan tahun mana yang dipakai, dan kapan prodi dipilih. */
+/** Isi kartu Note di form dan hasil: aturan tahun mana yang dipakai, dan kapan prodi dipilih. */
 export function catatanKebijakan(cfg: Pick<KonfigurasiSnbt, "statusKebijakan" | "aturanDariTahun" | "tahunSeleksi">): string {
-  const belum = cfg.statusKebijakan === "belum_diumumkan" ? `; aturan ${cfg.tahunSeleksi} belum diumumkan` : "";
-  return `Note: Perhitungan memakai aturan ${cfg.aturanDariTahun}${belum}. Di SNBT ${cfg.aturanDariTahun}, prodi dipilih saat mendaftar UTBK, sebelum tes, dan terkunci setelah "simpan permanen".`;
+  const belum = cfg.statusKebijakan === "belum_diumumkan" ? ` (aturan ${cfg.tahunSeleksi} belum diumumkan)` : "";
+  return `Memakai aturan ${cfg.aturanDariTahun}${belum}. Prodi dipilih saat daftar UTBK, sebelum tes.`;
 }
