@@ -8,7 +8,6 @@
 export const VERSI_MODEL = "snbt-persaingan-a1.0";
 
 export type StatusKebijakan = "resmi" | "dugaan" | "belum_diumumkan";
-export type JenisPtn = "Akademik" | "Vokasi" | "PTKIN";
 export type PenandaPortofolio = "seni" | "olahraga";
 
 export interface AturanKomposisi {
@@ -31,8 +30,11 @@ export interface AturanSnbt {
   info_pendaftaran: string;
   penjelasan_snbp: string;
   syarat_peserta: string;
-  kip: { jenis_ptn_dilarang: string[]; pesan: string };
-  pola_jenis_ptn: { PTKIN: string; Vokasi: string };
+  kip: { pesan: string };
+  /** Pola nama PTN di bawah Kementerian Agama; hanya untuk peringatan KIP Kuliah. */
+  pola_uin: string;
+  /** Lebih dari ini diblokir; komposisi lain di luar tabel cuma diperingatkan. */
+  maks_sarjana: number;
   pola_portofolio: { seni: string; olahraga: string };
 }
 
@@ -66,7 +68,6 @@ export interface KonfigurasiSnbt {
   skorMin: number;
   skorMaks: number;
   aturan: AturanSnbt;
-  tahunSnbpPenggugur: number[];
   disclaimer: string;
   snapshotData: SnapshotData;
   ambang: AmbangPersaingan;
@@ -77,9 +78,10 @@ const objek = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** Baris mentah snbt_konfigurasi -> konfigurasi; null bila bentuknya tidak bisa dipakai. */
 export function bacaKonfigurasi(baris: unknown): KonfigurasiSnbt | null {
   if (!objek(baris)) return null;
-  const { komposisi, subtes, aturan, ambang, snapshot_data: snapshot, tahun_snbp_penggugur: penggugur } = baris;
-  if (!Array.isArray(komposisi) || !Array.isArray(subtes) || !Array.isArray(penggugur)) return null;
-  if (!objek(aturan) || !objek(aturan.kip) || !objek(aturan.pola_jenis_ptn) || !objek(aturan.pola_portofolio)) return null;
+  const { komposisi, subtes, aturan, ambang, snapshot_data: snapshot } = baris;
+  if (!Array.isArray(komposisi) || !Array.isArray(subtes)) return null;
+  if (!objek(aturan) || !objek(aturan.kip) || !objek(aturan.pola_portofolio)) return null;
+  if (typeof aturan.pola_uin !== "string" || !Number.isInteger(aturan.maks_sarjana)) return null;
   if (!objek(ambang) || !objek(snapshot)) return null;
   const batas = ambang.batas;
   if (!Array.isArray(batas) || batas.length !== 3 || !batas.every((b) => typeof b === "number")) return null;
@@ -103,7 +105,6 @@ export function bacaKonfigurasi(baris: unknown): KonfigurasiSnbt | null {
     skorMin,
     skorMaks,
     aturan: aturan as unknown as AturanSnbt,
-    tahunSnbpPenggugur: penggugur as number[],
     disclaimer: String(baris.disclaimer ?? ""),
     snapshotData: snapshot as unknown as SnapshotData,
     ambang: { disetujui: ambang.disetujui === true, catatan: String(ambang.catatan ?? ""), batas: batas as [number, number, number] },

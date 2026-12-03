@@ -1,12 +1,11 @@
 /** Aturan komposisi pilihan dan atribut prodi SNBT, semuanya dibaca dari konfigurasi. Modul murni. */
-import type { JenisPtn, KonfigurasiSnbt, PenandaPortofolio } from "./konfigurasi";
+import type { KonfigurasiSnbt, PenandaPortofolio } from "./konfigurasi";
 
 const cocok = (pola: string, teks: string) => new RegExp(pola, "i").test(teks);
 
-export function jenisPtn(namaUniversitas: string, cfg: KonfigurasiSnbt): JenisPtn {
-  const nama = namaUniversitas.trim();
-  if (cocok(cfg.aturan.pola_jenis_ptn.PTKIN, nama)) return "PTKIN";
-  return cocok(cfg.aturan.pola_jenis_ptn.Vokasi, nama) ? "Vokasi" : "Akademik";
+/** Dari NAMA PTN: hanya dipakai untuk peringatan KIP Kuliah. */
+export function diBawahKemenag(namaUniversitas: string, cfg: KonfigurasiSnbt): boolean {
+  return cocok(cfg.aturan.pola_uin, namaUniversitas.trim());
 }
 
 /** Penanda dari NAMA prodi: petunjuk untuk dicek ulang, bukan data resmi. */
@@ -41,18 +40,13 @@ export function validasiKomposisi(pilihan: PilihanDiperiksa[], cfg: KonfigurasiS
   const sarjana = pilihan.filter((p) => p.jenjang === "S1").length;
   const d3 = pilihan.filter((p) => p.jenjang === "D3").length;
   const vokasi = n - sarjana;
-  const sah = cfg.komposisi.some(
+  const sesuaiTabel = cfg.komposisi.some(
     (a) => a.jumlah === n && (a.bebas === true || (a.sarjana === sarjana && a.vokasi === vokasi && d3 >= (a.min_d3 ?? 0))),
   );
-  if (!sah) {
-    const daftar = cfg.komposisi
-      .filter((a) => a.jumlah === n)
-      .map((a) => `${a.sarjana} Sarjana + ${a.vokasi} vokasi${a.min_d3 ? ` (minimal ${a.min_d3} D3)` : ""}`);
-    galat.push(
-      daftar.length > 0
-        ? `Komposisi ${n} pilihan belum sesuai. Yang diperbolehkan: ${daftar.join("; ")}.`
-        : `Komposisi ${n} pilihan tidak diperbolehkan.`,
-    );
+  if (sarjana > cfg.aturan.maks_sarjana) {
+    galat.push(`Paling banyak ${cfg.aturan.maks_sarjana} pilihan Sarjana (S1) dalam satu pendaftaran.`);
+  } else if (!sesuaiTabel) {
+    peringatan.push(`Komposisi ${n} pilihan ini tampaknya tidak sesuai aturan ${cfg.aturanDariTahun}, cek panduan resmi SNPMB.`);
   }
 
   const ptn = pilihan.map((p) => p.namaUniversitas.trim().toLowerCase());

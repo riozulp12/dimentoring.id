@@ -1,6 +1,6 @@
 /** Body formulir SNBT -> baris yang disimpan (RPC simpan_assessment_snbt). Modul murni. */
-import { jenisPtn, penandaPortofolio, validasiKomposisi } from "./aturan";
-import { VERSI_MODEL, type JenisPtn, type KonfigurasiSnbt, type PenandaPortofolio } from "./konfigurasi";
+import { diBawahKemenag, penandaPortofolio, validasiKomposisi } from "./aturan";
+import { VERSI_MODEL, type KonfigurasiSnbt, type PenandaPortofolio } from "./konfigurasi";
 import { kategoriPersaingan, type Kategori } from "./persaingan";
 import { validasiSkor, type BarisSkor } from "./skor";
 
@@ -32,7 +32,7 @@ export interface BarisPilihanSnbt {
   nama_universitas: string;
   nama_jurusan: string;
   jenjang: string;
-  jenis_ptn: JenisPtn;
+  terindikasi_kemenag: boolean;
   penanda_portofolio: PenandaPortofolio | null;
   rumpun: string | null;
   peminat: number | null;
@@ -52,6 +52,7 @@ export interface BarisSnbt {
   tahun_seleksi: number;
   status_peserta: StatusPeserta;
   pernah_snbp: boolean;
+  sedang_snbp: boolean;
   daftar_kip: boolean;
   /** Baris snbt_konfigurasi persis saat disubmit, supaya hasil lama tampil apa adanya. */
   konfigurasi_snapshot: Record<string, unknown>;
@@ -79,7 +80,6 @@ export function konfigurasiKeBaris(cfg: KonfigurasiSnbt): Record<string, unknown
     skor_min: cfg.skorMin,
     skor_maks: cfg.skorMaks,
     aturan: cfg.aturan,
-    tahun_snbp_penggugur: cfg.tahunSnbpPenggugur,
     disclaimer: cfg.disclaimer,
     snapshot_data: cfg.snapshotData,
     ambang: cfg.ambang,
@@ -104,7 +104,7 @@ export function susunPengajuan(
 ): { ok: true; data: DataPengajuan } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
   if (!(STATUS_PESERTA as readonly unknown[]).includes(b.statusPeserta)) return { ok: false, error: "Pilih status peserta dulu." };
-  if (typeof b.pernahSnbp !== "boolean") return { ok: false, error: "Jawab pertanyaan soal SNBP dulu." };
+  if (typeof b.pernahSnbp !== "boolean" || typeof b.sedangSnbp !== "boolean") return { ok: false, error: "Jawab pertanyaan soal SNBP dulu." };
   if (typeof b.daftarKip !== "boolean") return { ok: false, error: "Jawab pertanyaan soal KIP Kuliah dulu." };
 
   const ids = idPilihan(b);
@@ -132,7 +132,7 @@ export function susunPengajuan(
       nama_universitas: p.nama_universitas,
       nama_jurusan: p.nama_jurusan,
       jenjang: p.jenjang,
-      jenis_ptn: jenisPtn(p.nama_universitas, cfg),
+      terindikasi_kemenag: diBawahKemenag(p.nama_universitas, cfg),
       penanda_portofolio: penandaPortofolio(p.nama_jurusan, cfg),
       rumpun: p.rumpun,
       peminat,
@@ -151,6 +151,7 @@ export function susunPengajuan(
     tahun_seleksi: cfg.tahunSeleksi,
     status_peserta: b.statusPeserta as StatusPeserta,
     pernah_snbp: b.pernahSnbp,
+    sedang_snbp: b.sedangSnbp,
     daftar_kip: b.daftarKip,
     konfigurasi_snapshot: konfigurasiKeBaris(cfg),
   };
@@ -161,6 +162,7 @@ export function susunPengajuan(
       inputData: {
         statusPeserta: snbt.status_peserta,
         pernahSnbp: snbt.pernah_snbp,
+        sedangSnbp: snbt.sedang_snbp,
         daftarKip: snbt.daftar_kip,
         pilihan: ids,
         skor: skor.skor,

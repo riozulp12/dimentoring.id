@@ -27,10 +27,10 @@ export function susunTampilanHasil(snbt: BarisSnbt, pilihan: BarisPilihanSnbt[],
     .map((p) => ({ ...p, rasio: p.rasio === null ? null : Number(p.rasio) }));
 
   const peringatan: string[] = [];
-  if (snbt.pernah_snbp) peringatan.push(cfg.aturan.penjelasan_snbp);
+  if (snbt.pernah_snbp || snbt.sedang_snbp) peringatan.push(cfg.aturan.penjelasan_snbp);
   if (snbt.status_peserta === "di_luar") peringatan.push(`${cfg.aturan.syarat_peserta} Kamu tetap bisa melihat informasi di halaman ini.`);
   if (snbt.daftar_kip) {
-    const dilarang = urut.filter((p) => cfg.aturan.kip.jenis_ptn_dilarang.includes(p.jenis_ptn));
+    const dilarang = urut.filter((p) => p.terindikasi_kemenag);
     peringatan.push(
       dilarang.length > 0
         ? `${cfg.aturan.kip.pesan} Pilihan yang terdampak: ${dilarang.map((p) => `${p.nama_jurusan} (${p.nama_universitas})`).join(", ")}.`

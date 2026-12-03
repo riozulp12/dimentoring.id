@@ -1,7 +1,7 @@
 /** Halaman hasil Assessment SNBT: perkiraan tingkat persaingan per pilihan prodi. */
 import type { ReactNode } from "react";
 import Mascot from "@/components/ui/Mascot";
-import { LABEL_KATEGORI, type Kategori } from "@/lib/assessment/snbt/persaingan";
+import { LABEL_KATEGORI, peminatPerKursi, type Kategori } from "@/lib/assessment/snbt/persaingan";
 import type { BarisPilihanSnbt } from "@/lib/assessment/snbt/pengajuan";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
 import type { KelasRekomendasiData } from "./AssessmentHasilAccordions";
@@ -49,7 +49,6 @@ function KartuProdi({ p, aktif }: { p: BarisPilihanSnbt; aktif: boolean }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <span className={chip}>Jenjang {p.jenjang}</span>
-        <span className={chip}>PTN {p.jenis_ptn}</span>
         {p.rumpun ? <span className={`${chip} capitalize`}>{p.rumpun}</span> : null}
         {p.penanda_portofolio ? (
           <span className={chip}>Kemungkinan perlu portofolio {p.penanda_portofolio}, cek di laman SNPMB</span>
@@ -74,6 +73,7 @@ function KartuProdi({ p, aktif }: { p: BarisPilihanSnbt; aktif: boolean }) {
           <dd className="text-xl font-semibold text-black">{angka(p.daya_tampung)}</dd>
         </div>
       </dl>
+      {p.rasio !== null ? <p className="text-base text-black">Rasio: {peminatPerKursi(p.rasio)}</p> : null}
       {p.skor_diterima_kosong ? <p className="text-sm text-[#7E7C7C]">Skor diterima: Tidak dipublikasikan panitia</p> : null}
     </article>
   );
@@ -98,7 +98,7 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
               {data.disclaimer}
             </p>
             <p>
-              Data: peminat {snapshotData.tahun_peminat}, daya tampung {snapshotData.tahun_daya_tampung}. {snapshotData.definisi_peminat}
+              Data: peminat {snapshotData.tahun_peminat}, daya tampung {snapshotData.tahun_daya_tampung}.
             </p>
           </div>
           <Mascot variant="Guidance" alt="" className="hidden h-14 w-auto shrink-0 sm:block" />
@@ -117,11 +117,16 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
       ) : null}
 
       <Bagian judul="Pilihan program studimu">
-        <p className="text-sm text-[#7E7C7C]">
-          {data.klasifikasiAktif
-            ? "Kategori persaingan adalah klasifikasi Dimentoring, bukan istilah resmi SNPMB."
-            : "Kategori belum ditampilkan karena batas klasifikasinya masih kami tinjau. Angka peminat dan daya tampung ditampilkan apa adanya."}
-        </p>
+        <div className="flex flex-col gap-1 text-sm text-[#7E7C7C]">
+          <p>
+            Kategori persaingan adalah klasifikasi Dimentoring dibanding seluruh prodi SNBT (persentil rasio peminat per kursi), bukan
+            istilah resmi SNPMB.
+          </p>
+          <p>Peminat dihitung dari semua pilihan siswa, bukan siswa unik.</p>
+          {data.klasifikasiAktif ? null : (
+            <p>Kategori belum ditampilkan karena batas klasifikasinya masih kami tinjau. Angka peminat dan daya tampung ditampilkan apa adanya.</p>
+          )}
+        </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {data.pilihan.map((p) => (
             <KartuProdi key={p.urutan} p={p} aktif={data.klasifikasiAktif} />

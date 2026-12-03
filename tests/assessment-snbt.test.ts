@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import { before, beforeEach, describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
-import { jenisPtn, penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
+import { diBawahKemenag, penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
 import { bacaKonfigurasi, bannerKebijakan, VERSI_MODEL, type KonfigurasiSnbt } from "@/lib/assessment/snbt/konfigurasi";
 import { susunPengajuan, type ProdiRow } from "@/lib/assessment/snbt/pengajuan";
-import { kategoriPersaingan, ringkasanPortofolio } from "@/lib/assessment/snbt/persaingan";
+import { kategoriPersaingan, peminatPerKursi, ringkasanPortofolio } from "@/lib/assessment/snbt/persaingan";
 import { susunTampilanHasil } from "@/lib/assessment/snbt/tampilan";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 
@@ -53,13 +53,13 @@ function barisKonfigurasi(ubah: Row = {}): Row {
     skor_maks: "1000",
     aturan: {
       info_pendaftaran: "Prodi dipilih saat pendaftaran UTBK, sebelum tes.",
-      penjelasan_snbp: "Lulusan SNBP tidak boleh ikut SNBT.",
+      penjelasan_snbp: "Aturan lulusan SNBP tidak boleh ikut SNBT resmi untuk 2026; tahun berikutnya belum diverifikasi.",
       syarat_peserta: "Siswa tahun terakhir atau lulusan paling lama 3 tahun terakhir.",
-      kip: { jenis_ptn_dilarang: ["PTKIN"], pesan: "KIP Kuliah tidak bisa dipakai di PTN Kementerian Agama (UIN)." },
-      pola_jenis_ptn: { PTKIN: "^(UIN|IAIN|STAIN)\\b", Vokasi: "^Politeknik\\b" },
+      kip: { pesan: "KIP Kuliah tidak bisa dipakai di PTN Kementerian Agama (UIN)." },
+      pola_uin: "^(UIN|IAIN|STAIN)\\b",
+      maks_sarjana: 2,
       pola_portofolio: { seni: "\\b(seni|musik|tari|teater|kriya)\\b", olahraga: "olahraga|jasmani" },
     },
-    tahun_snbp_penggugur: [2024, 2025, 2026],
     disclaimer: "Klasifikasi Dimentoring, bukan istilah resmi SNPMB.",
     snapshot_data: {
       tahun_daya_tampung: 2026,
@@ -100,6 +100,7 @@ const pilihanJenjang = (...jenjang: string[]) =>
 const badan = (ids: string[], ubah: Row = {}) => ({
   statusPeserta: "siswa_akhir",
   pernahSnbp: false,
+  sedangSnbp: false,
   daftarKip: false,
   pilihan: ids.map((ptnJurusanId) => ({ ptnJurusanId })),
   skor: [],
@@ -113,7 +114,8 @@ function ajukan(rows: ProdiRow[], ubah: Row = {}, konfig = cfg()) {
 }
 
 describe("komposisi pilihan", () => {
-  const galat = (...jenjang: string[]) => validasiKomposisi(pilihanJenjang(...jenjang), cfg()).galat;
+  const periksa = (...jenjang: string[]) => validasiKomposisi(pilihanJenjang(...jenjang), cfg());
+  const galat = (...jenjang: string[]) => periksa(...jenjang).galat;
 
   it("1-2 pilihan bebas", () => {
     for (const j of [["S1"], ["D3"], ["S1", "S1"], ["D4", "D4"], ["S1", "D3"]]) assert.deepEqual(galat(...j), [], j.join());
@@ -125,10 +127,18 @@ describe("komposisi pilihan", () => {
     }
   });
 
-  it("4 vokasi tanpa D3 ditolak; 2 Sarjana + 2 D4 juga (wajib minimal 1 D3)", () => {
-    assert.equal(galat("D4", "D4", "D4", "D4").length, 1);
-    assert.equal(galat("S1", "S1", "D4", "D4").length, 1);
-    assert.equal(galat("D4", "D4", "D4").length, 1);
+  it("4 vokasi tanpa Sarjana dan kombinasi belum terverifikasi hanya peringatan", () => {
+    for (const j of [
+      ["D4", "D4", "D4", "D4"],
+      ["D4", "D4", "D4", "D3"],
+      ["S1", "S1", "D4", "D4"],
+      ["D4", "D4", "D4"],
+    ]) {
+      const h = periksa(...j);
+      assert.deepEqual(h.galat, [], j.join());
+      assert.equal(h.peringatan.length, 1, j.join());
+      assert.match(h.peringatan[0], /tampaknya tidak sesuai aturan 2026, cek panduan resmi SNPMB/i);
+    }
   });
 
   it("kombinasi sah lolos", () => {
@@ -139,8 +149,13 @@ describe("komposisi pilihan", () => {
       ["S1", "S1", "D4", "D3"],
       ["S1", "D4", "D4", "D3"],
     ]) {
-      assert.deepEqual(galat(...j), [], j.join());
+      assert.deepEqual(periksa(...j), { galat: [], peringatan: [] }, j.join());
     }
+  });
+
+  it("komposisi hanya melihat jenjang, bukan nama PTN", () => {
+    const p = pilihanJenjang("S1", "S1", "S1").map((x, i) => ({ ...x, namaUniversitas: `Politeknik ${i}` }));
+    assert.equal(validasiKomposisi(p, cfg()).galat.length, 1);
   });
 
   it("nol, lebih dari maksimum, dan prodi kembar ditolak", () => {
@@ -159,10 +174,9 @@ describe("komposisi pilihan", () => {
     assert.equal(h.peringatan.length, 1);
   });
 
-  it("jenis PTN dan penanda portofolio dibaca dari pola di konfigurasi", () => {
-    assert.equal(jenisPtn("UIN Walisongo", cfg()), "PTKIN");
-    assert.equal(jenisPtn("Politeknik Negeri Bali", cfg()), "Vokasi");
-    assert.equal(jenisPtn("Universitas Indonesia", cfg()), "Akademik");
+  it("indikasi UIN dan penanda portofolio dibaca dari pola di konfigurasi", () => {
+    assert.equal(diBawahKemenag("UIN Walisongo", cfg()), true);
+    assert.equal(diBawahKemenag("Universitas Indonesia", cfg()), false);
     assert.equal(penandaPortofolio("PENDIDIKAN SENI TARI", cfg()), "seni");
     assert.equal(penandaPortofolio("PENDIDIKAN JASMANI", cfg()), "olahraga");
     assert.equal(penandaPortofolio("KESEKRETARIATAN", cfg()), null);
@@ -254,6 +268,44 @@ describe("skor opsional", () => {
   });
 });
 
+describe("gerbang SNBP", () => {
+  const rows = [prodi(1)];
+
+  it("dua jawaban wajib dan tersimpan terpisah", () => {
+    assert.equal(susunPengajuan(badan([rows[0].id], { sedangSnbp: undefined }), cfg(), rows).ok, false);
+    const d = ajukan(rows, { sedangSnbp: true });
+    assert.equal(d.snbt.pernah_snbp, false);
+    assert.equal(d.snbt.sedang_snbp, true);
+  });
+
+  it("penjelasan muncul sekali di hasil bila salah satu jawabannya ya", () => {
+    const jumlah = (ubah: Row) => {
+      const d = ajukan(rows, ubah);
+      return susunTampilanHasil(d.snbt, d.pilihan, d.skor)?.peringatan.filter((p) => /lulusan SNBP/.test(p)).length;
+    };
+    assert.equal(jumlah({}), 0);
+    assert.equal(jumlah({ pernahSnbp: true }), 1);
+    assert.equal(jumlah({ sedangSnbp: true }), 1);
+    assert.equal(jumlah({ pernahSnbp: true, sedangSnbp: true }), 1);
+  });
+
+  it("form menanyakan tanpa rentang tahun", () => {
+    const html = render("./app/assessment/FormSnbt.tsx", { konfigurasi: cfg(), options: [] });
+    assert.match(html, /Pernah lolos SNBP \(tahun berapa pun\)\?/);
+    assert.match(html, /Sedang mengikuti SNBP tahun ini\?/);
+    assert.doesNotMatch(html, /SNBP 20\d\d/);
+  });
+});
+
+describe("rasio per kursi", () => {
+  it("dibulatkan tanpa menjadi nol", () => {
+    assert.equal(peminatPerKursi(22.5), "sekitar 23 peminat per 1 kursi");
+    assert.equal(peminatPerKursi(3), "sekitar 3 peminat per 1 kursi");
+    assert.equal(peminatPerKursi(1.82), "sekitar 1,8 peminat per 1 kursi");
+    assert.equal(peminatPerKursi(0.01), "kurang dari 0,1 peminat per 1 kursi");
+  });
+});
+
 describe("banner kebijakan", () => {
   it("muncul saat status belum diumumkan", () => {
     assert.match(bannerKebijakan(cfg()) ?? "", /berdasarkan aturan 2026; aturan 2027 belum diumumkan/i);
@@ -318,12 +370,29 @@ describe("halaman hasil SNBT", () => {
     assert.match(html, /Tidak dipublikasikan panitia/);
     assert.match(html, /aturan 2027 belum diumumkan/);
     assert.match(html, /bukan istilah resmi SNPMB/);
-    assert.match(html, /Lulusan SNBP tidak boleh ikut SNBT/);
+    assert.match(html, /lulusan SNBP tidak boleh ikut SNBT/);
     assert.match(html, /Kementerian Agama/);
     assert.match(html, /Intensif UTBK/);
     assert.match(html, /Kirim ke WhatsApp/);
     assert.match(html, /\/daftar\?pending_assessment=/);
     assert.match(html, /Target/);
+  });
+
+  it("klasifikasi dibanding seluruh prodi, rasio per kursi, dan catatan peminat", () => {
+    for (const disetujui of [true, false]) {
+      const html = renderHasil(rows, {}, { ambang: { disetujui, catatan: "", batas: [2, 5, 10] } });
+      assert.doesNotMatch(html, TERLARANG);
+      assert.match(html, /klasifikasi Dimentoring dibanding seluruh prodi SNBT \(persentil rasio/);
+      assert.equal(html.match(/sekitar 3 peminat per 1 kursi/g)?.length, 1);
+      assert.equal(html.match(/Peminat dihitung dari semua pilihan siswa, bukan siswa unik\./g)?.length, 1);
+    }
+  });
+
+  it("komposisi belum terverifikasi tampil sebagai peringatan di hasil, tanpa jenis PTN", () => {
+    const html = renderHasil([1, 2, 3, 4].map((n) => prodi(n, { jenjang: "D4" })));
+    assert.match(html, /tampaknya tidak sesuai aturan 2026/);
+    assert.doesNotMatch(html, TERLARANG);
+    assert.doesNotMatch(html, /PTN (Akademik|Vokasi|PTKIN)/);
   });
 
   it("ambang belum disetujui: tidak ada kategori yang tampil", () => {

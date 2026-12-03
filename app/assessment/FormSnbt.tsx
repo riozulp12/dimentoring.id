@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import InputField from "@/components/ui/InputField";
 import SearchableSelect from "@/components/ui/SearchableSelect";
-import { jenisPtn, penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
+import { diBawahKemenag, penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
 import { bannerKebijakan, type KonfigurasiSnbt } from "@/lib/assessment/snbt/konfigurasi";
 import { LABEL_STATUS_PESERTA, STATUS_PESERTA, type StatusPeserta } from "@/lib/assessment/snbt/pengajuan";
 import { JENIS_SUMBER, LABEL_SUMBER, type JenisSumber } from "@/lib/assessment/snbt/skor";
@@ -72,6 +72,7 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
   const router = useRouter();
   const [status, setStatus] = useState<StatusPeserta | "">("");
   const [snbp, setSnbp] = useState<"ya" | "tidak" | "">("");
+  const [sedangSnbp, setSedangSnbp] = useState<"ya" | "tidak" | "">("");
   const [kip, setKip] = useState<"ya" | "tidak" | "">("");
   const [slot, setSlot] = useState<Slot[]>([KOSONG]);
   const [skor, setSkor] = useState<Record<string, { nilai: string; sumber: JenisSumber | "" }>>({});
@@ -101,7 +102,7 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
     return !s.sumber || !Number.isFinite(n) || n < cfg.skorMin || n > cfg.skorMaks;
   });
 
-  const lengkap = status !== "" && snbp !== "" && kip !== "" && komposisi !== null && komposisi.galat.length === 0 && !skorSalah;
+  const lengkap = status !== "" && snbp !== "" && sedangSnbp !== "" && kip !== "" && komposisi !== null && komposisi.galat.length === 0 && !skorSalah;
 
   const ubahSlot = (i: number, baru: Slot) => setSlot((lama) => lama.map((s, j) => (j === i ? baru : s)));
   const ubahSkor = (kode: string, ubah: Partial<{ nilai: string; sumber: JenisSumber | "" }>) =>
@@ -119,6 +120,7 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
         body: JSON.stringify({
           statusPeserta: status,
           pernahSnbp: snbp === "ya",
+          sedangSnbp: sedangSnbp === "ya",
           daftarKip: kip === "ya",
           pilihan: slot.map((s) => ({ ptnJurusanId: s.ptnJurusanId })),
           skor: isianSkor.filter((s) => s.nilai.trim() !== "").map((s) => ({ subtes: s.kode, sumber: s.sumber, skor: Number(s.nilai) })),
@@ -139,7 +141,6 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
 
   const banner = bannerKebijakan(cfg);
   const jadwal = Object.entries(cfg.jadwal).filter(([, v]) => v);
-  const tahunSnbp = cfg.tahunSnbpPenggugur;
 
   return (
     <section className="flex flex-col gap-6 sm:gap-8">
@@ -172,12 +173,13 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
         {status === "di_luar" ? <p className={kotakPeringatan}>{cfg.aturan.syarat_peserta} Kamu tetap bisa melihat informasi.</p> : null}
         <PilihanRadio
           nama="pernah-snbp"
-          tanya={`Pernah atau akan diterima lewat SNBP ${Math.min(...tahunSnbp)}-${Math.max(...tahunSnbp)}?`}
+          tanya="Pernah lolos SNBP (tahun berapa pun)?"
           opsi={YA_TIDAK}
           nilai={snbp}
           onPilih={setSnbp}
         />
-        {snbp === "ya" ? <p className={kotakPeringatan}>{cfg.aturan.penjelasan_snbp} Kamu tetap boleh melihat informasi.</p> : null}
+        <PilihanRadio nama="sedang-snbp" tanya="Sedang mengikuti SNBP tahun ini?" opsi={YA_TIDAK} nilai={sedangSnbp} onPilih={setSedangSnbp} />
+        {snbp === "ya" || sedangSnbp === "ya" ? <p className={kotakPeringatan}>{cfg.aturan.penjelasan_snbp} Kamu tetap boleh melihat informasi.</p> : null}
         <PilihanRadio nama="daftar-kip" tanya="Akan mendaftar KIP Kuliah?" opsi={YA_TIDAK} nilai={kip} onPilih={setKip} />
         <p className={kip === "ya" ? kotakPeringatan : "text-sm text-[#7E7C7C]"}>{cfg.aturan.kip.pesan}</p>
       </Kartu>
@@ -219,7 +221,8 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
               />
               {dipilih ? (
                 <p className="text-sm text-[#555]">
-                  Jenjang {dipilih.jenjang} · PTN {jenisPtn(dipilih.universitas, cfg)}
+                  Jenjang {dipilih.jenjang}
+                  {kip === "ya" && diBawahKemenag(dipilih.universitas, cfg) ? " · tampaknya di bawah Kementerian Agama, cek aturan KIP Kuliah" : ""}
                   {portofolio ? ` · kemungkinan perlu portofolio ${portofolio}` : ""}
                 </p>
               ) : null}
