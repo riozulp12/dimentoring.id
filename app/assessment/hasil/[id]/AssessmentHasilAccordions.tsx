@@ -4,9 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
-import Mascot from "@/components/ui/Mascot";
 import LencanaSegera from "@/components/ui/LencanaSegera";
 import { CtaDaftar, DaftarKelas } from "./CtaHasil";
+import { BingkaiHasil, BingkaiPilihan } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 
 export interface PilihanCardData {
@@ -138,6 +138,16 @@ function AccordionSection({
   );
 }
 
+/** Bagian yang bisa ditutup, awalnya terbuka; untuk halaman yang dirender server. */
+export function AccordionTerbuka({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <AccordionSection title={title} open={open} onToggle={() => setOpen((v) => !v)}>
+      {children}
+    </AccordionSection>
+  );
+}
+
 function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData; label: string; keterangan?: string }) {
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
@@ -189,15 +199,7 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
 
 function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: string }) {
   return (
-    <div className="relative flex flex-col items-center gap-3 overflow-hidden rounded-[20px] border border-[#CAC9C9] bg-white py-6 pl-8 pr-6 sm:gap-4 sm:py-8 sm:pl-10 sm:pr-8">
-      <div className="absolute inset-y-0 left-0 w-[6px] rounded-l-[20px] bg-[#081EEA]" />
-      <span className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">{label}</span>
-      <p className="text-center text-base tracking-[-0.02em] text-black sm:text-lg">
-        {pilihan.jenjang} {pilihan.namaJurusan}
-      </p>
-      <p className="text-center text-xl font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-2xl">
-        {pilihan.namaUniversitas}
-      </p>
+    <BingkaiPilihan label={label} jenjang={pilihan.jenjang} namaJurusan={pilihan.namaJurusan} namaUniversitas={pilihan.namaUniversitas}>
       <div className="mt-2 flex w-full items-start justify-center gap-10 sm:gap-16">
         <div className="flex flex-col items-center gap-1 sm:gap-2">
           <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
@@ -230,16 +232,15 @@ function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: 
           Peminat Tahun Lalu: <span className="font-medium text-black">{formatCount(pilihan.jumlahPeminatTahunLalu)}</span>
         </p>
       </div>
-    </div>
+    </BingkaiPilihan>
   );
 }
 
 function MainResultCard({ data }: { data: AssessmentHasilData }) {
-  const columns = data.hasilPrediksi.length;
-
   return (
-    <div className="relative w-full rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white px-5 py-8 shadow-[1px_2px_4px_rgba(0,0,0,0.1)] sm:px-10 sm:py-10 lg:px-16">
-      <div className="flex flex-col items-center gap-6 text-center sm:gap-8">
+    <BingkaiHasil
+      jumlah={data.hasilPrediksi.length}
+      pengantar={
         <div className="flex flex-col items-center gap-2">
           <p className="text-sm font-medium text-[#7E7C7C] sm:text-lg">
             Berdasarkan perhitungan, berikut hasil untuk nilai kamu
@@ -254,28 +255,16 @@ function MainResultCard({ data }: { data: AssessmentHasilData }) {
             </p>
           </div>
         </div>
-
-        <div
-          className={`grid w-full grid-cols-1 gap-6 sm:gap-8 ${
-            columns === 2 ? "sm:grid-cols-2" : "sm:max-w-xl"
-          }`}
-        >
-          {data.hasilPrediksi.map((pilihan) => (
-            <MainPilihanCard
-              key={pilihan.urutanPilihan}
-              pilihan={pilihan}
-              label={`Pilihan ${pilihan.urutanPilihan}`}
-            />
-          ))}
-        </div>
-      </div>
-
-      <Mascot
-        variant="Guidance"
-        alt=""
-        className="pointer-events-none absolute -right-3 -bottom-4 hidden h-28 w-auto select-none sm:block sm:h-32 lg:h-36"
-      />
-    </div>
+      }
+    >
+      {data.hasilPrediksi.map((pilihan) => (
+        <MainPilihanCard
+          key={pilihan.urutanPilihan}
+          pilihan={pilihan}
+          label={`Pilihan ${pilihan.urutanPilihan}`}
+        />
+      ))}
+    </BingkaiHasil>
   );
 }
 

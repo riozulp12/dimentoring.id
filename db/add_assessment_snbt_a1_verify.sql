@@ -1,4 +1,4 @@
--- Verifikasi db/add_assessment_snbt_a1.sql — HANYA BACA (SELECT saja). Jalankan SATU PER SATU.
+-- Verifikasi db/add_assessment_snbt_a1.sql dan _patch1.sql — HANYA BACA (SELECT saja). Jalankan SATU PER SATU.
 
 -- ---- KUERI 1: tabel baru + RLS. Harapan: 4 baris, rowsecurity = true ----
 SELECT tablename, rowsecurity FROM pg_tables
@@ -21,10 +21,11 @@ SELECT r AS peran, has_function_privilege(r, 'simpan_assessment_snbt(jsonb,jsonb
 -- ---- KUERI 5: sumber lead. Harapan: definisi memuat assessment_snbp dan assessment_snbt ----
 SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'leads_sumber_valid';
 
--- ---- KUERI 6: konfigurasi. Harapan: 2026 resmi aktif=false; 2027 belum_diumumkan aktif=true; disetujui=false; disclaimer_benar=true ----
+-- ---- KUERI 6: konfigurasi. Harapan: 2026 resmi aktif=false; 2027 belum_diumumkan aktif=true; disetujui=false; disclaimer_benar=true; aturan_snbp_benar=true ----
 SELECT tahun_seleksi, versi, aktif, status_kebijakan, aturan_dari_tahun,
        ambang->>'disetujui' AS disetujui, ambang->'batas' AS batas, jadwal,
-       disclaimer LIKE '%daya tampung pada tahun data yang tertera%' AS disclaimer_benar
+       disclaimer = 'Keketatan dihitung dari peminat tahun lalu dibanding daya tampung. Ini perkiraan Dimentoring, bukan jaminan hasil seleksi.' AS disclaimer_benar,
+       aturan->>'penjelasan_snbp' = 'Lulusan SNBP tidak boleh ikut SNBT (aturan resmi 2026).' AS aturan_snbp_benar
   FROM snbt_konfigurasi ORDER BY tahun_seleksi;
 
 -- ---- KUERI 7: kelengkapan data SNBT di ptn_jurusan (pembanding CSV: 4930 baris, 0 kosong) ----
@@ -48,3 +49,9 @@ SELECT count(*) AS prodi,
 -- konfigurasi_snapshot, created_at ----
 SELECT string_agg(column_name, ', ' ORDER BY ordinal_position) AS kolom
   FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'assessment_snbt';
+
+-- ---- KUERI 10: patch 1. Harapan: is_nullable = YES, fungsi_patch = true (hak EXECUTE: KUERI 4) ----
+SELECT is_nullable,
+       position('jsonb_typeof(p_skor)' IN pg_get_functiondef('simpan_assessment_snbt(jsonb,jsonb,jsonb,jsonb)'::regprocedure)) > 0 AS fungsi_patch
+  FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = 'assessment_snbt' AND column_name = 'status_peserta';

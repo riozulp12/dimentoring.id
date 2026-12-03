@@ -2,16 +2,6 @@
 import { diBawahKemenag, penandaPortofolio, validasiKomposisi } from "./aturan";
 import { VERSI_MODEL, type KonfigurasiSnbt, type PenandaPortofolio } from "./konfigurasi";
 import { kategoriPersaingan, type Kategori } from "./persaingan";
-import { validasiSkor, type BarisSkor } from "./skor";
-
-export const STATUS_PESERTA = ["siswa_akhir", "lulusan_3_tahun", "di_luar"] as const;
-export type StatusPeserta = (typeof STATUS_PESERTA)[number];
-
-export const LABEL_STATUS_PESERTA: Record<StatusPeserta, string> = {
-  siswa_akhir: "Siswa tahun terakhir",
-  lulusan_3_tahun: "Lulusan, paling lama 3 tahun terakhir",
-  di_luar: "Lulus lebih lama dari itu",
-};
 
 /** Baris ptn_jurusan jalur snbt yang dipakai. */
 export interface ProdiRow {
@@ -50,7 +40,6 @@ export interface BarisSnbt {
   versi_konfigurasi: number;
   versi_model: string;
   tahun_seleksi: number;
-  status_peserta: StatusPeserta;
   /** Baris snbt_konfigurasi persis saat disubmit, supaya hasil lama tampil apa adanya. */
   konfigurasi_snapshot: Record<string, unknown>;
 }
@@ -59,7 +48,6 @@ export interface DataPengajuan {
   inputData: Record<string, unknown>;
   snbt: BarisSnbt;
   pilihan: BarisPilihanSnbt[];
-  skor: BarisSkor[];
 }
 
 export function konfigurasiKeBaris(cfg: KonfigurasiSnbt): Record<string, unknown> {
@@ -99,10 +87,7 @@ export function susunPengajuan(
   cfg: KonfigurasiSnbt,
   prodi: ProdiRow[],
 ): { ok: true; data: DataPengajuan } | { ok: false; error: string } {
-  const b = (body ?? {}) as Record<string, unknown>;
-  if (!(STATUS_PESERTA as readonly unknown[]).includes(b.statusPeserta)) return { ok: false, error: "Pilih status peserta dulu." };
-
-  const ids = idPilihan(b);
+  const ids = idPilihan(body);
   if (!ids) return { ok: false, error: `Pilih 1 sampai ${cfg.maksPilihan} program studi.` };
   // Hanya baris tahun data konfigurasi: tahun di header dan kartu hasil tidak boleh berbeda.
   const perId = new Map(prodi.filter((p) => p.tahun_data === cfg.snapshotData.tahun_daya_tampung).map((p) => [p.id, p]));
@@ -111,13 +96,10 @@ export function susunPengajuan(
   const urut = terpilih as ProdiRow[];
 
   const komposisi = validasiKomposisi(
-    urut.map((p) => ({ id: p.id, jenjang: p.jenjang, namaUniversitas: p.nama_universitas, namaJurusan: p.nama_jurusan })),
+    urut.map((p) => ({ id: p.id, jenjang: p.jenjang })),
     cfg,
   );
   if (komposisi.galat.length > 0) return { ok: false, error: komposisi.galat.join(" ") };
-
-  const skor = validasiSkor(b.skor, cfg);
-  if (!skor.ok) return skor;
 
   const pilihan = urut.map((p, i): BarisPilihanSnbt => {
     const peminat = positif(p.jumlah_peminat_tahun_lalu);
@@ -145,21 +127,8 @@ export function susunPengajuan(
     versi_konfigurasi: cfg.versi,
     versi_model: VERSI_MODEL,
     tahun_seleksi: cfg.tahunSeleksi,
-    status_peserta: b.statusPeserta as StatusPeserta,
     konfigurasi_snapshot: konfigurasiKeBaris(cfg),
   };
 
-  return {
-    ok: true,
-    data: {
-      inputData: {
-        statusPeserta: snbt.status_peserta,
-        pilihan: ids,
-        skor: skor.skor,
-      },
-      snbt,
-      pilihan,
-      skor: skor.skor,
-    },
-  };
+  return { ok: true, data: { inputData: { pilihan: ids }, snbt, pilihan } };
 }

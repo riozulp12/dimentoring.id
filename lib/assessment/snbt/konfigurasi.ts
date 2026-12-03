@@ -5,7 +5,7 @@
  */
 
 /** Naikkan saat cara menghitung/menyusun hasil berubah; tersimpan di setiap hasil. */
-export const VERSI_MODEL = "snbt-persaingan-a1.0";
+export const VERSI_MODEL = "snbt-persaingan-a1.1";
 
 export type StatusKebijakan = "resmi" | "dugaan" | "belum_diumumkan";
 export type PenandaPortofolio = "seni" | "olahraga";
@@ -76,8 +76,11 @@ export interface KonfigurasiSnbt {
 /** Satu-satunya bagian konfigurasi yang dikirim ke browser: hanya yang dipakai formulir. */
 export type KonfigurasiForm = Pick<
   KonfigurasiSnbt,
-  "tahunSeleksi" | "statusKebijakan" | "aturanDariTahun" | "jadwal" | "maksPilihan" | "komposisi" | "subtes" | "skorMin" | "skorMaks" | "aturan" | "disclaimer"
-> & { snapshotData: Pick<SnapshotData, "tahun_peminat" | "tahun_daya_tampung"> };
+  "tahunSeleksi" | "statusKebijakan" | "aturanDariTahun" | "jadwal" | "maksPilihan" | "komposisi" | "disclaimer"
+> & {
+  aturan: Pick<AturanSnbt, "info_pendaftaran" | "maks_sarjana" | "pola_portofolio">;
+  snapshotData: Pick<SnapshotData, "tahun_peminat" | "tahun_daya_tampung">;
+};
 
 /** Disalin field per field, supaya ambang dan catatan internal (termasuk kunci tambahan di JSONB) tidak ikut. */
 export function konfigurasiUntukForm(cfg: KonfigurasiSnbt): KonfigurasiForm {
@@ -89,15 +92,8 @@ export function konfigurasiUntukForm(cfg: KonfigurasiSnbt): KonfigurasiForm {
     jadwal: cfg.jadwal,
     maksPilihan: cfg.maksPilihan,
     komposisi: cfg.komposisi.map(({ jumlah, bebas, sarjana, vokasi, min_d3 }) => ({ jumlah, bebas, sarjana, vokasi, min_d3 })),
-    subtes: cfg.subtes.map(({ kode, nama, urutan }) => ({ kode, nama, urutan })),
-    skorMin: cfg.skorMin,
-    skorMaks: cfg.skorMaks,
     aturan: {
       info_pendaftaran: aturan.info_pendaftaran,
-      penjelasan_snbp: aturan.penjelasan_snbp,
-      syarat_peserta: aturan.syarat_peserta,
-      kip: { pesan: aturan.kip.pesan },
-      pola_uin: aturan.pola_uin,
       maks_sarjana: aturan.maks_sarjana,
       pola_portofolio: { seni: aturan.pola_portofolio.seni, olahraga: aturan.pola_portofolio.olahraga },
     },

@@ -1,15 +1,15 @@
 /** Aturan komposisi pilihan dan atribut prodi SNBT, semuanya dibaca dari konfigurasi. Modul murni. */
-import type { KonfigurasiSnbt, PenandaPortofolio } from "./konfigurasi";
+import type { AturanSnbt, KonfigurasiSnbt, PenandaPortofolio } from "./konfigurasi";
 
 const cocok = (pola: string, teks: string) => new RegExp(pola, "i").test(teks);
 
-/** Dari NAMA PTN: hanya dipakai untuk peringatan KIP Kuliah. */
+/** Dari NAMA PTN: hanya dipakai untuk info KIP Kuliah. */
 export function diBawahKemenag(namaUniversitas: string, cfg: Pick<KonfigurasiSnbt, "aturan">): boolean {
   return cocok(cfg.aturan.pola_uin, namaUniversitas.trim());
 }
 
 /** Penanda dari NAMA prodi: petunjuk untuk dicek ulang, bukan data resmi. */
-export function penandaPortofolio(namaJurusan: string, cfg: Pick<KonfigurasiSnbt, "aturan">): PenandaPortofolio | null {
+export function penandaPortofolio(namaJurusan: string, cfg: { aturan: Pick<AturanSnbt, "pola_portofolio"> }): PenandaPortofolio | null {
   if (cocok(cfg.aturan.pola_portofolio.olahraga, namaJurusan)) return "olahraga";
   return cocok(cfg.aturan.pola_portofolio.seni, namaJurusan) ? "seni" : null;
 }
@@ -17,20 +17,18 @@ export function penandaPortofolio(namaJurusan: string, cfg: Pick<KonfigurasiSnbt
 export interface PilihanDiperiksa {
   id: string;
   jenjang: string;
-  namaUniversitas: string;
-  namaJurusan: string;
 }
 
 export interface HasilKomposisi {
   /** Pelanggaran pasti: memblokir. */
   galat: string[];
-  /** Hal yang belum terverifikasi: hanya diberitahukan. */
+  /** Komposisi di luar tabel konfigurasi: hanya diberitahukan. */
   peringatan: string[];
 }
 
 export function validasiKomposisi(
   pilihan: PilihanDiperiksa[],
-  cfg: Pick<KonfigurasiSnbt, "maksPilihan" | "komposisi" | "aturan" | "aturanDariTahun">,
+  cfg: Pick<KonfigurasiSnbt, "maksPilihan" | "komposisi" | "aturanDariTahun"> & { aturan: Pick<AturanSnbt, "maks_sarjana"> },
 ): HasilKomposisi {
   const galat: string[] = [];
   const peringatan: string[] = [];
@@ -49,12 +47,18 @@ export function validasiKomposisi(
   if (sarjana > cfg.aturan.maks_sarjana) {
     galat.push(`Paling banyak ${cfg.aturan.maks_sarjana} pilihan Sarjana (S1) dalam satu pendaftaran.`);
   } else if (!sesuaiTabel) {
-    peringatan.push(`Komposisi ${n} pilihan ini tampaknya tidak sesuai aturan ${cfg.aturanDariTahun}, cek panduan resmi SNPMB.`);
-  }
-
-  const ptn = pilihan.map((p) => p.namaUniversitas.trim().toLowerCase());
-  if (new Set(ptn).size !== ptn.length) {
-    peringatan.push("Ada dua program studi di PTN yang sama. Aturan soal ini belum kami verifikasi, cek lagi di laman resmi SNPMB.");
+    const sah = cfg.komposisi
+      .filter((a) => a.jumlah === n)
+      .map((a) => `${a.sarjana} Sarjana + ${a.vokasi} vokasi${a.min_d3 ? ` (minimal ${a.min_d3} D3)` : ""}`);
+    peringatan.push(`Komposisi ${n} pilihanmu tidak termasuk komposisi sah aturan ${cfg.aturanDariTahun}. Yang sah: ${sah.join("; ")}.`);
   }
   return { galat, peringatan };
+}
+
+/** Status komposisi untuk halaman hasil; null bila jumlah pilihan itu memang bebas. */
+export function infoKomposisi(pilihan: PilihanDiperiksa[], cfg: Parameters<typeof validasiKomposisi>[1]): string | null {
+  const n = pilihan.length;
+  if (!cfg.komposisi.some((a) => a.jumlah === n && !a.bebas)) return null;
+  const { galat, peringatan } = validasiKomposisi(pilihan, cfg);
+  return peringatan[0] ?? galat[0] ?? `Komposisi ${n} pilihanmu sah menurut aturan ${cfg.aturanDariTahun}.`;
 }

@@ -1,5 +1,5 @@
 /** Baris tersimpan -> data halaman hasil SNBT. Modul murni. */
-import { validasiKomposisi } from "./aturan";
+import { infoKomposisi } from "./aturan";
 import { bacaKonfigurasi, bannerKebijakan, type SnapshotData } from "./konfigurasi";
 import type { BarisPilihanSnbt, BarisSnbt } from "./pengajuan";
 import { ringkasanPortofolio, type RingkasanPortofolio } from "./persaingan";
@@ -9,9 +9,9 @@ export interface TampilanHasilSnbt {
   tahunSeleksi: number;
   banner: string | null;
   disclaimer: string;
-  infoPendaftaran: string;
   klasifikasiAktif: boolean;
-  peringatan: string[];
+  /** Fakta singkat dari aturan konfigurasi. */
+  info: string[];
   pilihan: BarisPilihanSnbt[];
   portofolio: RingkasanPortofolio;
   skor: { jenisSumber: JenisSumber; label: string; butir: { subtes: string; skor: number }[] }[];
@@ -26,23 +26,21 @@ export function susunTampilanHasil(snbt: BarisSnbt, pilihan: BarisPilihanSnbt[],
     .sort((a, b) => a.urutan - b.urutan)
     .map((p) => ({ ...p, rasio: p.rasio === null ? null : Number(p.rasio) }));
 
-  const peringatan: string[] = [];
-  if (snbt.status_peserta === "di_luar") peringatan.push(`${cfg.aturan.syarat_peserta} Kamu tetap bisa melihat informasi di halaman ini.`);
-  peringatan.push(
-    ...validasiKomposisi(
-      urut.map((p) => ({ id: p.ptn_jurusan_id, jenjang: p.jenjang, namaUniversitas: p.nama_universitas, namaJurusan: p.nama_jurusan })),
-      cfg,
-    ).peringatan,
-  );
+  const komposisi = infoKomposisi(urut.map((p) => ({ id: p.ptn_jurusan_id, jenjang: p.jenjang })), cfg);
+  const terdampak = urut.filter((p) => p.terindikasi_kemenag).map((p) => `Pilihan ${p.urutan}`);
+  const info = [
+    ...(komposisi ? [komposisi] : []),
+    cfg.aturan.penjelasan_snbp,
+    terdampak.length > 0 ? `${cfg.aturan.kip.pesan} Terdampak: ${terdampak.join(", ")}.` : cfg.aturan.kip.pesan,
+  ];
 
   const namaSubtes = new Map(cfg.subtes.map((s) => [s.kode, s]));
   return {
     tahunSeleksi: cfg.tahunSeleksi,
     banner: bannerKebijakan(cfg),
     disclaimer: cfg.disclaimer,
-    infoPendaftaran: cfg.aturan.info_pendaftaran,
     klasifikasiAktif: cfg.ambang.disetujui,
-    peringatan,
+    info,
     pilihan: urut,
     portofolio: ringkasanPortofolio(
       urut.map((p) => ({ urutan: p.urutan, label: `${p.jenjang} ${p.nama_jurusan}, ${p.nama_universitas}`, rasio: p.rasio, kategori: p.kategori })),

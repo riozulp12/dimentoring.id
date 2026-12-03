@@ -7,6 +7,8 @@
 -- konfigurasi aktif, tab SNBT tetap "Segera Hadir".
 -- Idempotent: aman dijalankan ulang (baris konfigurasi yang sudah ada tidak ditimpa).
 -- TIDAK menyentuh pembayaran.
+-- Basis data yang sudah menjalankan versi pertama file ini: jalankan
+-- db/add_assessment_snbt_a1_patch1.sql (isi akhirnya sama).
 --
 -- DRY-RUN (SQL Editor, satu kali eksekusi):
 --     BEGIN;
@@ -58,7 +60,7 @@ CREATE TABLE IF NOT EXISTS assessment_snbt (
     versi_konfigurasi INT NOT NULL,
     versi_model TEXT NOT NULL,
     tahun_seleksi SMALLINT NOT NULL,
-    status_peserta TEXT NOT NULL CHECK (status_peserta IN ('siswa_akhir', 'lulusan_3_tahun', 'di_luar')),
+    status_peserta TEXT CHECK (status_peserta IN ('siswa_akhir', 'lulusan_3_tahun', 'di_luar')),  -- NULL: tidak ditanyakan
     konfigurasi_snapshot JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -140,7 +142,8 @@ BEGIN
 
     INSERT INTO assessment_snbt_skor (assessment_id, subtes, jenis_sumber, skor)
     SELECT v_id, x.subtes, x.jenis_sumber, x.skor
-      FROM jsonb_to_recordset(coalesce(p_skor, '[]'::jsonb)) AS x(subtes TEXT, jenis_sumber TEXT, skor NUMERIC);
+      FROM jsonb_to_recordset(CASE WHEN jsonb_typeof(p_skor) = 'array' THEN p_skor ELSE '[]'::jsonb END)
+           AS x(subtes TEXT, jenis_sumber TEXT, skor NUMERIC);
 
     RETURN v_id;
 END;
@@ -181,14 +184,14 @@ SELECT 2026, 1, false, 'resmi', NULL, 2026,
     0, 1000,
     $j${
       "info_pendaftaran": "Pada SNBT 2026, kamu memilih prodi di awal, saat mendaftar UTBK, sebelum tes dan sebelum skor diketahui. Pilihan terkunci setelah \"simpan permanen\".",
-      "penjelasan_snbp": "Aturan bahwa lulusan SNBP tidak boleh ikut SNBT berlaku resmi untuk 2026; untuk tahun berikutnya belum diverifikasi.",
+      "penjelasan_snbp": "Lulusan SNBP tidak boleh ikut SNBT (aturan resmi 2026).",
       "syarat_peserta": "SNBT diikuti siswa tahun terakhir atau lulusan paling lama 3 tahun terakhir.",
       "kip": {"pesan": "Pendaftar KIP Kuliah tidak boleh memilih PTN atau prodi di bawah Kementerian Agama, misalnya UIN."},
       "pola_uin": "^(UIN|IAIN|STAIN|Universitas Islam Negeri|Institut Agama Islam Negeri|Sekolah Tinggi Agama Islam Negeri)\\b",
       "maks_sarjana": 2,
       "pola_portofolio": {"seni": "\\b(seni|senirupa|musik|musikologi|etnomusikologi|tari|teater|karawitan|pedalangan|kriya)\\b|desain (dan )?(komunikasi visual|grafis|interior|produk|mode)", "olahraga": "olahraga|keolahragaan|jasmani|kepelatihan|pjkr"}
     }$j$::jsonb,
-    'Kategori persaingan adalah klasifikasi Dimentoring, bukan istilah resmi SNPMB, dan bukan jaminan hasil seleksi. Dihitung dari perbandingan peminat tahun lalu dengan daya tampung pada tahun data yang tertera; skormu tidak ikut dihitung. Cek aturan dan data terbaru di laman resmi SNPMB.',
+    'Keketatan dihitung dari peminat tahun lalu dibanding daya tampung. Ini perkiraan Dimentoring, bukan jaminan hasil seleksi.',
     $j${
       "tahun_daya_tampung": 2026,
       "tahun_peminat": 2025,

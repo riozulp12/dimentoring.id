@@ -31,10 +31,10 @@ export function kategoriPersaingan(
 }
 
 /** Rasio dalam kalimat; di bawah 10 satu desimal supaya tidak membulat jadi nol. */
-export function peminatPerKursi(rasio: number): string {
-  if (rasio < 0.1) return "kurang dari 0,1 peminat per 1 kursi";
-  const n = rasio < 10 ? Math.round(rasio * 10) / 10 : Math.round(rasio);
-  return `sekitar ${n.toLocaleString("id-ID")} peminat per 1 kursi`;
+export function peminatPerKursi(rasio: number, tahunPeminat: number, tahunDayaTampung: number): string {
+  const bulat = rasio < 10 ? Math.round(rasio * 10) / 10 : Math.round(rasio);
+  const n = rasio < 0.1 ? "kurang dari 0,1" : `sekitar ${bulat.toLocaleString("id-ID")}`;
+  return `${n} peminat tahun ${tahunPeminat} untuk tiap 1 kursi (daya tampung ${tahunDayaTampung})`;
 }
 
 export interface ButirPortofolio {

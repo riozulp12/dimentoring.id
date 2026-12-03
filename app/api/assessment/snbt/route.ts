@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
     },
     p_snbt: hasil.data.snbt,
     p_pilihan: hasil.data.pilihan,
-    p_skor: hasil.data.skor,
+    p_skor: [], // diisi Tahap 2
   });
   if (simpanError || typeof id !== "string") {
     console.error("[assessment/snbt] simpan gagal:", simpanError);

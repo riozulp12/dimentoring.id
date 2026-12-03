@@ -8,6 +8,7 @@ import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { muatKelasRekomendasi } from "@/lib/assessment/kelasRekomendasi";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import HasilSnbt from "./HasilSnbt";
+import { KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
 import { harusTampilLeadCapture, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
 import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan, URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
 import { CATATAN_CADANGAN, rapikanCatatan } from "@/lib/shared/catatanAssessment";
@@ -334,24 +335,17 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
   return (
     <div className="flex w-full flex-col">
       <Navbar activeItem="cek-peluang" {...navbarProps} />
-      <main className="mx-auto flex w-full max-w-[1760px] flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8 sm:py-12 md:px-12 lg:gap-12 lg:px-20 lg:py-16 min-[1440px]:gap-14">
-        <header className="flex flex-col gap-4 sm:gap-5">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-semibold leading-[1.5] tracking-[-0.02em] text-[#081EEA] sm:text-3xl">
-              Hasil Assessment Prediksi SNBP
-            </h1>
-            <p className="text-base text-[#7E7C7C] sm:text-lg">Jalur nilai raport dan prestasi</p>
-          </div>
-
-          <div className="flex w-full items-center gap-4 rounded-[24px] border border-[#FDD803] bg-[#FFF5BA] px-5 py-4 sm:gap-6 sm:rounded-[32px] sm:px-8">
-            <p className="min-w-0 flex-1 text-sm leading-[1.5] tracking-[-0.02em] text-[#988101] sm:text-base">
-              <span className="font-semibold">Disclaimer: </span>
+      <main className={KELAS_MAIN_HASIL}>
+        <KepalaHasil
+          judul="Hasil Assessment Prediksi SNBP"
+          subjudul="Jalur nilai raport dan prestasi"
+          disclaimer={
+            <>
               Hasil ini adalah estimasi berbasis data keketatan historis (tahun data: {tahunData ?? "-"}), bukan
               jaminan kelulusan. Kebijakan kampus & jumlah peminat tahun berjalan bisa berubah.
-            </p>
-            <Mascot variant="Guidance" alt="" className="hidden h-14 w-auto shrink-0 sm:block lg:h-16" />
-          </div>
-        </header>
+            </>
+          }
+        />
 
         <AssessmentHasilAccordions data={hasilData} />
       </main>

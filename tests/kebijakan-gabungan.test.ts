@@ -90,13 +90,15 @@ describe("halaman /kebijakan", () => {
   });
 
   it("data yang dikumpulkan memuat kalimat Assessment SNBT yang sama persis dengan dokumen, tanpa penanda persetujuan", () => {
-    const dokumen = baca("docs/legal/kebijakan-privasi-v1.md");
-    const kalimat = dokumen.match(/Untuk Assessment SNBT, [^\n]*?tidak disimpan\./)?.[0];
-    assert.ok(kalimat, "kalimat SNBT tidak ada di dokumen");
+    const kalimat = "Untuk Assessment SNBT, yang disimpan (juga bila kamu belum punya akun) hanyalah pilihan program studi beserta urutannya.";
+    for (const berkas of ["docs/legal/kebijakan-privasi-v1.md", "docs/PRD.md"]) {
+      const baris = baca(berkas).split("\n").find((x) => x.includes(kalimat));
+      assert.ok(baris, berkas);
+      assert.match(baris, /PERLU PERSETUJUAN RIO/, berkas);
+    }
     const bagian2 = halaman.slice(halaman.indexOf("2. Data yang kami kumpulkan"), halaman.indexOf("3. Untuk apa kami memakainya"));
     assert.ok(bagian2.replace(/\s+/g, " ").includes(kalimat));
-    assert.ok(!dokumen.includes("PERLU PERSETUJUAN RIO"));
-    assert.doesNotMatch(baca("docs/PRD.md"), /Untuk Assessment SNBT, data yang disimpan[^\n]*?PERLU PERSETUJUAN RIO/);
+    assert.ok(!halaman.includes("PERLU PERSETUJUAN"));
   });
 
   it("bagian Refund: 7 poin, dirender dari lib/shared/kebijakan.ts", () => {
