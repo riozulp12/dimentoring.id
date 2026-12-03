@@ -5,6 +5,14 @@ import Mascot from "@/components/ui/Mascot";
 export const KELAS_MAIN_HASIL =
   "mx-auto flex w-full max-w-[1760px] flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8 sm:py-12 md:px-12 lg:gap-12 lg:px-20 lg:py-16 min-[1440px]:gap-14";
 
+/** Warna label kualitatif Keketatan/Peluang — PRD Bagian 7.4.3: merah=ketat/kecil, hijau=sedang, biru=longgar/besar. */
+export function labelColorClass(label: string): string {
+  if (label.includes("Ketat") || label.includes("Kecil")) return "text-[#E70A0A]";
+  if (label.includes("Sedang")) return "text-[#0CBA00]";
+  if (label.includes("Longgar") || label.includes("Besar")) return "text-[#006ABD]";
+  return "text-black";
+}
+
 export function KepalaHasil({ judul, subjudul, banner, disclaimer }: { judul: string; subjudul: string; banner?: ReactNode; disclaimer: ReactNode }) {
   return (
     <header className="flex flex-col gap-4 sm:gap-5">

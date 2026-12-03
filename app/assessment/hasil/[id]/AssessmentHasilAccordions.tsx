@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import LencanaSegera from "@/components/ui/LencanaSegera";
 import { CtaDaftar, DaftarKelas } from "./CtaHasil";
-import { BingkaiHasil, BingkaiPilihan } from "./KartuHasil";
+import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 
 export interface PilihanCardData {
@@ -86,14 +86,6 @@ function formatNilai(value: number | null): string {
 
 function formatCount(value: number): string {
   return value.toLocaleString("id-ID");
-}
-
-/** Warna label kualitatif Keketatan/Peluang — PRD Bagian 7.4.3: merah=ketat/kecil, hijau=sedang, biru=longgar/besar. */
-function labelColorClass(label: string): string {
-  if (label.includes("Ketat") || label.includes("Kecil")) return "text-[#E70A0A]";
-  if (label.includes("Sedang")) return "text-[#0CBA00]";
-  if (label.includes("Longgar") || label.includes("Besar")) return "text-[#006ABD]";
-  return "text-black";
 }
 
 function AccordionSection({

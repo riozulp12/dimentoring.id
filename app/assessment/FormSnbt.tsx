@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import { penandaPortofolio, validasiKomposisi } from "@/lib/assessment/snbt/aturan";
-import { bannerKebijakan, type KonfigurasiForm } from "@/lib/assessment/snbt/konfigurasi";
+import { bannerKebijakan, DISCLAIMER_SNBT, type KonfigurasiForm } from "@/lib/assessment/snbt/konfigurasi";
 import type { PtnJurusanOption } from "./AssessmentSNBPForm";
 
 const LABEL_JADWAL: Record<string, string> = {
@@ -97,7 +97,7 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
         ) : null}
         <p className={kotakPeringatan}>
           <span className="font-semibold">Disclaimer: </span>
-          {cfg.disclaimer} Data: peminat {cfg.snapshotData.tahun_peminat}, daya tampung {cfg.snapshotData.tahun_daya_tampung}.
+          {DISCLAIMER_SNBT} Data: peminat {cfg.snapshotData.tahun_peminat}, daya tampung {cfg.snapshotData.tahun_daya_tampung}.
         </p>
         <p className="text-sm text-[#7E7C7C]">
           {jadwal.length > 0

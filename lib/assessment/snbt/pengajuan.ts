@@ -1,7 +1,7 @@
 /** Body formulir SNBT -> baris yang disimpan (RPC simpan_assessment_snbt). Modul murni. */
 import { diBawahKemenag, penandaPortofolio, validasiKomposisi } from "./aturan";
 import { VERSI_MODEL, type KonfigurasiSnbt, type PenandaPortofolio } from "./konfigurasi";
-import { kategoriPersaingan, type Kategori } from "./persaingan";
+import { hitungRasio } from "./persaingan";
 
 /** Baris ptn_jurusan jalur snbt yang dipakai. */
 export interface ProdiRow {
@@ -30,7 +30,6 @@ export interface BarisPilihanSnbt {
   tahun_peminat: number;
   tahun_daya_tampung: number;
   rasio: number | null;
-  kategori: Kategori | null;
   /** true = kolom skor diterima kosong di data; nilainya sendiri tidak pernah disalin atau diperkirakan. */
   skor_diterima_kosong: boolean;
 }
@@ -67,7 +66,6 @@ export function konfigurasiKeBaris(cfg: KonfigurasiSnbt): Record<string, unknown
     aturan: cfg.aturan,
     disclaimer: cfg.disclaimer,
     snapshot_data: cfg.snapshotData,
-    ambang: cfg.ambang,
   };
 }
 
@@ -117,7 +115,7 @@ export function susunPengajuan(
       daya_tampung: daya,
       tahun_peminat: cfg.snapshotData.tahun_peminat,
       tahun_daya_tampung: cfg.snapshotData.tahun_daya_tampung,
-      ...kategoriPersaingan(peminat, daya, cfg.ambang),
+      rasio: hitungRasio(peminat, daya),
       skor_diterima_kosong: p.rata_rata_nilai_diterima === null || p.rata_rata_nilai_diterima === undefined,
     };
   });

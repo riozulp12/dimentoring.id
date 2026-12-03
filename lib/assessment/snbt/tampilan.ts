@@ -2,17 +2,17 @@
 import { infoKomposisi } from "./aturan";
 import { bacaKonfigurasi, bannerKebijakan, type SnapshotData } from "./konfigurasi";
 import type { BarisPilihanSnbt, BarisSnbt } from "./pengajuan";
-import { ringkasanPortofolio, type RingkasanPortofolio } from "./persaingan";
+import { keketatanSnbt, ringkasanPortofolio, type RingkasanPortofolio } from "./persaingan";
 import { JENIS_SUMBER, LABEL_SUMBER, type BarisSkor, type JenisSumber } from "./skor";
+
+export type PilihanTampil = BarisPilihanSnbt & { keketatan: { score: number; label: string } | null };
 
 export interface TampilanHasilSnbt {
   tahunSeleksi: number;
   banner: string | null;
-  disclaimer: string;
-  klasifikasiAktif: boolean;
   /** Fakta singkat dari aturan konfigurasi. */
   info: string[];
-  pilihan: BarisPilihanSnbt[];
+  pilihan: PilihanTampil[];
   portofolio: RingkasanPortofolio;
   skor: { jenisSumber: JenisSumber; label: string; butir: { subtes: string; skor: number }[] }[];
   snapshotData: SnapshotData;
@@ -24,7 +24,8 @@ export function susunTampilanHasil(snbt: BarisSnbt, pilihan: BarisPilihanSnbt[],
   // numeric dari database datang sebagai string.
   const urut = [...pilihan]
     .sort((a, b) => a.urutan - b.urutan)
-    .map((p) => ({ ...p, rasio: p.rasio === null ? null : Number(p.rasio) }));
+    // Label dihitung saat tampil; kategori yang tersimpan di hasil lama tidak dipakai.
+    .map((p) => ({ ...p, rasio: p.rasio === null ? null : Number(p.rasio), keketatan: keketatanSnbt(p.peminat, p.daya_tampung) }));
 
   const komposisi = infoKomposisi(urut.map((p) => ({ id: p.ptn_jurusan_id, jenjang: p.jenjang })), cfg);
   const terdampak = urut.filter((p) => p.terindikasi_kemenag).map((p) => `Pilihan ${p.urutan}`);
@@ -38,12 +39,10 @@ export function susunTampilanHasil(snbt: BarisSnbt, pilihan: BarisPilihanSnbt[],
   return {
     tahunSeleksi: cfg.tahunSeleksi,
     banner: bannerKebijakan(cfg),
-    disclaimer: cfg.disclaimer,
-    klasifikasiAktif: cfg.ambang.disetujui,
     info,
     pilihan: urut,
     portofolio: ringkasanPortofolio(
-      urut.map((p) => ({ urutan: p.urutan, label: `${p.jenjang} ${p.nama_jurusan}, ${p.nama_universitas}`, rasio: p.rasio, kategori: p.kategori })),
+      urut.map((p) => ({ urutan: p.urutan, label: `${p.jenjang} ${p.nama_jurusan}, ${p.nama_universitas}`, rasio: p.rasio, tingkat: p.keketatan?.label ?? null })),
     ),
     skor: JENIS_SUMBER.map((jenisSumber) => ({
       jenisSumber,
