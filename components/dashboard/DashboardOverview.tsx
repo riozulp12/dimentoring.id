@@ -10,6 +10,8 @@ import {
 import BarisKlik from "@/components/dashboard/BarisKlik";
 import IsiBarisDuaKolom from "@/components/dashboard/IsiBarisDuaKolom";
 import KartuLatihan from "@/components/latihan/KartuLatihan";
+import KartuHasilSnbt from "@/components/dashboard/KartuHasilSnbt";
+import type { HasilSnbtTerakhir } from "@/lib/dashboard/getSiswaDashboardData";
 import type { DataKartuLatihan } from "@/lib/latihan/halaman";
 
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"] });
@@ -62,6 +64,8 @@ export interface DashboardOverviewProps {
   userName?: string;
   /** null = siswa belum pernah isi Assessment — tampilkan CTA, bukan card kosong. */
   targetPtn: TargetPtnData | null;
+  /** null/kosong = siswa belum punya hasil Assessment SNBT: kartunya tidak ditampilkan. */
+  hasilSnbt?: HasilSnbtTerakhir | null;
   jumlahKelas: number;
   badgeKelas: string | null;
   /** null = siswa belum pernah mengerjakan Try Out sama sekali. */
@@ -215,6 +219,7 @@ export function ListCard({
 export default function DashboardOverview({
   userName = "Kamu",
   targetPtn,
+  hasilSnbt,
   jumlahKelas,
   badgeKelas,
   nilaiTryoutTertinggi,
@@ -282,6 +287,8 @@ export default function DashboardOverview({
         />
         <StatCard label="Poin Referralmu" value={String(totalPoin)} unit="Poin" status={level} href={HREF_REFERRAL_SISWA} />
       </div>
+
+      {hasilSnbt ? <KartuHasilSnbt {...hasilSnbt} /> : null}
 
       {latihan ? <KartuLatihan {...latihan} /> : null}
 

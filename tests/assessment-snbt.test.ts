@@ -97,12 +97,13 @@ const prodi = (n: number, ubah: Partial<ProdiRow> = {}): ProdiRow => ({
 const pilihanJenjang = (...jenjang: string[]) =>
   jenjang.map((j, i) => ({ id: uuid(i + 1), jenjang: j, namaUniversitas: `U${i}`, namaJurusan: `J${i}` }));
 
+/** Nama kolom/field jawaban yang tidak boleh tersimpan. */
+const DATA_ANAK = /daftar_?kip|pernah_?snbp|sedang_?snbp/i;
+const JAWABAN_KLIEN = { pernahSnbp: true, sedangSnbp: true, daftarKip: true };
+
 const badan = (ids: string[], ubah: Row = {}) => ({
   statusPeserta: "siswa_akhir",
-  pernahSnbp: false,
-  sedangSnbp: false,
-  daftarKip: false,
-  pilihan: ids.map((ptnJurusanId) => ({ ptnJurusanId })),
+  pilihan:ids.map((ptnJurusanId) => ({ ptnJurusanId })),
   skor: [],
   ...ubah,
 });
@@ -268,25 +269,34 @@ describe("skor opsional", () => {
   });
 });
 
-describe("gerbang SNBP", () => {
-  const rows = [prodi(1)];
+describe("data anak diminimalkan", () => {
+  const rows = [prodi(1, { nama_universitas: "UIN Walisongo" })];
 
-  it("dua jawaban wajib dan tersimpan terpisah", () => {
-    assert.equal(susunPengajuan(badan([rows[0].id], { sedangSnbp: undefined }), cfg(), rows).ok, false);
-    const d = ajukan(rows, { sedangSnbp: true });
-    assert.equal(d.snbt.pernah_snbp, false);
-    assert.equal(d.snbt.sedang_snbp, true);
+  it("jawaban KIP dan riwayat SNBP tidak masuk data simpan, sekalipun dikirim", () => {
+    const d = ajukan(rows, JAWABAN_KLIEN);
+    assert.doesNotMatch(JSON.stringify(d), DATA_ANAK);
+    assert.deepEqual(Object.keys(d.inputData).sort(), ["pilihan", "skor", "statusPeserta"]);
   });
 
-  it("penjelasan muncul sekali di hasil bila salah satu jawabannya ya", () => {
-    const jumlah = (ubah: Row) => {
-      const d = ajukan(rows, ubah);
-      return susunTampilanHasil(d.snbt, d.pilihan, d.skor)?.peringatan.filter((p) => /lulusan SNBP/.test(p)).length;
-    };
-    assert.equal(jumlah({}), 0);
-    assert.equal(jumlah({ pernahSnbp: true }), 1);
-    assert.equal(jumlah({ sedangSnbp: true }), 1);
-    assert.equal(jumlah({ pernahSnbp: true, sedangSnbp: true }), 1);
+  it("hasil tidak memuat peringatan yang berasal dari jawaban itu", () => {
+    const html = renderHasil(rows, JAWABAN_KLIEN);
+    assert.doesNotMatch(html, /lulusan SNBP|Kementerian Agama|KIP/);
+  });
+
+  it("form tetap memberi peringatan, tapi tidak mengirim jawabannya", () => {
+    const html = render("./app/assessment/FormSnbt.tsx", { konfigurasi: cfg(), options: [] });
+    assert.match(html, /Akan mendaftar KIP Kuliah\?/);
+    assert.match(html, /Kementerian Agama/);
+    const sumber = readFileSync("app/assessment/FormSnbt.tsx", "utf8");
+    assert.doesNotMatch(sumber, /pernahSnbp|sedangSnbp|daftarKip/);
+    assert.match(sumber, /cfg\.aturan\.penjelasan_snbp/);
+    assert.match(sumber, /diBawahKemenag\(/);
+  });
+
+  it("migrasi dan schema tidak punya kolomnya", () => {
+    for (const berkas of ["db/add_assessment_snbt_a1.sql", "db/schema.sql"]) {
+      assert.doesNotMatch(readFileSync(berkas, "utf8"), DATA_ANAK, berkas);
+    }
   });
 
   it("form menanyakan tanpa rentang tahun", () => {
@@ -361,7 +371,7 @@ describe("halaman hasil SNBT", () => {
   ];
 
   it("angka mentah, data kosong, banner, CTA; tanpa kata terlarang", () => {
-    const html = renderHasil(rows, { pernahSnbp: true, daftarKip: true, skor: [{ subtes: "pu", sumber: "target", skor: 700 }] });
+    const html = renderHasil(rows, { skor: [{ subtes: "pu", sumber: "target", skor: 700 }] });
     assert.doesNotMatch(html, TERLARANG);
     assert.match(html, /Perkiraan tingkat persaingan/);
     assert.match(html, /Peminat 2025[\s\S]*300/);
@@ -370,8 +380,6 @@ describe("halaman hasil SNBT", () => {
     assert.match(html, /Tidak dipublikasikan panitia/);
     assert.match(html, /aturan 2027 belum diumumkan/);
     assert.match(html, /bukan istilah resmi SNPMB/);
-    assert.match(html, /lulusan SNBP tidak boleh ikut SNBT/);
-    assert.match(html, /Kementerian Agama/);
     assert.match(html, /Intensif UTBK/);
     assert.match(html, /Kirim ke WhatsApp/);
     assert.match(html, /\/daftar\?pending_assessment=/);
@@ -410,12 +418,39 @@ describe("halaman hasil SNBT", () => {
   });
 });
 
+describe("tahun data", () => {
+  const konfig = { snapshot_data: { ...(barisKonfigurasi().snapshot_data as Row), tahun_daya_tampung: 2026, tahun_peminat: 2024 } };
+
+  it("header dan kartu hasil memakai tahun yang sama, dari konfigurasi", () => {
+    const html = renderHasil([prodi(1)], {}, konfig);
+    assert.match(html, /Data: peminat 2024, daya tampung 2026\./);
+    assert.match(html, /Peminat 2024/);
+    assert.match(html, /Daya tampung 2026/);
+    assert.doesNotMatch(html, /2025/);
+  });
+
+  it("baris prodi tahun lain ditolak", () => {
+    const rows = [prodi(1, { tahun_data: 2027 })];
+    assert.equal(susunPengajuan(badan([uuid(1)]), cfg(), rows).ok, false);
+  });
+
+  it("konfigurasi tanpa tahun data tidak dipakai", () => {
+    for (const snapshot_data of [{}, { tahun_daya_tampung: 2026 }, { tahun_peminat: "2025", tahun_daya_tampung: 2026 }]) {
+      assert.equal(bacaKonfigurasi(barisKonfigurasi({ snapshot_data })), null);
+    }
+  });
+});
+
 describe("rute dan gerbang", () => {
   let db: Db;
   let fake: ReturnType<typeof buatFakeSupabase>;
   let rute: typeof import("@/app/api/assessment/snbt/route");
   let leads: typeof import("@/app/api/leads/route");
+  let ruteSnbp: typeof import("@/app/api/assessment/snbp/route");
   let akses: typeof import("@/lib/assessment/aksesHasil");
+  let halaman: typeof import("@/lib/assessment/dataHalaman");
+  let dasbor: typeof import("@/lib/dashboard/getSiswaDashboardData");
+  let sesi: typeof import("@/lib/auth/session");
 
   before(async () => {
     process.env.NEXT_PUBLIC_LEAD_CAPTURE_ENABLED = "true";
@@ -425,8 +460,12 @@ describe("rute dan gerbang", () => {
       rpc: (n: string, a: Record<string, unknown>) => fake.rpc(n, a),
     });
     rute = await import("@/app/api/assessment/snbt/route");
+    ruteSnbp = await import("@/app/api/assessment/snbp/route");
     leads = await import("@/app/api/leads/route");
     akses = await import("@/lib/assessment/aksesHasil");
+    halaman = await import("@/lib/assessment/dataHalaman");
+    dasbor = await import("@/lib/dashboard/getSiswaDashboardData");
+    sesi = await import("@/lib/auth/session");
   });
 
   beforeEach(() => {
@@ -438,16 +477,139 @@ describe("rute dan gerbang", () => {
       db.assessments.push({ ...(a.p_assessment as Row), id, created_at: `2026-12-0${nomor}T00:00:00Z` });
       return { data: id, error: null };
     };
+    const hitungan = new Map<string, number>();
+    fake.rpcHandlers.latihan_batas_laju = (a) => {
+      const n = (hitungan.get(a.p_kunci as string) ?? 0) + 1;
+      hitungan.set(a.p_kunci as string, n);
+      return { data: n <= (a.p_batas as number), error: null };
+    };
   });
 
-  const kirim = (body: unknown) =>
-    rute.POST(
-      new NextRequest("http://localhost/api/assessment/snbt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", cookie: `${TRIAL_COOKIE_NAME}=${TRIAL}` },
-        body: JSON.stringify(body),
-      }),
-    );
+  const permintaan = (jalur: "snbp" | "snbt", body: unknown, ip: string, cookie?: string) =>
+    new NextRequest(`http://localhost/api/assessment/${jalur}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-real-ip": ip, ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+  const kirim = (body: unknown, ip = "10.0.0.1", cookie: string | undefined = `${TRIAL_COOKIE_NAME}=${TRIAL}`) =>
+    rute.POST(permintaan("snbt", body, ip, cookie));
+  const rpc = (nama: string) => fake.rpcLog.filter((r) => r.nama === nama);
+
+  /** Kirim tanpa cookie sampai ditolak; hasil: jumlah yang lolos dan respons penolaknya. */
+  async function sampaiTertahan(ip: string) {
+    for (let lolos = 0; lolos < 500; lolos++) {
+      const res = await rute.POST(permintaan("snbt", badan([uuid(1)]), ip));
+      if (res.status !== 201) return { lolos, res };
+    }
+    throw new Error("tidak pernah tertahan");
+  }
+
+  describe("batas laju tamu", () => {
+    it("permintaan berulang dari IP sama kena 429 tanpa trial baru dan tanpa simpan", async () => {
+      const { lolos, res } = await sampaiTertahan("10.0.0.9");
+      assert.equal(res.status, 429);
+      assert.ok(lolos >= 30, "batas harus longgar untuk jaringan sekolah");
+      assert.equal(res.headers.get("set-cookie"), null);
+      assert.equal(rpc("simpan_assessment_snbt").length, lolos);
+      assert.equal(db.assessments.length, lolos);
+      assert.ok(rpc("latihan_batas_laju").every((r) => !String(r.args.p_kunci).includes("10.0.0.9")), "IP tidak disimpan mentah");
+
+      // Rute SNBP memakai jatah yang sama dan pesan yang sama.
+      const snbp = await ruteSnbp.POST(permintaan("snbp", {}, "10.0.0.9"));
+      assert.equal(snbp.status, 429);
+      assert.equal(snbp.headers.get("set-cookie"), null);
+      assert.deepEqual(await snbp.json(), await res.json());
+      assert.equal(fake.log.length, 0);
+
+      assert.equal((await rute.POST(permintaan("snbt", badan([uuid(1)]), "10.0.0.10"))).status, 201);
+    });
+
+    it("pengguna login tidak dibatasi", async () => {
+      db.users = [{ id: uuid(7), sesi_valid_sejak: null }];
+      fake.rpcHandlers.latihan_batas_laju = () => ({ data: false, error: null });
+      const cookie = `${sesi.SESSION_COOKIE_NAME}=${sesi.createSessionToken({ userId: uuid(7), role: "student" })}`;
+      assert.equal((await kirim(badan([uuid(1)]), "10.0.0.1", cookie)).status, 201);
+      assert.equal(rpc("latihan_batas_laju").length, 0);
+    });
+
+    it("pencatat laju galat: tidak diloloskan", async () => {
+      delete fake.rpcHandlers.latihan_batas_laju;
+      assert.equal((await kirim(badan([uuid(1)]))).status, 500);
+      assert.equal((await ruteSnbp.POST(permintaan("snbp", {}, "10.0.0.1"))).status, 500);
+      assert.equal(rpc("simpan_assessment_snbt").length, 0);
+      assert.equal(fake.log.length, 0);
+    });
+  });
+
+  describe("data SNBT dimuat terpisah", () => {
+    beforeEach(() => {
+      db.ptn_jurusan = [
+        { ...prodi(1, { nama_jurusan: "PRODI_SNBP" }), jalur: "snbp" },
+        { ...prodi(2, { nama_jurusan: "PRODI_SNBT" }), jalur: "snbt" },
+        { ...prodi(3, { nama_jurusan: "PRODI_LAMA", tahun_data: 2025 }), jalur: "snbt" },
+      ];
+    });
+
+    it("data halaman /assessment tidak membawa opsi maupun konfigurasi SNBT", async () => {
+      const props = await halaman.muatDataHalamanAssessment();
+      assert.equal(props.snbtDibuka, true);
+      assert.match(JSON.stringify(props), /PRODI_SNBP/);
+      assert.doesNotMatch(JSON.stringify(props), /PRODI_SNBT|PRODI_LAMA|komposisi|disclaimer/);
+      db.snbt_konfigurasi = [];
+      assert.equal((await halaman.muatDataHalamanAssessment()).snbtDibuka, false);
+      assert.match(readFileSync("app/assessment/page.tsx", "utf8"), /muatDataHalamanAssessment\(\)/);
+      assert.doesNotMatch(readFileSync("app/assessment/page.tsx", "utf8"), /muatKonfigurasiAktif|getPtnJurusanOptions/);
+    });
+
+    it("GET memberi opsi SNBT tahun konfigurasi saja, tanpa catatan internal", async () => {
+      const res = await rute.GET();
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.deepEqual(json.options.map((o: { jurusan: string }) => o.jurusan), ["PRODI_SNBT"]);
+      assert.equal(json.konfigurasi.ambang.catatan, "");
+      db.snbt_konfigurasi = [];
+      assert.equal((await rute.GET()).status, 503);
+    });
+
+    it("submit prodi tahun lain ditolak dan tidak disimpan", async () => {
+      assert.equal((await kirim(badan([uuid(3)]))).status, 400);
+      assert.equal(rpc("simpan_assessment_snbt").length, 0);
+      assert.equal((await kirim(badan([uuid(2)]))).status, 201);
+    });
+  });
+
+  it("jawaban KIP dan riwayat SNBP tidak ikut ke payload simpan", async () => {
+    assert.equal((await kirim(badan([uuid(1)], JAWABAN_KLIEN))).status, 201);
+    const [panggil] = rpc("simpan_assessment_snbt");
+    assert.doesNotMatch(JSON.stringify(panggil.args), DATA_ANAK);
+    assert.equal((panggil.args.p_snbt as Row).status_peserta, "siswa_akhir");
+  });
+
+  it("kartu dasbor hanya untuk siswa yang punya hasil SNBT", async () => {
+    db.assessments = [
+      { id: uuid(41), user_id: "s1", jalur: "snbt", created_at: "2026-12-01T03:00:00Z" },
+      { id: uuid(42), user_id: "s2", jalur: "snbp", created_at: "2026-12-01T03:00:00Z" },
+      { id: uuid(43), user_id: null, anonymous_trial_id: TRIAL, jalur: "snbt", created_at: "2026-12-01T03:00:00Z" },
+    ];
+    db.assessment_snbt_pilihan = [
+      { assessment_id: uuid(41), urutan: 1, jenjang: "S1", nama_jurusan: "Statistika", nama_universitas: "Universitas A" },
+    ];
+    const s1 = await dasbor.getSiswaDashboardData("s1");
+    assert.deepEqual(s1.hasilSnbt, {
+      href: `/assessment/hasil/${uuid(41)}`,
+      pilihanUtama: "S1 Statistika, Universitas A",
+      tanggal: "1 Desember 2026",
+    });
+    assert.equal(s1.targetPtn, null);
+    assert.equal((await dasbor.getSiswaDashboardData("s2")).hasilSnbt, null);
+    assert.equal((await dasbor.getSiswaDashboardData("s3")).hasilSnbt, null);
+
+    const html = render("./components/dashboard/KartuHasilSnbt.tsx", s1.hasilSnbt);
+    assert.match(html, /Hasil assessment SNBT terakhir/);
+    assert.match(html, /S1 Statistika, Universitas A/);
+    assert.match(html, new RegExp(`href="/assessment/hasil/${uuid(41)}"`));
+    assert.match(readFileSync("components/dashboard/DashboardOverview.tsx", "utf8"), /\{hasilSnbt \? <KartuHasilSnbt \{\.\.\.hasilSnbt\} \/> : null\}/);
+  });
 
   it("submit ke-3 tamu diarahkan ke daftar, dan hasilnya juga ditolak lewat URL langsung", async () => {
     const tujuan: { id: string; ke: string }[] = [];
@@ -486,8 +648,7 @@ describe("rute dan gerbang", () => {
 
   it("disimpan lewat satu RPC dengan jalur snbt tanpa nilai_akhir", async () => {
     await kirim(badan([uuid(1)]));
-    const [panggil] = fake.rpcLog;
-    assert.equal(panggil.nama, "simpan_assessment_snbt");
+    const [panggil] = rpc("simpan_assessment_snbt");
     assert.equal((panggil.args.p_assessment as Row).jalur, "snbt");
     assert.ok(!("nilai_akhir" in (panggil.args.p_assessment as Row)));
     assert.equal((panggil.args.p_pilihan as Row[]).length, 1);
@@ -497,7 +658,7 @@ describe("rute dan gerbang", () => {
     assert.equal((await kirim(badan([]))).status, 400);
     db.snbt_konfigurasi = [];
     assert.equal((await kirim(badan([uuid(1)]))).status, 503);
-    assert.equal(fake.rpcLog.length, 0);
+    assert.equal(rpc("simpan_assessment_snbt").length, 0);
   });
 
   it("lead dari hasil SNBT bersumber assessment_snbt", async () => {

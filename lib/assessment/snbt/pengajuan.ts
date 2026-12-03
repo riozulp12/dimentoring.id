@@ -51,9 +51,6 @@ export interface BarisSnbt {
   versi_model: string;
   tahun_seleksi: number;
   status_peserta: StatusPeserta;
-  pernah_snbp: boolean;
-  sedang_snbp: boolean;
-  daftar_kip: boolean;
   /** Baris snbt_konfigurasi persis saat disubmit, supaya hasil lama tampil apa adanya. */
   konfigurasi_snapshot: Record<string, unknown>;
 }
@@ -104,12 +101,11 @@ export function susunPengajuan(
 ): { ok: true; data: DataPengajuan } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
   if (!(STATUS_PESERTA as readonly unknown[]).includes(b.statusPeserta)) return { ok: false, error: "Pilih status peserta dulu." };
-  if (typeof b.pernahSnbp !== "boolean" || typeof b.sedangSnbp !== "boolean") return { ok: false, error: "Jawab pertanyaan soal SNBP dulu." };
-  if (typeof b.daftarKip !== "boolean") return { ok: false, error: "Jawab pertanyaan soal KIP Kuliah dulu." };
 
   const ids = idPilihan(b);
   if (!ids) return { ok: false, error: `Pilih 1 sampai ${cfg.maksPilihan} program studi.` };
-  const perId = new Map(prodi.map((p) => [p.id, p]));
+  // Hanya baris tahun data konfigurasi: tahun di header dan kartu hasil tidak boleh berbeda.
+  const perId = new Map(prodi.filter((p) => p.tahun_data === cfg.snapshotData.tahun_daya_tampung).map((p) => [p.id, p]));
   const terpilih = ids.map((id) => perId.get(id));
   if (terpilih.some((p) => !p)) return { ok: false, error: "Salah satu pilihan program studi tidak ditemukan di data SNBT." };
   const urut = terpilih as ProdiRow[];
@@ -137,8 +133,8 @@ export function susunPengajuan(
       rumpun: p.rumpun,
       peminat,
       daya_tampung: daya,
-      tahun_peminat: p.tahun_data - 1,
-      tahun_daya_tampung: p.tahun_data,
+      tahun_peminat: cfg.snapshotData.tahun_peminat,
+      tahun_daya_tampung: cfg.snapshotData.tahun_daya_tampung,
       ...kategoriPersaingan(peminat, daya, cfg.ambang),
       skor_diterima_kosong: p.rata_rata_nilai_diterima === null || p.rata_rata_nilai_diterima === undefined,
     };
@@ -150,9 +146,6 @@ export function susunPengajuan(
     versi_model: VERSI_MODEL,
     tahun_seleksi: cfg.tahunSeleksi,
     status_peserta: b.statusPeserta as StatusPeserta,
-    pernah_snbp: b.pernahSnbp,
-    sedang_snbp: b.sedangSnbp,
-    daftar_kip: b.daftarKip,
     konfigurasi_snapshot: konfigurasiKeBaris(cfg),
   };
 
@@ -161,9 +154,6 @@ export function susunPengajuan(
     data: {
       inputData: {
         statusPeserta: snbt.status_peserta,
-        pernahSnbp: snbt.pernah_snbp,
-        sedangSnbp: snbt.sedang_snbp,
-        daftarKip: snbt.daftar_kip,
         pilihan: ids,
         skor: skor.skor,
       },

@@ -71,8 +71,9 @@ const kotakPeringatan = "rounded-[16px] border border-[#FDD803] bg-[#FFF5BA] px-
 export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: KonfigurasiSnbt; options: PtnJurusanOption[] }) {
   const router = useRouter();
   const [status, setStatus] = useState<StatusPeserta | "">("");
-  const [snbp, setSnbp] = useState<"ya" | "tidak" | "">("");
-  const [sedangSnbp, setSedangSnbp] = useState<"ya" | "tidak" | "">("");
+  // Riwayat SNBP dan KIP hanya untuk peringatan di form ini: tidak dikirim, tidak disimpan.
+  const [pernah, setPernah] = useState<"ya" | "tidak" | "">("");
+  const [sedang, setSedang] = useState<"ya" | "tidak" | "">("");
   const [kip, setKip] = useState<"ya" | "tidak" | "">("");
   const [slot, setSlot] = useState<Slot[]>([KOSONG]);
   const [skor, setSkor] = useState<Record<string, { nilai: string; sumber: JenisSumber | "" }>>({});
@@ -102,7 +103,7 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
     return !s.sumber || !Number.isFinite(n) || n < cfg.skorMin || n > cfg.skorMaks;
   });
 
-  const lengkap = status !== "" && snbp !== "" && sedangSnbp !== "" && kip !== "" && komposisi !== null && komposisi.galat.length === 0 && !skorSalah;
+  const lengkap = status !== "" && pernah !== "" && sedang !== "" && kip !== "" && komposisi !== null && komposisi.galat.length === 0 && !skorSalah;
 
   const ubahSlot = (i: number, baru: Slot) => setSlot((lama) => lama.map((s, j) => (j === i ? baru : s)));
   const ubahSkor = (kode: string, ubah: Partial<{ nilai: string; sumber: JenisSumber | "" }>) =>
@@ -119,9 +120,6 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           statusPeserta: status,
-          pernahSnbp: snbp === "ya",
-          sedangSnbp: sedangSnbp === "ya",
-          daftarKip: kip === "ya",
           pilihan: slot.map((s) => ({ ptnJurusanId: s.ptnJurusanId })),
           skor: isianSkor.filter((s) => s.nilai.trim() !== "").map((s) => ({ subtes: s.kode, sumber: s.sumber, skor: Number(s.nilai) })),
         }),
@@ -175,11 +173,11 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
           nama="pernah-snbp"
           tanya="Pernah lolos SNBP (tahun berapa pun)?"
           opsi={YA_TIDAK}
-          nilai={snbp}
-          onPilih={setSnbp}
+          nilai={pernah}
+          onPilih={setPernah}
         />
-        <PilihanRadio nama="sedang-snbp" tanya="Sedang mengikuti SNBP tahun ini?" opsi={YA_TIDAK} nilai={sedangSnbp} onPilih={setSedangSnbp} />
-        {snbp === "ya" || sedangSnbp === "ya" ? <p className={kotakPeringatan}>{cfg.aturan.penjelasan_snbp} Kamu tetap boleh melihat informasi.</p> : null}
+        <PilihanRadio nama="sedang-snbp" tanya="Sedang mengikuti SNBP tahun ini?" opsi={YA_TIDAK} nilai={sedang} onPilih={setSedang} />
+        {pernah === "ya" || sedang === "ya" ? <p className={kotakPeringatan}>{cfg.aturan.penjelasan_snbp} Kamu tetap boleh melihat informasi.</p> : null}
         <PilihanRadio nama="daftar-kip" tanya="Akan mendaftar KIP Kuliah?" opsi={YA_TIDAK} nilai={kip} onPilih={setKip} />
         <p className={kip === "ya" ? kotakPeringatan : "text-sm text-[#7E7C7C]"}>{cfg.aturan.kip.pesan}</p>
       </Kartu>
@@ -276,7 +274,7 @@ export default function FormSnbt({ konfigurasi: cfg, options }: { konfigurasi: K
         ) : null}
       </Kartu>
 
-      {dicoba && (status === "" || snbp === "" || kip === "") ? (
+      {dicoba && (status === "" || pernah === "" || sedang === "" || kip === "") ? (
         <p className="text-base text-[#E70A0A]">Jawab dulu semua pertanyaan di bagian &quot;Tentang kamu&quot;.</p>
       ) : null}
       {galatKirim ? <p className="text-base text-[#E70A0A]">{galatKirim}</p> : null}

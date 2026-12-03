@@ -5071,9 +5071,6 @@ CREATE TABLE IF NOT EXISTS assessment_snbt (
     versi_model TEXT NOT NULL,
     tahun_seleksi SMALLINT NOT NULL,
     status_peserta TEXT NOT NULL CHECK (status_peserta IN ('siswa_akhir', 'lulusan_3_tahun', 'di_luar')),
-    pernah_snbp BOOLEAN NOT NULL,
-    sedang_snbp BOOLEAN NOT NULL,
-    daftar_kip BOOLEAN NOT NULL,
     konfigurasi_snapshot JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -5138,11 +5135,9 @@ BEGIN
     RETURNING id INTO v_id;
 
     INSERT INTO assessment_snbt (assessment_id, konfigurasi_id, versi_konfigurasi, versi_model, tahun_seleksi,
-                                 status_peserta, pernah_snbp, sedang_snbp, daftar_kip, konfigurasi_snapshot)
+                                 status_peserta, konfigurasi_snapshot)
     VALUES (v_id, (p_snbt->>'konfigurasi_id')::uuid, (p_snbt->>'versi_konfigurasi')::int, p_snbt->>'versi_model',
-            (p_snbt->>'tahun_seleksi')::smallint, p_snbt->>'status_peserta', (p_snbt->>'pernah_snbp')::boolean,
-            (p_snbt->>'sedang_snbp')::boolean,
-            (p_snbt->>'daftar_kip')::boolean, p_snbt->'konfigurasi_snapshot');
+            (p_snbt->>'tahun_seleksi')::smallint, p_snbt->>'status_peserta', p_snbt->'konfigurasi_snapshot');
 
     INSERT INTO assessment_snbt_pilihan (assessment_id, urutan, ptn_jurusan_id, nama_universitas, nama_jurusan, jenjang,
         terindikasi_kemenag, penanda_portofolio, rumpun, peminat, daya_tampung, tahun_peminat, tahun_daya_tampung, rasio, kategori,

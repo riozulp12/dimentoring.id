@@ -6,8 +6,10 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { idPilihan, susunPengajuan, type ProdiRow } from "@/lib/assessment/snbt/pengajuan";
 import { muatKonfigurasiAktif } from "@/lib/assessment/snbt/server";
+import { muatDataFormSnbt } from "@/lib/assessment/dataHalaman";
 import { TRIAL_COOKIE_MAX_AGE_SECONDS, TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { bacaAtribusi } from "@/lib/shared/atribusi";
+import { tahanLajuAssessmentTamu } from "@/lib/latihan/http";
 
 /**
  * Assessment SNBT tahap 1: perkiraan tingkat persaingan per pilihan prodi. Bisa
@@ -15,6 +17,15 @@ import { bacaAtribusi } from "@/lib/shared/atribusi";
  */
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ success: false, error: message }, { status });
+}
+
+export const dynamic = "force-dynamic";
+
+/** Data formulir, diambil saat tab SNBT dibuka. Isinya data publik, tanpa data pengguna. */
+export async function GET() {
+  const data = await muatDataFormSnbt();
+  if (!data) return errorResponse("Assessment SNBT belum bisa dimuat. Coba lagi nanti.", 503);
+  return NextResponse.json({ success: true, ...data });
 }
 
 export async function POST(request: NextRequest) {
@@ -27,6 +38,12 @@ export async function POST(request: NextRequest) {
   const ids = idPilihan(body);
   if (!ids) return errorResponse("Pilihan program studi tidak valid.", 400);
 
+  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  if (!session) {
+    const tahan = await tahanLajuAssessmentTamu(request);
+    if (tahan) return tahan;
+  }
+
   const cfg = await muatKonfigurasiAktif();
   if (!cfg) return errorResponse("Assessment SNBT belum dibuka.", 503);
 
@@ -36,7 +53,8 @@ export async function POST(request: NextRequest) {
       "id, nama_universitas, nama_jurusan, jenjang, rumpun, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu, tahun_data, rata_rata_nilai_diterima",
     )
     .in("id", ids)
-    .eq("jalur", "snbt");
+    .eq("jalur", "snbt")
+    .eq("tahun_data", cfg.snapshotData.tahun_daya_tampung);
   if (prodiError) {
     console.error("[assessment/snbt] query ptn_jurusan gagal:", prodiError);
     return errorResponse("Gagal memuat data program studi. Coba lagi nanti.", 500);
@@ -45,7 +63,6 @@ export async function POST(request: NextRequest) {
   const hasil = susunPengajuan(body, cfg, (prodi ?? []) as ProdiRow[]);
   if (!hasil.ok) return errorResponse(hasil.error, 400);
 
-  const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   const userId = session?.userId ?? null;
   const trialLama = request.cookies.get(TRIAL_COOKIE_NAME)?.value ?? null;
   const trialId = userId ? null : (trialLama ?? randomUUID());

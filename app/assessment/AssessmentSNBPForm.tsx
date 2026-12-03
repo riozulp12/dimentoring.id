@@ -14,8 +14,8 @@ import {
   type JuaraBerapa,
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
-import type { KonfigurasiSnbt } from "@/lib/assessment/snbt/konfigurasi";
-import FormSnbt from "./FormSnbt";
+import type { DataFormSnbt } from "@/lib/assessment/dataHalaman";
+import TabSnbt from "./TabSnbt";
 
 export interface PtnJurusanOption {
   id: string;
@@ -130,15 +130,16 @@ function AccordionSection({
 export default function AssessmentSNBPForm({
   ptnJurusanOptions,
   tahunData,
-  snbt,
+  snbtDibuka,
 }: {
   ptnJurusanOptions: PtnJurusanOption[];
   tahunData: number | null;
-  /** null = belum ada konfigurasi SNBT aktif: tab tetap "Segera Hadir". */
-  snbt: { konfigurasi: KonfigurasiSnbt; options: PtnJurusanOption[] } | null;
+  /** false = belum ada konfigurasi SNBT aktif: tab tetap "Segera Hadir". */
+  snbtDibuka: boolean;
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AssessmentTab>("snbp");
+  const [dataSnbt, setDataSnbt] = useState<DataFormSnbt | null>(null);
 
   const [openSections, setOpenSections] = useState({ raport: true, prestasi: true, pilihan: true });
   function toggleSection(key: keyof typeof openSections) {
@@ -280,9 +281,9 @@ export default function AssessmentSNBPForm({
         ) : null}
       </header>
 
-      {activeTab === "snbt" && snbt ? (
-        <FormSnbt konfigurasi={snbt.konfigurasi} options={snbt.options} />
-      ) : activeTab !== "snbp" ? (
+      {activeTab === "snbt" && snbtDibuka ? (
+        <TabSnbt data={dataSnbt} onMuat={setDataSnbt} />
+      ) :activeTab !== "snbp" ? (
         <section className="flex min-h-[240px] w-full flex-col items-center justify-center gap-4 rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white px-5 py-12 text-center shadow-[1px_2px_4px_rgba(0,0,0,0.1)] sm:min-h-[320px] sm:py-20">
           <Mascot variant="Confuse" alt="" className="h-24 w-auto sm:h-32" />
           <p className="text-lg font-semibold text-[#081EEA] sm:text-xl">Segera Hadir</p>

@@ -39,6 +39,7 @@ export function buatFakeSupabase(db: Db) {
     private values: Row | Row[] | null = null;
     private satuBaris = false;
     private batas: number | undefined;
+    private mulai = 0;
     private denganCount = false;
     private kolomDipakai: string[] = [];
 
@@ -103,6 +104,11 @@ export function buatFakeSupabase(db: Db) {
     order() {
       return this;
     }
+    range(dari: number, sampai: number) {
+      this.mulai = dari;
+      this.batas = sampai + 1;
+      return this;
+    }
     limit(n: number) {
       this.batas = n;
       return this;
@@ -150,7 +156,7 @@ export function buatFakeSupabase(db: Db) {
         for (const row of cocok) rows.splice(rows.indexOf(row), 1);
       }
       return {
-        data: this.satuBaris ? (cocok[0] ?? null) : cocok.slice(0, this.batas),
+        data: this.satuBaris ? (cocok[0] ?? null) : cocok.slice(this.mulai, this.batas),
         error: null,
         ...(this.denganCount ? { count: cocok.length } : {}),
       };

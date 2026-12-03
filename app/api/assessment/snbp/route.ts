@@ -6,6 +6,7 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { ANONYMOUS_FREE_RESULT_LIMIT, TRIAL_COOKIE_MAX_AGE_SECONDS, TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { generateAssessmentNote } from "@/lib/ai/generateNote";
 import { bacaAtribusi } from "@/lib/shared/atribusi";
+import { tahanLajuAssessmentTamu } from "@/lib/latihan/http";
 import { filterKandidat, hitungSaranJurusan, type ProdiSaran } from "@/lib/shared/saranJurusan";
 import {
   calculateKeketatan,
@@ -99,6 +100,11 @@ export async function POST(request: NextRequest) {
   // Mentor & Admin bisa mencoba/mendemokan fitur ini). ----
   const session = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   const userId = session?.userId ?? null;
+  // Batas laju tamu SEBELUM trial ID dibuat dan sebelum apa pun dibaca/disimpan.
+  if (!session) {
+    const tahan = await tahanLajuAssessmentTamu(request);
+    if (tahan) return tahan;
+  }
   // Aturan SNBP yang bergantung profil siswa (provinsi, BR-28) cuma relevan
   // untuk pendaftar sungguhan — Mentor/Admin diperlakukan seperti anonim di
   // titik itu, lihat blok validasi provinsi di bawah.

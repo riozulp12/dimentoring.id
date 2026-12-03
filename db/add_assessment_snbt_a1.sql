@@ -2,7 +2,8 @@
 -- prodi (PRD 7.4, Bagian 13). Additive: 4 tabel baru, 1 RPC, perluasan leads_sumber_valid,
 -- 2 baris konfigurasi (2026 resmi tidak aktif, 2027 belum diumumkan dan aktif).
 --
--- Urutan: jalankan SETELAH add_leads.sql, SEBELUM deploy kodenya. Tanpa baris
+-- Urutan: jalankan SETELAH add_leads.sql (dan add_latihan_siswa.sql, yang fungsi
+-- latihan_batas_laju-nya dipakai batas laju rute assessment), SEBELUM deploy kodenya. Tanpa baris
 -- konfigurasi aktif, tab SNBT tetap "Segera Hadir".
 -- Idempotent: aman dijalankan ulang (baris konfigurasi yang sudah ada tidak ditimpa).
 -- TIDAK menyentuh pembayaran.
@@ -24,17 +25,6 @@
 --        SET ambang = ambang || '{"disetujui": true, "catatan": "Disetujui Rio"}'::jsonb,
 --            versi = versi + 1, updated_at = now()
 --      WHERE aktif;
-
--- Versi awal file ini (commit 3752031) memakai kolom lain, dan IF NOT EXISTS tidak akan mengubahnya.
-DO $$
-BEGIN
-    IF to_regclass('public.assessment_snbt') IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'assessment_snbt' AND column_name = 'sedang_snbp'
-    ) THEN
-        RAISE EXCEPTION 'Versi lama tabel SNBT terpasang: jalankan db/add_assessment_snbt_a1_rollback.sql lebih dulu.';
-    END IF;
-END $$;
 
 CREATE TABLE IF NOT EXISTS snbt_konfigurasi (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -69,9 +59,6 @@ CREATE TABLE IF NOT EXISTS assessment_snbt (
     versi_model TEXT NOT NULL,
     tahun_seleksi SMALLINT NOT NULL,
     status_peserta TEXT NOT NULL CHECK (status_peserta IN ('siswa_akhir', 'lulusan_3_tahun', 'di_luar')),
-    pernah_snbp BOOLEAN NOT NULL,
-    sedang_snbp BOOLEAN NOT NULL,
-    daftar_kip BOOLEAN NOT NULL,
     konfigurasi_snapshot JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -136,11 +123,9 @@ BEGIN
     RETURNING id INTO v_id;
 
     INSERT INTO assessment_snbt (assessment_id, konfigurasi_id, versi_konfigurasi, versi_model, tahun_seleksi,
-                                 status_peserta, pernah_snbp, sedang_snbp, daftar_kip, konfigurasi_snapshot)
+                                 status_peserta, konfigurasi_snapshot)
     VALUES (v_id, (p_snbt->>'konfigurasi_id')::uuid, (p_snbt->>'versi_konfigurasi')::int, p_snbt->>'versi_model',
-            (p_snbt->>'tahun_seleksi')::smallint, p_snbt->>'status_peserta', (p_snbt->>'pernah_snbp')::boolean,
-            (p_snbt->>'sedang_snbp')::boolean,
-            (p_snbt->>'daftar_kip')::boolean, p_snbt->'konfigurasi_snapshot');
+            (p_snbt->>'tahun_seleksi')::smallint, p_snbt->>'status_peserta', p_snbt->'konfigurasi_snapshot');
 
     INSERT INTO assessment_snbt_pilihan (assessment_id, urutan, ptn_jurusan_id, nama_universitas, nama_jurusan, jenjang,
         terindikasi_kemenag, penanda_portofolio, rumpun, peminat, daya_tampung, tahun_peminat, tahun_daya_tampung, rasio, kategori,

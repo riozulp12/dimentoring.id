@@ -27,6 +27,8 @@ SELECT tahun_seleksi, versi, aktif, status_kebijakan, aturan_dari_tahun,
   FROM snbt_konfigurasi ORDER BY tahun_seleksi;
 
 -- ---- KUERI 7: kelengkapan data SNBT di ptn_jurusan (pembanding CSV: 4930 baris, 0 kosong) ----
+-- WAJIB ada baris tahun_data = 2026 (snapshot_data.tahun_daya_tampung konfigurasi aktif):
+-- hanya baris tahun itu yang bisa dipilih siswa.
 SELECT tahun_data, count(*) AS prodi,
        count(*) FILTER (WHERE jumlah_peminat_tahun_lalu <= 0) AS tanpa_peminat,
        count(*) FILTER (WHERE kuota_tahun_berjalan <= 0) AS tanpa_daya_tampung,
@@ -37,4 +39,11 @@ SELECT tahun_data, count(*) AS prodi,
 SELECT count(*) AS prodi,
        percentile_cont(ARRAY[0.10, 0.25, 0.50, 0.75, 0.90])
          WITHIN GROUP (ORDER BY jumlah_peminat_tahun_lalu::float8 / kuota_tahun_berjalan) AS p10_25_50_75_90
-  FROM ptn_jurusan WHERE jalur = 'snbt' AND jumlah_peminat_tahun_lalu > 0 AND kuota_tahun_berjalan > 0;
+  FROM ptn_jurusan WHERE jalur = 'snbt' AND jumlah_peminat_tahun_lalu > 0 AND kuota_tahun_berjalan > 0
+   AND tahun_data = (SELECT (snapshot_data->>'tahun_daya_tampung')::int FROM snbt_konfigurasi WHERE aktif);
+
+-- ---- KUERI 9: kolom data per hasil (data anak diminimalkan). Harapan: persis assessment_id,
+-- konfigurasi_id, versi_konfigurasi, versi_model, tahun_seleksi, status_peserta,
+-- konfigurasi_snapshot, created_at ----
+SELECT string_agg(column_name, ', ' ORDER BY ordinal_position) AS kolom
+  FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'assessment_snbt';

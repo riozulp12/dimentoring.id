@@ -83,6 +83,8 @@ export function bacaKonfigurasi(baris: unknown): KonfigurasiSnbt | null {
   if (!objek(aturan) || !objek(aturan.kip) || !objek(aturan.pola_portofolio)) return null;
   if (typeof aturan.pola_uin !== "string" || !Number.isInteger(aturan.maks_sarjana)) return null;
   if (!objek(ambang) || !objek(snapshot)) return null;
+  // Tahun data menentukan baris ptn_jurusan yang dipakai dan tahun yang ditampilkan.
+  if (!Number.isInteger(snapshot.tahun_daya_tampung) || !Number.isInteger(snapshot.tahun_peminat)) return null;
   const batas = ambang.batas;
   if (!Array.isArray(batas) || batas.length !== 3 || !batas.every((b) => typeof b === "number")) return null;
   if (!(batas[0] < batas[1] && batas[1] < batas[2])) return null;
