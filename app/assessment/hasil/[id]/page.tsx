@@ -4,17 +4,15 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
+import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
+import { muatKelasRekomendasi } from "@/lib/assessment/kelasRekomendasi";
+import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
+import HasilSnbt from "./HasilSnbt";
+import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
 import { harusTampilLeadCapture, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
 import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan, URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
 import { CATATAN_CADANGAN, rapikanCatatan } from "@/lib/shared/catatanAssessment";
-import {
-  aksiKartuKelas,
-  aksiTryout,
-  HREF_TRYOUT,
-  pilihKelasUmum,
-  type StatusKelasPengguna,
-} from "@/lib/shared/saranProdukAssessment";
-import { hitungHargaSetelahDiskon, normalizeDiskonPersen } from "@/lib/shared/kelasDiskon";
+import { aksiTryout, HREF_TRYOUT } from "@/lib/shared/saranProdukAssessment";
 import { fiturTerbuka } from "@/lib/shared/fiturSegera";
 import { getNavbarProps, type NavbarSessionProps } from "@/lib/dashboard/getNavbarProps";
 import Navbar from "@/components/ui/Navbar";
@@ -22,7 +20,6 @@ import Footer from "@/components/sections/Footer";
 import Mascot from "@/components/ui/Mascot";
 import AssessmentHasilAccordions, {
   type AssessmentHasilData,
-  type KelasRekomendasiData,
   type PilihanCardData,
   type RekomendasiJurusanGroup,
 } from "./AssessmentHasilAccordions";
@@ -39,17 +36,6 @@ import AssessmentHasilAccordions, {
  * sesungguhnya dikontrol manual di bawah (cek user_id/trial cookie), bukan
  * lewat middleware/layout auth guard.
  */
-
-const KELAS_SELECT = "id, nama, harga, diskon_persen, program_kategori, tingkat_kelas";
-
-interface KelasQueryRow {
-  id: string;
-  nama: string;
-  harga: number | string;
-  diskon_persen: number | null;
-  program_kategori: string;
-  tingkat_kelas: string;
-}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -140,7 +126,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
 
   const { data: assessment, error: assessmentError } = await supabaseServer
     .from("assessments")
-    .select("id, user_id, anonymous_trial_id, rata_rata_rapor, nilai_prestasi, nilai_akhir, nilai_akhir_label, note_ai")
+    .select("id, user_id, anonymous_trial_id, jalur, rata_rata_rapor, nilai_prestasi, nilai_akhir, nilai_akhir_label, note_ai")
     .eq("id", id)
     .maybeSingle();
 
@@ -179,6 +165,81 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
         description="Hasil Assessment anonim hanya bisa dibuka lewat browser yang sama saat mengisinya. Isi ulang Assessment kalau kamu ingin lihat hasil baru di sini."
         navbarProps={navbarProps}
       />
+    );
+  }
+
+  // BR-29: jatah gratis tamu juga berlaku bila URL dibuka langsung, bukan cuma saat submit.
+  if (!assessmentUserId && !session && trialId) {
+    const terkunci = await hasilTamuTerkunci(trialId, id);
+    if (terkunci === "gagal") {
+      return (
+        <CenteredMessageState
+          title="Hasil Belum Bisa Dimuat"
+          description="Ada gangguan saat memuat hasil. Muat ulang halaman ini sebentar lagi."
+          navbarProps={navbarProps}
+        />
+      );
+    }
+    if (terkunci) redirect(`/daftar?pending_assessment=${id}`);
+  }
+
+  // ---- CTA Lead Capture (PRD 7.4.6 / BR-38): tamu, atau user login yang akunnya
+  // belum punya no_wa. Halaman ini cuma menentukan tampil/tidak. ----
+  const muatLeadCapture = async () => {
+    const leadCaptureEnabled = isLeadCaptureEnabled();
+    let userPunyaNoWa = false;
+    if (leadCaptureEnabled && assessmentUserId) {
+      const { data: userRow } = await supabaseServer
+        .from("users")
+        .select("no_wa")
+        .eq("id", assessmentUserId)
+        .maybeSingle();
+      // Baris user tidak ditemukan -> jangan tampilkan (sama seperti punya nomor).
+      userPunyaNoWa = !userRow || Boolean(userRow.no_wa);
+    }
+    const showLeadCapture = harusTampilLeadCapture({
+      enabled: leadCaptureEnabled,
+      milikUserLogin: Boolean(assessmentUserId),
+      userPunyaNoWa,
+    });
+    let leadSudahTerkirim = false;
+    if (showLeadCapture) {
+      const { data: leadRow, error: leadError } = await supabaseServer
+        .from("leads")
+        .select("id")
+        .eq("assessment_id", id)
+        .limit(1)
+        .maybeSingle();
+      if (leadError) console.error("[assessment/hasil] query leads failed:", leadError);
+      leadSudahTerkirim = Boolean(leadRow);
+    }
+    return { showLeadCapture, leadSudahTerkirim };
+  };
+
+  if (assessment.jalur === "snbt") {
+    const [hasil, kelas, lead] = await Promise.all([
+      muatHasilSnbt(id),
+      muatKelasRekomendasi(assessmentUserId, session),
+      muatLeadCapture(),
+    ]);
+    if (!hasil) {
+      return (
+        <CenteredMessageState
+          title="Hasil Belum Bisa Dimuat"
+          description="Ada gangguan saat memuat hasil. Muat ulang halaman ini sebentar lagi."
+          navbarProps={navbarProps}
+        />
+      );
+    }
+    return (
+      <div className="flex w-full flex-col">
+        <Navbar activeItem="cek-peluang" {...navbarProps} />
+        <HasilSnbt
+          data={hasil}
+          cta={{ assessmentId: id, ...kelas, ...lead, isGuest: !session, showDaftarCta: !assessmentUserId }}
+        />
+        <Footer />
+      </div>
     );
   }
 
@@ -240,122 +301,14 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
       return latest === null || tahun > latest ? tahun : latest;
     }, null);
 
-  // ---- Accordion 2: Saran Kelas (revisi v2) — tampil untuk SEMUA pengunjung.
-  // Personal (mapel tersulit) kalau hasil ini milik akun dan ada kecocokan;
-  // selain itu kelas umum persiapan PTN dari katalog. Kartu hanya membuka
-  // detail publik (alur beli & login ada di sana), lihat
-  // lib/shared/saranProdukAssessment.ts. ----
-  let kelasRows: KelasQueryRow[] = [];
-  let kelasPersonal = false;
-  if (assessmentUserId) {
-    const { data: mapelRows } = await supabaseServer
-      .from("user_mapel_tersulit")
-      .select("subtes_id")
-      .eq("user_id", assessmentUserId);
+  const { kelasRekomendasi, kelasPersonal } = await muatKelasRekomendasi(assessmentUserId, session);
 
-    const subtesIds = (mapelRows ?? []).map((row) => row.subtes_id as string);
-    if (subtesIds.length > 0) {
-      const { data } = await supabaseServer
-        .from("kelas")
-        .select(KELAS_SELECT)
-        .eq("tampil_di_katalog", true)
-        .in("subtes_id", subtesIds)
-        .order("nama", { ascending: true })
-        .limit(3);
-      kelasRows = (data ?? []) as KelasQueryRow[];
-      kelasPersonal = kelasRows.length > 0;
-    }
-  }
-  if (kelasRows.length === 0) {
-    const { data, error } = await supabaseServer
-      .from("kelas")
-      .select(KELAS_SELECT)
-      .eq("tampil_di_katalog", true)
-      .limit(50);
-    if (error) console.error("[assessment/hasil] query kelas umum failed:", error);
-    kelasRows = pilihKelasUmum(
-      ((data ?? []) as KelasQueryRow[]).map((row) => ({
-        ...row,
-        programKategori: row.program_kategori,
-        tingkatKelas: row.tingkat_kelas,
-      })),
-    );
-  }
-
-  // Status kepemilikan PENGUNJUNG (bukan pemilik hasil) supaya kelas yang
-  // sudah dibeli tidak ditawarkan ulang.
-  const statusKelasById = new Map<string, StatusKelasPengguna>();
-  if (session && kelasRows.length > 0) {
-    const { data: enrollmentRows, error: enrollmentError } = await supabaseServer
-      .from("enrollments")
-      .select("kelas_id, status_pembayaran")
-      .eq("user_id", session.userId)
-      .in(
-        "kelas_id",
-        kelasRows.map((row) => row.id),
-      );
-    if (enrollmentError) console.error("[assessment/hasil] query enrollments failed:", enrollmentError);
-    for (const row of enrollmentRows ?? []) {
-      statusKelasById.set(row.kelas_id as string, row.status_pembayaran as StatusKelasPengguna);
-    }
-  }
-
-  const kelasRekomendasi: KelasRekomendasiData[] = kelasRows.map((row) => {
-    const harga = Number(row.harga);
-    const aksi = aksiKartuKelas(row.id, statusKelasById.get(row.id) ?? null);
-    return {
-      id: row.id,
-      nama: row.nama,
-      harga: hitungHargaSetelahDiskon(harga, normalizeDiskonPersen(row.diskon_persen)),
-      href: aksi.href,
-      labelAksi: aksi.label,
-      status: aksi.status,
-    };
-  });
-
-  // ---- Accordion 3: Try Out (revisi v2). Try Out berjalan di portal partner
-  // lewat /tryout (SSO); tabel `tryouts` di sini belum dipakai dan tidak ada
-  // halaman detail per paket, jadi yang ditampilkan satu kartu jujur menuju
-  // /tryout. Tamu diarahkan ke login lalu kembali ke /tryout. Dimentoring
-  // belum menyimpan data kepemilikan paket tryout, jadi status beli tidak
-  // bisa ditampilkan di sini. ----
-  // Soft launch: selama Try Out belum dibuka (lib/shared/fiturSegera.ts) tamu
-  // tidak perlu login dulu hanya untuk melihat alert "Segera hadir".
   const tryoutSegera = !fiturTerbuka("tryout");
   const tryoutAksi = tryoutSegera
     ? { href: HREF_TRYOUT, label: "Lihat Try Out", segera: true }
     : aksiTryout(Boolean(session));
 
-  // ---- Lead Capture (PRD 7.4.6, BR-38): hanya kalau bendera
-  // NEXT_PUBLIC_LEAD_CAPTURE_ENABLED aktif; tamu, atau user login yang belum
-  // punya no_wa. "Sudah terkirim" = sudah ada lead untuk assessment ini. ----
-  const leadCaptureEnabled = isLeadCaptureEnabled();
-  let userPunyaNoWa = false;
-  if (leadCaptureEnabled && assessmentUserId) {
-    const { data: userRow } = await supabaseServer
-      .from("users")
-      .select("no_wa")
-      .eq("id", assessmentUserId)
-      .maybeSingle();
-    // Baris user tidak ditemukan -> jangan tampilkan (sama seperti punya nomor).
-    userPunyaNoWa = !userRow || Boolean(userRow.no_wa);
-  }
-  const showLeadCapture = harusTampilLeadCapture({
-    enabled: leadCaptureEnabled,
-    milikUserLogin: Boolean(assessmentUserId),
-    userPunyaNoWa,
-  });
-  let leadSudahTerkirim = false;
-  if (showLeadCapture) {
-    const { data: leadRow, error: leadError } = await supabaseServer
-      .from("leads")
-      .select("id")
-      .eq("assessment_id", id)
-      .limit(1)
-      .maybeSingle();
-    if (leadError) console.error("[assessment/hasil] query leads failed:", leadError);
-    leadSudahTerkirim = Boolean(leadRow);
-  }
+  const { showLeadCapture, leadSudahTerkirim } = await muatLeadCapture();
 
   // ---- CTA Daftar (item 4): tampil kalau hasil ini masih anonim (sudah pasti
   // trial 1/2 karena akses control di atas sudah memvalidasi cookie trial cocok). ----
@@ -382,24 +335,12 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
   return (
     <div className="flex w-full flex-col">
       <Navbar activeItem="cek-peluang" {...navbarProps} />
-      <main className="mx-auto flex w-full max-w-[1760px] flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8 sm:py-12 md:px-12 lg:gap-12 lg:px-20 lg:py-16 min-[1440px]:gap-14">
-        <header className="flex flex-col gap-4 sm:gap-5">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-semibold leading-[1.5] tracking-[-0.02em] text-[#081EEA] sm:text-3xl">
-              Hasil Assessment Prediksi SNBP
-            </h1>
-            <p className="text-base text-[#7E7C7C] sm:text-lg">Jalur nilai raport dan prestasi</p>
-          </div>
-
-          <div className="flex w-full items-center gap-4 rounded-[24px] border border-[#FDD803] bg-[#FFF5BA] px-5 py-4 sm:gap-6 sm:rounded-[32px] sm:px-8">
-            <p className="min-w-0 flex-1 text-sm leading-[1.5] tracking-[-0.02em] text-[#988101] sm:text-base">
-              <span className="font-semibold">Disclaimer: </span>
-              Hasil ini adalah estimasi berbasis data keketatan historis (tahun data: {tahunData ?? "-"}), bukan
-              jaminan kelulusan. Kebijakan kampus & jumlah peminat tahun berjalan bisa berubah.
-            </p>
-            <Mascot variant="Guidance" alt="" className="hidden h-14 w-auto shrink-0 sm:block lg:h-16" />
-          </div>
-        </header>
+      <main className={KELAS_MAIN_HASIL}>
+        <KepalaHasil
+          judul="Hasil Assessment Prediksi SNBP"
+          subjudul="Jalur nilai raport dan prestasi"
+          disclaimer={<DisclaimerEstimasi tahunData={tahunData ?? "-"} />}
+        />
 
         <AssessmentHasilAccordions data={hasilData} />
       </main>

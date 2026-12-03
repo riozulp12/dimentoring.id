@@ -14,6 +14,8 @@ import {
   type JuaraBerapa,
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
+import type { DataFormSnbt } from "@/lib/assessment/dataHalaman";
+import TabSnbt from "./TabSnbt";
 
 export interface PtnJurusanOption {
   id: string;
@@ -128,12 +130,18 @@ function AccordionSection({
 export default function AssessmentSNBPForm({
   ptnJurusanOptions,
   tahunData,
+  snbtDibuka,
 }: {
   ptnJurusanOptions: PtnJurusanOption[];
   tahunData: number | null;
+  /** false = belum ada konfigurasi SNBT aktif: tab tetap "Segera Hadir". */
+  snbtDibuka: boolean;
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AssessmentTab>("snbp");
+  const [dataSnbt, setDataSnbt] = useState<DataFormSnbt | null>(null);
+  // Sekali dibuka, TabSnbt tetap terpasang (hanya disembunyikan) supaya isiannya tidak hilang.
+  const [snbtPernahDibuka, setSnbtPernahDibuka] = useState(false);
 
   const [openSections, setOpenSections] = useState({ raport: true, prestasi: true, pilihan: true });
   function toggleSection(key: keyof typeof openSections) {
@@ -239,7 +247,7 @@ export default function AssessmentSNBPForm({
             Assessment Prediksi Masuk PTN
           </h1>
           <p className="text-base text-[#7E7C7C] sm:text-lg">
-            Pilih jalur yang ingin kamu cek peluangnya
+            Pilih jalur seleksi yang ingin kamu cek
           </p>
         </div>
 
@@ -250,7 +258,10 @@ export default function AssessmentSNBPForm({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => {
+                  setActiveTab(tab.key);
+                  if (tab.key === "snbt") setSnbtPernahDibuka(true);
+                }}
                 aria-pressed={isActive}
                 className={[
                   "rounded-[12px] px-5 py-2 text-sm font-medium tracking-[-0.02em] drop-shadow-[2px_2px_0px_black] transition-colors sm:px-8 sm:py-3 sm:text-base",
@@ -263,6 +274,7 @@ export default function AssessmentSNBPForm({
           })}
         </div>
 
+        {activeTab !== "snbt" ? (
         <div className="flex w-full items-center gap-4 rounded-[24px] border border-[#FDD803] bg-[#FFF5BA] px-5 py-4 sm:gap-6 sm:rounded-[32px] sm:px-8">
           <p className="min-w-0 flex-1 text-sm leading-[1.5] tracking-[-0.02em] text-[#988101] sm:text-base">
             <span className="font-semibold">Disclaimer: </span>
@@ -271,9 +283,16 @@ export default function AssessmentSNBPForm({
           </p>
           <Mascot variant="Guidance" alt="" className="hidden h-14 w-auto shrink-0 sm:block lg:h-16" />
         </div>
+        ) : null}
       </header>
 
-      {activeTab !== "snbp" ? (
+      {snbtDibuka && snbtPernahDibuka ? (
+        <div hidden={activeTab !== "snbt"}>
+          <TabSnbt data={dataSnbt} onMuat={setDataSnbt} />
+        </div>
+      ) : null}
+
+      {activeTab === "snbt" && snbtDibuka ? null : activeTab !== "snbp" ? (
         <section className="flex min-h-[240px] w-full flex-col items-center justify-center gap-4 rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white px-5 py-12 text-center shadow-[1px_2px_4px_rgba(0,0,0,0.1)] sm:min-h-[320px] sm:py-20">
           <Mascot variant="Confuse" alt="" className="h-24 w-auto sm:h-32" />
           <p className="text-lg font-semibold text-[#081EEA] sm:text-xl">Segera Hadir</p>

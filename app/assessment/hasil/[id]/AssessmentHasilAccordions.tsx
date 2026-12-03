@@ -4,8 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
-import Mascot from "@/components/ui/Mascot";
 import LencanaSegera from "@/components/ui/LencanaSegera";
+import { CtaDaftar, DaftarKelas } from "./CtaHasil";
+import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 
 export interface PilihanCardData {
@@ -83,20 +84,8 @@ function formatNilai(value: number | null): string {
   return value.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function formatRupiah(value: number): string {
-  return value === 0 ? "Gratis" : `Rp${value.toLocaleString("id-ID")}`;
-}
-
 function formatCount(value: number): string {
   return value.toLocaleString("id-ID");
-}
-
-/** Warna label kualitatif Keketatan/Peluang — PRD Bagian 7.4.3: merah=ketat/kecil, hijau=sedang, biru=longgar/besar. */
-function labelColorClass(label: string): string {
-  if (label.includes("Ketat") || label.includes("Kecil")) return "text-[#E70A0A]";
-  if (label.includes("Sedang")) return "text-[#0CBA00]";
-  if (label.includes("Longgar") || label.includes("Besar")) return "text-[#006ABD]";
-  return "text-black";
 }
 
 function AccordionSection({
@@ -138,6 +127,16 @@ function AccordionSection({
         <div className="flex flex-col gap-6 px-5 pb-8 sm:gap-8 sm:px-10 sm:pb-10 lg:px-16 lg:pb-16">{children}</div>
       ) : null}
     </div>
+  );
+}
+
+/** Bagian yang bisa ditutup, awalnya terbuka; untuk halaman yang dirender server. */
+export function AccordionTerbuka({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <AccordionSection title={title} open={open} onToggle={() => setOpen((v) => !v)}>
+      {children}
+    </AccordionSection>
   );
 }
 
@@ -192,15 +191,7 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
 
 function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: string }) {
   return (
-    <div className="relative flex flex-col items-center gap-3 overflow-hidden rounded-[20px] border border-[#CAC9C9] bg-white py-6 pl-8 pr-6 sm:gap-4 sm:py-8 sm:pl-10 sm:pr-8">
-      <div className="absolute inset-y-0 left-0 w-[6px] rounded-l-[20px] bg-[#081EEA]" />
-      <span className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">{label}</span>
-      <p className="text-center text-base tracking-[-0.02em] text-black sm:text-lg">
-        {pilihan.jenjang} {pilihan.namaJurusan}
-      </p>
-      <p className="text-center text-xl font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-2xl">
-        {pilihan.namaUniversitas}
-      </p>
+    <BingkaiPilihan label={label} jenjang={pilihan.jenjang} namaJurusan={pilihan.namaJurusan} namaUniversitas={pilihan.namaUniversitas}>
       <div className="mt-2 flex w-full items-start justify-center gap-10 sm:gap-16">
         <div className="flex flex-col items-center gap-1 sm:gap-2">
           <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
@@ -233,16 +224,15 @@ function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: 
           Peminat Tahun Lalu: <span className="font-medium text-black">{formatCount(pilihan.jumlahPeminatTahunLalu)}</span>
         </p>
       </div>
-    </div>
+    </BingkaiPilihan>
   );
 }
 
 function MainResultCard({ data }: { data: AssessmentHasilData }) {
-  const columns = data.hasilPrediksi.length;
-
   return (
-    <div className="relative w-full rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white px-5 py-8 shadow-[1px_2px_4px_rgba(0,0,0,0.1)] sm:px-10 sm:py-10 lg:px-16">
-      <div className="flex flex-col items-center gap-6 text-center sm:gap-8">
+    <BingkaiHasil
+      jumlah={data.hasilPrediksi.length}
+      pengantar={
         <div className="flex flex-col items-center gap-2">
           <p className="text-sm font-medium text-[#7E7C7C] sm:text-lg">
             Berdasarkan perhitungan, berikut hasil untuk nilai kamu
@@ -257,28 +247,16 @@ function MainResultCard({ data }: { data: AssessmentHasilData }) {
             </p>
           </div>
         </div>
-
-        <div
-          className={`grid w-full grid-cols-1 gap-6 sm:gap-8 ${
-            columns === 2 ? "sm:grid-cols-2" : "sm:max-w-xl"
-          }`}
-        >
-          {data.hasilPrediksi.map((pilihan) => (
-            <MainPilihanCard
-              key={pilihan.urutanPilihan}
-              pilihan={pilihan}
-              label={`Pilihan ${pilihan.urutanPilihan}`}
-            />
-          ))}
-        </div>
-      </div>
-
-      <Mascot
-        variant="Guidance"
-        alt=""
-        className="pointer-events-none absolute -right-3 -bottom-4 hidden h-28 w-auto select-none sm:block sm:h-32 lg:h-36"
-      />
-    </div>
+      }
+    >
+      {data.hasilPrediksi.map((pilihan) => (
+        <MainPilihanCard
+          key={pilihan.urutanPilihan}
+          pilihan={pilihan}
+          label={`Pilihan ${pilihan.urutanPilihan}`}
+        />
+      ))}
+    </BingkaiHasil>
   );
 }
 
@@ -334,48 +312,7 @@ export default function AssessmentHasilAccordions({ data }: { data: AssessmentHa
         open={openSections.rekomendasiKelas}
         onToggle={() => toggle("rekomendasiKelas")}
       >
-        {data.kelasRekomendasi.length > 0 ? (
-          <>
-            <p className="text-sm text-[#7E7C7C] sm:text-base">
-              {data.kelasPersonal
-                ? "Dipilih dari mapel yang menurutmu paling sulit."
-                : data.isGuest
-                  ? "Kelas persiapan masuk PTN yang bisa kamu lihat dulu. Masuk untuk dapat saran yang lebih pas buatmu."
-                  : "Kelas persiapan masuk PTN yang bisa kamu lihat dulu."}
-            </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 sm:gap-6">
-              {data.kelasRekomendasi.map((kelas) => (
-                <div
-                  key={kelas.id}
-                  className="flex flex-col gap-4 rounded-[20px] border border-[#CAC9C9] bg-white px-5 py-4 sm:px-6 sm:py-5"
-                >
-                  <div className="flex flex-col gap-2">
-                    {kelas.status ? (
-                      <span
-                        className={`w-fit rounded-full px-3 py-1 text-xs font-medium sm:text-sm ${
-                          kelas.status === "Sudah kamu ikuti" ? "bg-[#E7FBE5] text-[#0CBA00]" : "bg-[#FFF5BA] text-[#988101]"
-                        }`}
-                      >
-                        {kelas.status}
-                      </span>
-                    ) : null}
-                    <p className="text-lg font-medium tracking-[-0.02em] text-black sm:text-xl">{kelas.nama}</p>
-                  </div>
-                  {kelas.status === "Sudah kamu ikuti" ? null : (
-                    <p className="text-lg font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-xl">
-                      {formatRupiah(kelas.harga)}
-                    </p>
-                  )}
-                  <Link href={kelas.href} className="self-start">
-                    <Button size="sm">{kelas.labelAksi}</Button>
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <p className="text-base text-[#7E7C7C] sm:text-lg">Belum ada kelas yang bisa disarankan saat ini.</p>
-        )}
+        <DaftarKelas kelas={data.kelasRekomendasi} personal={data.kelasPersonal} isGuest={data.isGuest} />
       </AccordionSection>
 
       <AccordionSection
@@ -412,26 +349,7 @@ export default function AssessmentHasilAccordions({ data }: { data: AssessmentHa
         <LeadCaptureCard assessmentId={data.assessmentId} sudahTerkirim={data.leadSudahTerkirim} />
       ) : null}
 
-      {data.showDaftarCta ? (
-        <div className="flex w-full flex-col items-center gap-5 rounded-[24px] border border-[#E3E3E3] bg-[#F9FAFF] px-5 py-6 sm:flex-row sm:justify-between sm:gap-6 sm:rounded-[32px] sm:px-8">
-          <div className="flex items-center gap-4">
-            <Mascot variant="Happy1" alt="" className="h-14 w-auto shrink-0 sm:h-16" />
-            <p className="text-base leading-[1.5] tracking-[-0.02em] text-black sm:text-xl">
-              Suka sama hasilnya? Daftar sekarang biar hasil ini tersimpan dan dapat rekomendasi kelas + tryout
-              yang lebih personal
-            </p>
-          </div>
-          {/* pending_assessment: hasil anonim ke-1/ke-2 ikut tertaut ke akun baru (PRD 7.4.1b). */}
-          <Link
-            href={`/daftar?pending_assessment=${encodeURIComponent(data.assessmentId)}`}
-            className="w-full shrink-0 sm:w-auto"
-          >
-            <Button size="lg" className="w-full">
-              Daftar Sekarang
-            </Button>
-          </Link>
-        </div>
-      ) : null}
+      {data.showDaftarCta ? <CtaDaftar assessmentId={data.assessmentId} /> : null}
     </div>
   );
 }

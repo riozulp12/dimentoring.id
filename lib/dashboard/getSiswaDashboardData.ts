@@ -26,8 +26,16 @@ export interface TargetPtnData {
   keketatanLabel: string;
 }
 
+export interface HasilSnbtTerakhir {
+  href: string;
+  /** Pilihan pertama; null bila barisnya tidak terbaca. */
+  pilihanUtama: string | null;
+  tanggal: string;
+}
+
 export interface SiswaDashboardData {
   targetPtn: TargetPtnData | null;
+  hasilSnbt: HasilSnbtTerakhir | null;
   jumlahKelas: number;
   badgeKelas: string | null;
   nilaiTryoutTertinggi: number | null;
@@ -72,6 +80,8 @@ async function getTargetPtn(userId: string): Promise<TargetPtnData | null> {
     .from("assessments")
     .select("id")
     .eq("user_id", userId)
+    // Kartu ini memakai assessment_pilihan, yang hanya diisi jalur SNBP.
+    .eq("jalur", "snbp")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -103,6 +113,38 @@ async function getTargetPtn(userId: string): Promise<TargetPtnData | null> {
     targetUniversitas: ptnJurusan.nama_universitas,
     keketatanScore: formatKeketatanScore(Number(pilihan.keketatan_score)),
     keketatanLabel: pilihan.keketatan_label as string,
+  };
+}
+
+/** Hasil Assessment SNBT terakhir milik siswa; kartunya hanya tampil bila ada. */
+async function getHasilSnbtTerakhir(userId: string): Promise<HasilSnbtTerakhir | null> {
+  const { data: assessment } = await supabaseServer
+    .from("assessments")
+    .select("id, created_at")
+    .eq("user_id", userId)
+    .eq("jalur", "snbt")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!assessment) return null;
+
+  const { data: pilihan } = await supabaseServer
+    .from("assessment_snbt_pilihan")
+    .select("jenjang, nama_jurusan, nama_universitas")
+    .eq("assessment_id", assessment.id)
+    .eq("urutan", 1)
+    .maybeSingle();
+
+  return {
+    href: `/assessment/hasil/${assessment.id}`,
+    pilihanUtama: pilihan ? `${pilihan.jenjang} ${pilihan.nama_jurusan}, ${pilihan.nama_universitas}` : null,
+    tanggal: new Date(assessment.created_at as string).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "Asia/Jakarta",
+    }),
   };
 }
 
@@ -212,8 +254,9 @@ async function getInfoBeasiswa(): Promise<InfoBeasiswaItem[]> {
 }
 
 export async function getSiswaDashboardData(userId: string): Promise<SiswaDashboardData> {
-  const [targetPtn, kelasInfo, tryoutInfo, referralInfo, enrollmentInfo, infoBeasiswa] = await Promise.all([
+  const [targetPtn, hasilSnbt, kelasInfo, tryoutInfo, referralInfo, enrollmentInfo, infoBeasiswa] = await Promise.all([
     getTargetPtn(userId),
+    getHasilSnbtTerakhir(userId),
     getJumlahKelas(userId),
     getNilaiTryoutTertinggi(userId),
     getPoinReferral(userId),
@@ -223,6 +266,7 @@ export async function getSiswaDashboardData(userId: string): Promise<SiswaDashbo
 
   return {
     targetPtn,
+    hasilSnbt,
     jumlahKelas: kelasInfo.jumlahKelas,
     badgeKelas: kelasInfo.badgeKelas,
     nilaiTryoutTertinggi: tryoutInfo.nilaiTryoutTertinggi,

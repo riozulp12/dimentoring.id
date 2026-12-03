@@ -214,3 +214,16 @@ export async function tahanAnonBaru(request: NextRequest): Promise<NextResponse 
         { kode: "batas_pengunjung_baru" },
       );
 }
+
+/** Assessment tanpa login (SNBP & SNBT berbagi jatah), per IP per jam. Longgar: satu sekolah sering satu IP. */
+export const BATAS_LAJU_ASSESSMENT_TAMU = 60;
+
+/**
+ * Khusus tamu, dipanggil SEBELUM trial ID dibuat dan sebelum apa pun disimpan.
+ * null = boleh lanjut; selain itu respons 429/500 yang harus dikembalikan.
+ */
+export async function tahanLajuAssessmentTamu(request: Pick<NextRequest, "headers">): Promise<NextResponse | null> {
+  const boleh = await catatLaju(`assessment-tamu:ip:${ipTersamar(request)}`, BATAS_LAJU_ASSESSMENT_TAMU, JENDELA_LAJU_DETIK);
+  if (boleh === "gagal") return gagal("Gagal memproses Assessment. Coba lagi nanti.", 500);
+  return boleh ? null : gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+}
