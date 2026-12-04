@@ -10,6 +10,8 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { isUniversitasLainnya, resolveAsalPtn } from "@/lib/shared/universitasMentor";
 import { subtesNamaCandidates } from "@/lib/shared/mapelSubtesOptions";
 import { clearReturnToCookie, readReturnToCookie } from "@/lib/auth/returnToCookie";
+import { jalankanSetelahRespons } from "@/lib/notifikasi/setelahRespons";
+import { prosesRekrutMentor } from "@/lib/referral/rekrutMentor";
 
 /**
  * Lengkapi Profil API — "babak kedua" Register per PRD Bagian 7.0.2 DIREVISI
@@ -263,6 +265,11 @@ export async function POST(request: NextRequest) {
     }
     await rollbackUserRole();
     return errorResponse("Gagal menyimpan data profil. Coba lagi nanti.", 500);
+  }
+
+  // Mendaftar sebagai mentor dengan kode referral mentor lain = direkrut (poin tertunda).
+  if (body.role === "mentor") {
+    await jalankanSetelahRespons("rekrut-mentor", () => prosesRekrutMentor(userId));
   }
 
   const activeRole = ROLE_TYPE_MAP[body.role];

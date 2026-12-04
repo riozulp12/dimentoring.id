@@ -6,11 +6,13 @@
  * Jalankan: PGLITE_DIR=<folder> npm test
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { ADA_PGLITE, buatDbSkema, jalankanPatch, type Pg } from "./helpers/pgliteSkema";
+import { BATAS_RESPONS_JAM } from "@/lib/shared/statusSesi";
 
 const PENGUATAN = "db/add_referral_penguatan";
+const MENTOR = "db/add_referral_poin_mentor";
 const lewati = ADA_PGLITE ? false : "PGLITE_DIR belum diisi";
 
 describe("penguatan: kunci baris tertulis di SQL", () => {
@@ -37,6 +39,8 @@ describe("penguatan: patch di database", { skip: lewati }, () => {
 
   before(async () => {
     db = await buatDbSkema();
+    // schema.sql sudah memuat hasil akhir: batalkan dulu supaya patch diuji dari keadaan lama.
+    if (existsSync(`${MENTOR}_rollback.sql`)) await jalankanPatch(db, `${MENTOR}_rollback.sql`);
     await jalankanPatch(db, `${PENGUATAN}_rollback.sql`);
     await jalankanPatch(db, `${PENGUATAN}.sql`);
     await jalankanPatch(db, `${PENGUATAN}.sql`); // idempoten
@@ -89,5 +93,161 @@ describe("penguatan: patch di database", { skip: lewati }, () => {
     await jalankanPatch(db, `${PENGUATAN}_rollback.sql`);
     assert.equal((await satu("SELECT count(*)::int AS n FROM pg_proc WHERE proname IN ('tukar_poin', 'konversi_referral')")).n, 0);
     await jalankanPatch(db, `${PENGUATAN}.sql`);
+  });
+});
+
+describe("poin mentor: selaras dengan aturan aplikasi", () => {
+  it("batas konfirmasi otomatis di SQL sama dengan BATAS_RESPONS_JAM; angka poin dari konfigurasi", () => {
+    const sql = readFileSync(`${MENTOR}.sql`, "utf8");
+    assert.ok(sql.includes(`interval '${BATAS_RESPONS_JAM} hours'`));
+    for (const kolom of ["poin_rekrut_mentor", "sesi_minimum_rekrut_mentor", "persen_referrer", "persen_referee", "poin_maksimum_referrer", "poin_maksimum_referee"]) {
+      assert.ok(sql.includes(`v_cfg.${kolom}`), kolom);
+    }
+  });
+});
+
+describe("poin mentor: patch di database", { skip: lewati }, () => {
+  let db: Pg;
+  let nomor = 0;
+  const satu = async <T = Record<string, unknown>>(sql: string, p?: unknown[]) => (await db.query<T>(sql, p)).rows[0];
+  const id = async (sql: string, p?: unknown[]) => (await satu<{ id: string }>(sql, p)).id;
+  const rpc = async (sql: string, p: unknown[]) => (await satu<{ h: Record<string, unknown> }>(`SELECT ${sql} AS h`, p)).h;
+  const pengguna = async (peran?: "mentor", status = "active") => {
+    const u = await id("INSERT INTO users (nama, email) VALUES ($1::text, $1::text || '@contoh.id') RETURNING id", [`u${(nomor += 1)}`]);
+    if (peran) await db.query("INSERT INTO user_roles (user_id, role_type, status) VALUES ($1, $2, $3)", [u, peran, status]);
+    return u;
+  };
+  const rujuk = (a: string, b: string) =>
+    db.query("INSERT INTO referrals (referrer_id, referee_id, kode_referral) VALUES ($1, $2, 'X')", [a, b]);
+  const bayar = (u: string, jumlah: number, jam = 0, jenis = "kelas") =>
+    id(
+      "INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status, tanggal_lunas) VALUES ($1, $4, gen_random_uuid(), $2, $2, 'berhasil', now() + make_interval(hours => $3)) RETURNING id",
+      [u, jumlah, jam, jenis],
+    );
+  const saldo = async (u: string) =>
+    (await satu<{ total_poin: number }>("SELECT total_poin FROM gamifikasi_profiles WHERE user_id = $1", [u]))?.total_poin ?? 0;
+  const sesi = (mentor: string, status: string, jamLalu: number) =>
+    db.query(
+      "INSERT INTO sesi_kelas (enrollment_id, nomor_sesi, mentor_id, dikonfirmasi_mentor, dikonfirmasi_mentor_pada, status_siswa) VALUES (gen_random_uuid(), 1, $1, true, now() - make_interval(hours => $3), $2)",
+      [mentor, status, jamLalu],
+    );
+  const longgarkanSesi = async () => {
+    // Tes ini tidak butuh enrollment: lepas FK/unik supaya baris sesi bisa dibuat langsung.
+    const { rows } = await db.query<{ conname: string }>(
+      "SELECT conname FROM pg_constraint WHERE conrelid = 'sesi_kelas'::regclass AND contype IN ('f', 'u')",
+    );
+    for (const r of rows) await db.exec(`ALTER TABLE sesi_kelas DROP CONSTRAINT ${r.conname}`);
+    await db.exec("DO $x$ DECLARE i record; BEGIN FOR i IN SELECT indexrelid::regclass AS n FROM pg_index WHERE indrelid = 'sesi_kelas'::regclass AND indisunique AND NOT indisprimary LOOP EXECUTE 'DROP INDEX ' || i.n; END LOOP; END $x$;");
+  };
+
+  before(async () => {
+    db = await buatDbSkema();
+    const dariSkema = await satu(
+      "SELECT (SELECT count(*)::int FROM pg_proc WHERE proname IN ('tukar_poin', 'konversi_referral', 'proses_rekrut_mentor')) AS f, (SELECT count(*)::int FROM information_schema.columns WHERE table_name IN ('referrals', 'referral_rewards') AND column_name IN ('jenis', 'sumber')) AS k",
+    );
+    assert.deepEqual([dariSkema.f, dariSkema.k], [3, 2], "db/schema.sql tidak memuat hasil akhir patch");
+    await jalankanPatch(db, `${MENTOR}_rollback.sql`);
+    await jalankanPatch(db, `${PENGUATAN}_rollback.sql`);
+    await assert.rejects(jalankanPatch(db, `${MENTOR}.sql`), /add_referral_penguatan/);
+    await jalankanPatch(db, `${PENGUATAN}.sql`);
+    await jalankanPatch(db, `${MENTOR}.sql`);
+    await jalankanPatch(db, `${MENTOR}.sql`); // idempoten
+    await longgarkanSesi();
+  });
+  after(async () => db?.close());
+
+  for (const [harga, pemberiPoin, diajakPoin] of [[1_000_000, 500, 200], [2_500_000, 500, 200], [600_000, 300, 120]]) {
+    it(`harga ${harga}: pemberi ${pemberiPoin}, yang diajak ${diajakPoin}; sama untuk siswa maupun mentor pemberi`, async () => {
+      for (const [peran, sumber] of [[undefined, "siswa_diajak"], ["mentor", "mentor_bawa_siswa"]] as const) {
+        const a = await pengguna(peran);
+        const b = await pengguna();
+        await rujuk(a, b);
+        assert.equal((await rpc("konversi_referral($1)", [await bayar(b, harga)])).status, "dikonversi");
+        assert.deepEqual([await saldo(a), await saldo(b)], [pemberiPoin, diajakPoin]);
+        const r = await db.query<{ sumber: string }>(
+          "SELECT sumber FROM referral_rewards rr JOIN referrals r ON r.id = rr.referral_id WHERE r.referee_id = $1 ORDER BY penerima DESC",
+          [b],
+        );
+        assert.deepEqual(r.rows.map((x) => x.sumber), [sumber, "diajak"]);
+      }
+    });
+  }
+
+  it("hanya pembelian KELAS pertama: bukan tryout, dan pembelian kedua tidak memberi poin", async () => {
+    const a = await pengguna();
+    const b = await pengguna();
+    await rujuk(a, b);
+    assert.equal((await rpc("konversi_referral($1)", [await bayar(b, 600_000, 0, "tryout")])).status, "bukan_kelas");
+    const pertama = await bayar(b, 600_000, 1);
+    const kedua = await bayar(b, 600_000, 2);
+    assert.equal((await rpc("konversi_referral($1)", [kedua])).status, "bukan_pertama");
+    assert.equal((await rpc("konversi_referral($1)", [pertama])).status, "dikonversi");
+    assert.equal((await rpc("konversi_referral($1)", [await bayar(b, 600_000, 3)])).status, "tidak_ada");
+    assert.equal(await saldo(a), 300);
+  });
+
+  it("mentor direkrut: 9 sesi confirmed masih tertunda; sesi ke-10 memberi 500 sekali saja, tanpa poin referee", async () => {
+    const a = await pengguna("mentor");
+    const b = await pengguna("mentor", "pending");
+    await rujuk(a, b);
+    assert.equal((await rpc("proses_rekrut_mentor($1)", [b])).status, "tertunda");
+    await db.query("UPDATE user_roles SET status = 'active' WHERE user_id = $1", [b]);
+    for (let i = 0; i < 5; i += 1) await sesi(b, "dikonfirmasi", 1);
+    for (let i = 0; i < 4; i += 1) await sesi(b, "belum", 25); // terkonfirmasi otomatis
+    await sesi(b, "belum", 1); // masih menunggu siswa
+    await sesi(b, "disangkal", 48);
+    const sembilan = await rpc("proses_rekrut_mentor($1)", [b]);
+    assert.deepEqual([sembilan.status, sembilan.sesi, sembilan.minimum], ["tertunda", 9, 10]);
+    assert.equal(await saldo(a), 0);
+    // Membeli kelas tidak mengubah rekrutan menjadi referral siswa.
+    assert.equal((await rpc("konversi_referral($1)", [await bayar(b, 1_000_000)])).status, "tidak_ada");
+
+    await sesi(b, "dikonfirmasi", 1);
+    const cair = await rpc("proses_rekrut_mentor($1)", [b]);
+    assert.deepEqual([cair.status, cair.poin, cair.referrer_id], ["cair", 500, a]);
+    assert.equal((await rpc("proses_rekrut_mentor($1)", [b])).status, "tidak_ada");
+    assert.deepEqual([await saldo(a), await saldo(b)], [500, 0]);
+    const r = await db.query(
+      "SELECT penerima, sumber, status_pencairan FROM referral_rewards rr JOIN referrals r ON r.id = rr.referral_id WHERE r.referee_id = $1",
+      [b],
+    );
+    assert.deepEqual(r.rows, [{ penerima: "referrer", sumber: "mentor_direkrut", status_pencairan: "cair" }]);
+  });
+
+  it("belum tercatat sebagai rekrutan pun, mentor yang membeli kelas tidak memicu poin siswa", async () => {
+    const a = await pengguna("mentor");
+    const b = await pengguna("mentor");
+    await rujuk(a, b);
+    assert.equal((await rpc("konversi_referral($1)", [await bayar(b, 1_000_000)])).status, "rekrut_mentor");
+  });
+
+  it("perekrut sama dengan yang direkrut ditolak; perekrut bukan mentor bukan rekrutan", async () => {
+    const a = await pengguna("mentor");
+    await assert.rejects(rujuk(a, a), /chk_no_self_referral/);
+    const siswa = await pengguna();
+    const b = await pengguna("mentor");
+    await rujuk(siswa, b);
+    assert.equal((await rpc("proses_rekrut_mentor($1)", [b])).status, "bukan_rekrut");
+  });
+
+  it("EXECUTE hanya service_role; patch penguatan menolak dijalankan ulang; verifikasi & rollback jalan", async () => {
+    const hak = await db.query(
+      "SELECT has_function_privilege('anon', oid, 'EXECUTE') AS anon FROM pg_proc WHERE proname IN ('konversi_referral', 'proses_rekrut_mentor')",
+    );
+    assert.deepEqual(hak.rows, [{ anon: false }, { anon: false }]);
+    await assert.rejects(jalankanPatch(db, `${PENGUATAN}.sql`), /add_referral_poin_mentor/);
+    await db.exec(readFileSync(`${MENTOR}_verify.sql`, "utf8"));
+    await jalankanPatch(db, `${MENTOR}_rollback.sql`);
+    await jalankanPatch(db, `${MENTOR}_rollback.sql`);
+    const sisa = await satu(
+      "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name IN ('referrals', 'referral_rewards', 'referral_reward_config') AND column_name IN ('jenis', 'sumber', 'poin_rekrut_mentor', 'sesi_minimum_rekrut_mentor')",
+    );
+    assert.equal(sisa.n, 0);
+    // Fungsi konversi kembali ke versi penguatan dan tetap bekerja.
+    const a = await pengguna();
+    const b = await pengguna();
+    await rujuk(a, b);
+    assert.equal((await rpc("konversi_referral($1)", [await bayar(b, 600_000)])).status, "dikonversi");
+    await jalankanPatch(db, `${MENTOR}.sql`);
   });
 });

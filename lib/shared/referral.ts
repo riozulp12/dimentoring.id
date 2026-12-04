@@ -13,3 +13,18 @@ export function bakukanKode(mentah: unknown): string | null {
   const kode = mentah.trim().toUpperCase();
   return /^[A-Z0-9]{1,30}$/.test(kode) ? kode : null;
 }
+
+export type SumberPoin = "siswa_diajak" | "mentor_bawa_siswa" | "mentor_direkrut" | "diajak";
+
+export const LABEL_SUMBER_POIN: Record<SumberPoin, string> = {
+  siswa_diajak: "Siswa yang kamu ajak",
+  mentor_bawa_siswa: "Mentor membawa siswa baru",
+  mentor_direkrut: "Mentor yang kamu rekrut",
+  diajak: "Daftar pakai kode referral",
+};
+
+export const LABEL_STATUS_POIN = { tertunda: "Tertunda", cair: "Aktif", ditahan: "Ditahan" } as const;
+
+export function alasanPoinTertunda(nama: string, sesiMinimum: number): string {
+  return `menunggu ${nama} menyelesaikan ${sesiMinimum} sesi`;
+}

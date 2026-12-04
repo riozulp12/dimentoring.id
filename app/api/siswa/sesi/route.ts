@@ -3,6 +3,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { notifyAdminSesiDisangkal } from "@/lib/notifikasi/notify";
+import { jalankanSetelahRespons } from "@/lib/notifikasi/setelahRespons";
+import { prosesRekrutUntukSesi } from "@/lib/referral/rekrutMentor";
 import { BATAS_RESPONS_JAM, hitungStatusSesi } from "@/lib/shared/statusSesi";
 
 /**
@@ -97,6 +99,10 @@ export async function PATCH(request: NextRequest) {
   }
   if (!updatedRows || updatedRows.length === 0) {
     return errorResponse("Sesi ini sudah tidak menunggu konfirmasi kamu.", 409);
+  }
+
+  if (body.konfirmasi) {
+    await jalankanSetelahRespons("rekrut-mentor", () => prosesRekrutUntukSesi(sesiId));
   }
 
   if (!body.konfirmasi) {

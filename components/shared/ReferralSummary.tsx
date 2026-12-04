@@ -5,6 +5,7 @@ import type {
   RewardHistoryItem,
 } from "@/lib/referral/getReferralData";
 import type { RedemptionHistoryItem, RewardCatalogItem } from "@/lib/reward/getRewardCatalogData";
+import { alasanPoinTertunda, LABEL_STATUS_POIN, LABEL_SUMBER_POIN } from "@/lib/shared/referral";
 import ReferralLinkCard from "./ReferralLinkCard";
 import TukarPoinSection from "./TukarPoinSection";
 
@@ -28,12 +29,6 @@ const STATUS_BADGE: Record<ReferralStatus, string> = {
   dalam_proses: "bg-amber-50 text-amber-700",
   terkonversi: "bg-[#F0FDF4] text-[#0CBA00]",
   tidak_valid: "bg-[#FFEBEB] text-[#E70A0A]",
-};
-
-const REWARD_STATUS_LABEL: Record<string, string> = {
-  tertunda: "Tertunda",
-  cair: "Cair",
-  ditahan: "Ditahan",
 };
 
 const REWARD_STATUS_BADGE: Record<string, string> = {
@@ -129,12 +124,13 @@ export default function ReferralSummary({
         <div className="flex flex-col gap-1.5">
           <h2 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">Riwayat Reward</h2>
           <p className="text-sm text-[#7E7C7C]">
-            Reward cair otomatis setelah temanmu melakukan pembayaran pertama
+            Poin dari siswa baru aktif setelah pembelian kelas pertamanya. Poin merekrut mentor aktif setelah
+            mentor yang direkrut menyelesaikan sesi minimum.
           </p>
         </div>
         {rewardHistory.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
-            <p className="text-base text-[#7E7C7C]">Belum ada reward yang cair</p>
+            <p className="text-base text-[#7E7C7C]">Belum ada poin referral</p>
           </div>
         ) : (
           <div className="flex flex-col">
@@ -145,9 +141,15 @@ export default function ReferralSummary({
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <p className="truncate text-base text-black">
                       {item.peran === "referrer"
-                        ? `Kamu dapat ${item.nominalAtauPoin} poin dari ${item.counterpartNama}`
-                        : `Kamu dapat ${item.nominalAtauPoin} poin karena daftar pakai kode referral`}
+                        ? `${item.nominalAtauPoin} poin dari ${item.counterpartNama}`
+                        : `${item.nominalAtauPoin} poin untuk kamu`}
                     </p>
+                    <p className="text-sm text-[#081EEA]">{LABEL_SUMBER_POIN[item.sumber]}</p>
+                    {item.menungguSesi !== null ? (
+                      <p className="text-sm text-amber-700">
+                        Tertunda: {alasanPoinTertunda(item.counterpartNama ?? "***", item.menungguSesi)}
+                      </p>
+                    ) : null}
                     <p className="text-sm text-[#7E7C7C]">{formatTanggal(item.tanggal)}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
@@ -155,7 +157,7 @@ export default function ReferralSummary({
                     <span
                       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${REWARD_STATUS_BADGE[item.statusPencairan]}`}
                     >
-                      {REWARD_STATUS_LABEL[item.statusPencairan]}
+                      {LABEL_STATUS_POIN[item.statusPencairan]}
                     </span>
                   </div>
                 </div>

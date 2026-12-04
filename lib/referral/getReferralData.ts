@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 import { maskNama, type NamaJoin } from "@/lib/shared/maskNama";
+import type { SumberPoin } from "@/lib/shared/referral";
 
 /**
  * Data layer Referral & Poin — PRD Bagian 7.1 & Bagian 13 (referrals,
@@ -40,6 +41,9 @@ export interface RewardHistoryItem {
   nominalAtauPoin: number;
   statusPencairan: "tertunda" | "cair" | "ditahan";
   tanggal: string;
+  sumber: SumberPoin;
+  /** Diisi hanya untuk poin rekrutan yang masih tertunda: sesi minimum dari konfigurasi. */
+  menungguSesi: number | null;
 }
 
 function firstOrNull<T>(value: T | T[] | null): T | null {
@@ -99,6 +103,8 @@ type RewardRow = {
   nominal_atau_poin: number;
   status_pencairan: RewardHistoryItem["statusPencairan"];
   tanggal: string;
+  /** Belum ada sebelum db/add_referral_poin_mentor.sql. */
+  sumber?: SumberPoin | null;
 };
 
 /**
@@ -137,7 +143,7 @@ async function getRewardHistoryAsReferrer(userId: string): Promise<RewardHistory
 
   const { data: rewardRows, error: rewardError } = await supabaseServer
     .from("referral_rewards")
-    .select("id, referral_id, jenis_reward, nominal_atau_poin, status_pencairan, tanggal")
+    .select("*")
     .in("referral_id", referralIds)
     .eq("penerima", "referrer")
     .order("tanggal", { ascending: false });
@@ -147,9 +153,24 @@ async function getRewardHistoryAsReferrer(userId: string): Promise<RewardHistory
     return [];
   }
 
-  return ((rewardRows ?? []) as RewardRow[]).map((row) => ({
+  const rows = (rewardRows ?? []) as RewardRow[];
+  const rekrutTertunda = (row: RewardRow) => row.sumber === "mentor_direkrut" && row.status_pencairan === "tertunda";
+  let sesiMinimum: number | null = null;
+  if (rows.some(rekrutTertunda)) {
+    const { data: config, error: configError } = await supabaseServer
+      .from("referral_reward_config")
+      .select("sesi_minimum_rekrut_mentor")
+      .eq("id", 1)
+      .maybeSingle();
+    if (configError) console.error("[getRewardHistoryAsReferrer] query referral_reward_config failed:", configError);
+    sesiMinimum = (config?.sesi_minimum_rekrut_mentor as number | undefined) ?? null;
+  }
+
+  return rows.map((row) => ({
     id: row.id,
     peran: "referrer" as const,
+    sumber: row.sumber ?? "siswa_diajak",
+    menungguSesi: rekrutTertunda(row) ? sesiMinimum : null,
     counterpartNama: refereeByReferralId.get(row.referral_id) ?? "***",
     jenisReward: row.jenis_reward,
     nominalAtauPoin: Number(row.nominal_atau_poin),
@@ -173,7 +194,7 @@ async function getRewardHistoryAsReferee(userId: string): Promise<RewardHistoryI
 
   const { data: rewardRows, error: rewardError } = await supabaseServer
     .from("referral_rewards")
-    .select("id, referral_id, jenis_reward, nominal_atau_poin, status_pencairan, tanggal")
+    .select("*")
     .eq("referral_id", referral.id)
     .eq("penerima", "referee")
     .order("tanggal", { ascending: false });
@@ -186,6 +207,8 @@ async function getRewardHistoryAsReferee(userId: string): Promise<RewardHistoryI
   return ((rewardRows ?? []) as RewardRow[]).map((row) => ({
     id: row.id,
     peran: "referee" as const,
+    sumber: row.sumber ?? "diajak",
+    menungguSesi: null,
     counterpartNama: null,
     jenisReward: row.jenis_reward,
     nominalAtauPoin: Number(row.nominal_atau_poin),
