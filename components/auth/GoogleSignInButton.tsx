@@ -1,7 +1,8 @@
 "use client";
 
-import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
+import StatusTombolGoogle from "@/components/auth/StatusTombolGoogle";
+import { buatPemuatGis, pasangTombolGis, SKRIP_GIS, type StatusGis } from "@/lib/shared/googleGis";
 
 /**
  * Tombol resmi Google Identity Services (GIS) — dipakai /login & /daftar.
@@ -51,6 +52,20 @@ declare global {
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const GIS_MAX_BUTTON_WIDTH = 400; // batas resmi renderButton() dari Google
 
+// Satu pemuat untuk seluruh umur halaman: skrip cukup dipasang sekali.
+const pemuatGis = buatPemuatGis({
+  ambil: () => window.google?.accounts.id,
+  pasangSkrip: (selesai, gagal) => {
+    const skrip = document.createElement("script");
+    skrip.src = SKRIP_GIS;
+    skrip.async = true;
+    skrip.onload = selesai;
+    skrip.onerror = gagal;
+    document.head.appendChild(skrip);
+    return () => skrip.remove();
+  },
+});
+
 interface GoogleSignInButtonProps {
   text: "signin_with" | "signup_with";
   onCredential: (idToken: string) => void;
@@ -60,48 +75,72 @@ interface GoogleSignInButtonProps {
 export default function GoogleSignInButton({ text, onCredential, disabled }: GoogleSignInButtonProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLDivElement>(null);
-  const [scriptLoaded, setScriptLoaded] = useState(false);
+  const [status, setStatus] = useState<StatusGis>("memuat");
+  const [percobaan, setPercobaan] = useState(0);
   // Ref supaya effect render tombol di bawah tidak perlu re-run tiap kali
-  // onCredential (closure baru tiap render) berubah — cukup initialize() sekali.
+  // onCredential (closure baru tiap render) berubah.
   const onCredentialRef = useRef(onCredential);
   useEffect(() => {
     onCredentialRef.current = onCredential;
   }, [onCredential]);
 
   useEffect(() => {
-    if (!scriptLoaded || !GOOGLE_CLIENT_ID || !window.google || !wrapperRef.current || !buttonRef.current) {
-      return;
-    }
+    if (!GOOGLE_CLIENT_ID) return;
+    const clientId = GOOGLE_CLIENT_ID;
+    let observer: ResizeObserver | null = null;
 
-    window.google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: (response) => onCredentialRef.current(response.credential),
-      cancel_on_tap_outside: true,
+    const lepas = pasangTombolGis({
+      pemuat: pemuatGis,
+      onStatus: setStatus,
+      tampilkan: (gis) => {
+        const wadah = wrapperRef.current;
+        const tombol = buttonRef.current;
+        if (!wadah || !tombol) return;
+
+        // initialize() diulang tiap pemasangan supaya callback menunjuk komponen yang hidup.
+        gis.initialize({
+          client_id: clientId,
+          callback: (response) => onCredentialRef.current(response.credential),
+          cancel_on_tap_outside: true,
+        });
+
+        let lebarTerakhir = -1;
+        const render = () => {
+          const width = Math.min(GIS_MAX_BUTTON_WIDTH, Math.round(wadah.offsetWidth));
+          if (width === lebarTerakhir) return;
+          lebarTerakhir = width;
+          tombol.innerHTML = "";
+          gis.renderButton(tombol, {
+            type: "standard",
+            theme: "outline",
+            size: "large",
+            text,
+            shape: "rectangular",
+            logo_alignment: "left",
+            width,
+            locale: "id",
+          });
+        };
+
+        render();
+        // Tombol Google berukuran fixed-px (bukan CSS width: 100%) — render ulang
+        // saat lebar container berubah (resize window, breakpoint) biar tetap pas.
+        observer = new ResizeObserver(render);
+        observer.observe(wadah);
+      },
     });
 
-    function render() {
-      if (!wrapperRef.current || !buttonRef.current || !window.google) return;
-      const width = Math.min(GIS_MAX_BUTTON_WIDTH, Math.round(wrapperRef.current.offsetWidth));
-      buttonRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(buttonRef.current, {
-        type: "standard",
-        theme: "outline",
-        size: "large",
-        text,
-        shape: "rectangular",
-        logo_alignment: "left",
-        width,
-        locale: "id",
-      });
-    }
+    return () => {
+      lepas();
+      observer?.disconnect();
+    };
+  }, [text, percobaan]);
 
-    render();
-    // Tombol Google berukuran fixed-px (bukan CSS width: 100%) — render ulang
-    // saat container berubah lebar (resize window, breakpoint) biar tetap pas.
-    const observer = new ResizeObserver(render);
-    observer.observe(wrapperRef.current);
-    return () => observer.disconnect();
-  }, [scriptLoaded, text]);
+  function cobaLagi() {
+    pemuatGis.buang();
+    setStatus("memuat");
+    setPercobaan((n) => n + 1);
+  }
 
   if (!GOOGLE_CLIENT_ID) {
     return (
@@ -113,15 +152,11 @@ export default function GoogleSignInButton({ text, onCredential, disabled }: Goo
 
   return (
     <div ref={wrapperRef} className="w-full">
-      <Script
-        src="https://accounts.google.com/gsi/client"
-        strategy="afterInteractive"
-        onLoad={() => setScriptLoaded(true)}
-      />
       <div
         ref={buttonRef}
         className={`flex w-full justify-center ${disabled ? "pointer-events-none opacity-50" : ""}`}
       />
+      <StatusTombolGoogle status={status} onCobaLagi={cobaLagi} />
     </div>
   );
 }
