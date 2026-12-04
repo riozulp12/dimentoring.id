@@ -116,7 +116,7 @@ describe("komponen yang dipakai ulang tidak diduplikasi", () => {
     const klien = baca("components/beasiswa-event/BeasiswaEventListClient.tsx");
     assert.ok(klien.includes('placeholder="Cari judul..."'));
     assert.ok(klien.includes("KONTEN_INFO_TIPE_LABEL"));
-    assert.ok(klien.includes("Masih Buka") && klien.includes("Sudah Ditutup"));
+    assert.ok(klien.includes("Masih Buka") && klien.includes("Berakhir"));
     for (const tipe of ["beasiswa", "internship", "webinar", "workshop", "event"]) {
       assert.ok(klien.includes(`"${tipe}"`), tipe);
     }
@@ -206,12 +206,12 @@ describe("baris filter beasiswa/internship/event (render sungguhan)", () => {
     assert.ok(html.includes("lg:contents"));
   });
 
-  it('status awal "Semua" (bukan "Sudah Ditutup"), tombol berstatus aria-pressed', () => {
+  it('status awal "Semua" (bukan "Berakhir"), tombol berstatus aria-pressed', () => {
     const tombol = Array.from(html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g), (m) => [m[2], m[1]]);
     assert.deepEqual(tombol, [
       ["Semua", "true"],
       ["Masih Buka", "false"],
-      ["Sudah Ditutup", "false"],
+      ["Berakhir", "false"],
     ]);
   });
 
@@ -232,14 +232,14 @@ describe("baris filter beasiswa/internship/event (render sungguhan)", () => {
     assert.ok(renderDaftar([]).includes("Belum ada info beasiswa, internship, atau event saat ini."));
   });
 
-  it("logika filter/pencarian/status tidak berubah (AND judul, tipe, status)", () => {
+  it("filter digabung AND (judul, tipe, status); status mengikuti tenggat", () => {
     const klien = baca("components/beasiswa-event/BeasiswaEventListClient.tsx");
     // Logika filter dipindah apa adanya ke lib/shared/kontenInfoFilter.ts (dipakai komponen ini).
     const filter = baca("lib/shared/kontenInfoFilter.ts");
     assert.ok(klien.includes("filterKontenInfo(items, { search, tipe: tipeFilter, status: statusFilter })"));
     assert.ok(filter.includes("if (q && !item.judul.toLowerCase().includes(q)) return false;"));
     assert.ok(filter.includes('if (opsi.tipe !== "semua" && item.tipe !== opsi.tipe) return false;'));
-    assert.ok(filter.includes('if (opsi.status !== "semua" && item.status !== opsi.status) return false;'));
+    assert.ok(filter.includes('if (opsi.status !== "semua" && kontenMasihBuka(item, hariIni) !== (opsi.status === "aktif")) return false;'));
     assert.ok(klien.includes('useState<StatusFilter>("semua")'));
     assert.ok(klien.includes('useState<TipeFilter>("semua")'));
   });

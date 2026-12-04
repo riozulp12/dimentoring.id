@@ -75,7 +75,8 @@ describe("wiring statis", () => {
     assert.doesNotMatch(c, /email|nama|telepon|userId|user_id/i);
   });
   it("detail beasiswa-event: tombol daftar memakai DaftarLeadLink (Lead)", () => {
-    assert.match(baca("app/beasiswa-event/[id]/page.tsx"), /<DaftarLeadLink/);
+    assert.match(baca("app/beasiswa-event/[id]/page.tsx"), /<TombolDaftarKonten/);
+    assert.match(baca("components/beasiswa-event/TombolDaftarKonten.tsx"), /<DaftarLeadLink/);
     assert.match(baca("components/beasiswa-event/DaftarLeadLink.tsx"), /trackLead/);
   });
   it("kebijakan menyebut Meta Pixel", () => {
