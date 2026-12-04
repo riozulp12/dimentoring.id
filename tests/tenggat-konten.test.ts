@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { filterKontenInfo } from "@/lib/shared/kontenInfoFilter";
 import { hariIniWib, sudahLewatTenggat } from "@/lib/shared/kontenInfoTerbuka";
 
 describe("sudahLewatTenggat", () => {
@@ -90,6 +91,44 @@ describe("lencana status konten", () => {
 
   it("halaman detail memakai lencana yang sama", () => {
     assert.match(readFileSync("app/beasiswa-event/[id]/page.tsx", "utf8"), /<LencanaStatusKonten/);
+  });
+});
+
+describe("filter status daftar konten", () => {
+  const HARI = "2026-12-04";
+  const buat = (judul: string, status: string, deadline: string | null) => ({ judul, tipe: "beasiswa", status, deadline });
+  const data = [
+    buat("lewat", "aktif", "2026-12-03"),
+    buat("hari-ini", "aktif", HARI),
+    buat("tanpa", "aktif", null),
+    buat("ditutup", "ditutup", null),
+    buat("ditutup-lewat", "ditutup", "2000-01-01"),
+  ];
+  const saring = (status: string) =>
+    filterKontenInfo(data, { search: "", tipe: "semua", status }, HARI).map((x) => x.judul);
+
+  it("'Masih Buka' tanpa konten lewat tenggat; tanpa tenggat dan hari ini termasuk", () => {
+    assert.deepEqual(saring("aktif"), ["hari-ini", "tanpa"]);
+  });
+
+  it("'Berakhir' memuat yang lewat tenggat dan yang statusnya ditutup", () => {
+    assert.deepEqual(saring("ditutup"), ["lewat", "ditutup", "ditutup-lewat"]);
+  });
+
+  it("'Semua' tidak membuang apa pun, dan dua filter lain membaginya habis", () => {
+    assert.equal(saring("semua").length, data.length);
+    assert.equal(saring("aktif").length + saring("ditutup").length, data.length);
+  });
+
+  it("konsisten dengan lencana kartu, dan tabnya berlabel 'Berakhir'", () => {
+    const item = { id: "k1", tipe: "beasiswa", judul: "Uji", deskripsi: null };
+    for (const [status, deadline] of [["aktif", "2000-01-01"], ["aktif", null], ["aktif", hariIniWib()]] as const) {
+      const buka = filterKontenInfo([{ ...item, status, deadline }], { search: "", tipe: "semua", status: "aktif" }).length === 1;
+      const html = render({ item: { ...item, status, deadline } }, "KontenInfoCard");
+      assert.equal(/>Masih Buka</.test(html), buka);
+      assert.equal(/>Berakhir</.test(html), !buka);
+    }
+    assert.match(readFileSync("components/beasiswa-event/BeasiswaEventListClient.tsx", "utf8"), /key: "ditutup", label: "Berakhir"/);
   });
 });
 

@@ -45,10 +45,10 @@ describe("label & badge", () => {
 
 describe("filter siswa", () => {
   const data = [
-    { judul: "A", tipe: "beasiswa", status: "aktif" },
-    { judul: "B", tipe: "lainnya", status: "aktif" },
-    { judul: "C", tipe: "event", status: "ditutup" },
-    { judul: "D", tipe: "lainnya", status: "ditutup" },
+    { judul: "A", tipe: "beasiswa", status: "aktif", deadline: null },
+    { judul: "B", tipe: "lainnya", status: "aktif", deadline: null },
+    { judul: "C", tipe: "event", status: "ditutup", deadline: null },
+    { judul: "D", tipe: "lainnya", status: "ditutup", deadline: null },
   ];
   it("jenis lainnya hanya mengembalikan baris lainnya", () => {
     const r = filterKontenInfo(data, { search: "", tipe: "lainnya", status: "semua" });

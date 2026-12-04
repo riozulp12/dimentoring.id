@@ -19,9 +19,9 @@ import type { KontenInfoListItem } from "@/lib/dashboard/getInfoBeasiswaEvent";
  * Filter Tipe + search jalan BERSAMAAN (AND, lihat `filtered` di bawah).
  *
  * Baris filter (desktop, SATU baris): [Jenis (dropdown)] [Cari (flex-1)] [Status
- * (Semua | Masih Buka | Sudah Ditutup)] — tiap kontrol berlabel, tinggi seragam,
+ * (Semua | Masih Buka | Berakhir)] — tiap kontrol berlabel, tinggi seragam,
  * sejajar di bawah. Di layar sempit: Jenis + Cari di baris atas, Status di bawah.
- * Status awal = "semua" (bukan "Sudah Ditutup"); tombol aktif ditandai
+ * Status awal = "semua" (bukan "Berakhir"); tombol aktif ditandai
  * aria-pressed dan gaya terisi, hover hanya abu-abu supaya tidak terbaca "aktif".
  */
 
@@ -36,7 +36,7 @@ const TIPE_OPTIONS = [
 const STATUS_TABS: { key: StatusFilter; label: string }[] = [
   { key: "semua", label: "Semua" },
   { key: "aktif", label: "Masih Buka" },
-  { key: "ditutup", label: "Sudah Ditutup" },
+  { key: "ditutup", label: "Berakhir" },
 ];
 
 export default function BeasiswaEventListClient({ items }: { items: KontenInfoListItem[] }) {
