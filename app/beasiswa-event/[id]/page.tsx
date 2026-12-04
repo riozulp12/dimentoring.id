@@ -14,16 +14,15 @@ import {
 } from "@/lib/shared/kontenInfoLabels";
 import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/sections/Footer";
-import DaftarLeadLink from "@/components/beasiswa-event/DaftarLeadLink";
-import DetailInteractionButtons from "@/components/beasiswa-event/DetailInteractionButtons";
+import TombolDaftarKonten from "@/components/beasiswa-event/TombolDaftarKonten";
 import ProgramLainnyaSection from "@/components/beasiswa-event/ProgramLainnyaSection";
 import BackLink from "@/components/ui/BackLink";
 
 /**
  * Detail Beasiswa/Internship/Event — PRD Bagian 4.3/13 (konten_info). HALAMAN
  * PUBLIC ROUTE (di luar route group (protected)), sama pola dengan
- * app/assessment/hasil/[id]/page.tsx: akses tanpa login diizinkan, guard
- * akses (login) hanya dipakai buat tombol interaksi opsional di bawah.
+ * app/assessment/hasil/[id]/page.tsx: akses tanpa login diizinkan, sesi
+ * hanya dipakai untuk navbar.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,18 +76,7 @@ export default async function BeasiswaEventDetailPage({ params }: PageProps) {
   }
 
   const isDitutup = konten.status === "ditutup";
-  const linkPendaftaran = konten.link_pendaftaran as string | null;
   const deskripsiLengkap = (konten.deskripsi_lengkap as string | null) || (konten.deskripsi as string | null);
-
-  let ctaLabel = "Daftar Sekarang";
-  let ctaDisabled = false;
-  if (isDitutup) {
-    ctaLabel = "Pendaftaran Sudah Ditutup";
-    ctaDisabled = true;
-  } else if (!linkPendaftaran) {
-    ctaLabel = "Link Pendaftaran Belum Tersedia";
-    ctaDisabled = true;
-  }
 
   return (
     <div className="flex w-full flex-col">
@@ -129,24 +117,12 @@ export default async function BeasiswaEventDetailPage({ params }: PageProps) {
           )}
 
           <div className="flex flex-col gap-4 border-t border-[#E3E3E3] pt-5 sm:gap-5">
-            {ctaDisabled ? (
-              <span
-                aria-disabled="true"
-                className="inline-flex w-fit cursor-not-allowed items-center justify-center rounded-[18px] bg-[#E3E3E3] px-6 py-2.5 text-sm font-medium text-[#7E7C7C] sm:text-base"
-              >
-                {ctaLabel}
-              </span>
-            ) : (
-              <DaftarLeadLink
-                href={linkPendaftaran as string}
-                kategori={konten.tipe as string | undefined}
-                className="inline-flex w-fit items-center justify-center rounded-[18px] bg-[#081EEA] px-6 py-2.5 text-sm font-medium text-white transition hover:opacity-90 sm:text-base"
-              >
-                {ctaLabel}
-              </DaftarLeadLink>
-            )}
-
-            {session ? <DetailInteractionButtons kontenInfoId={konten.id as string} /> : null}
+            <TombolDaftarKonten
+              status={konten.status as string}
+              deadline={konten.deadline as string | null}
+              link={konten.link_pendaftaran as string | null}
+              tipe={konten.tipe as string | undefined}
+            />
           </div>
         </div>
 

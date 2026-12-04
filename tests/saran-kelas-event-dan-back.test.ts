@@ -354,13 +354,14 @@ describe("struktur halaman", () => {
     assert.match(kelasPage, /<KelasDaftarButton\s+kelasId=\{kelas\.id\}\s+penuh=\{kelas\.kapasitasInfo\.penuh\}\s+ditutup=\{kelas\.kapasitasInfo\.ditutup === true\}\s+sessionRole=\{session\?\.role \?\? null\}\s+linkLynkid=\{kelas\.linkLynkid\}\s+variant="detail"\s*\/>/);
     assert.ok(kelasPage.indexOf("<KelasDaftarButton") < kelasPage.indexOf("<SaranKelasSection"));
     // Event: tautan pendaftaran eksternal tetap, dan tetap dinonaktifkan untuk ditutup / tanpa link.
-    assert.ok(eventPage.includes('let ctaLabel = "Daftar Sekarang";'));
-    assert.ok(eventPage.includes('"Pendaftaran Sudah Ditutup"') && eventPage.includes('"Link Pendaftaran Belum Tersedia"'));
+    const tombol = readFileSync("components/beasiswa-event/TombolDaftarKonten.tsx", "utf8");
+    assert.ok(eventPage.includes("<TombolDaftarKonten"));
+    assert.ok(tombol.includes('let ctaLabel = "Daftar Sekarang";'));
+    assert.ok(tombol.includes('"Pendaftaran Sudah Ditutup"') && tombol.includes('"Link Pendaftaran Belum Tersedia"'));
     // Tautan eksternal kini lewat DaftarLeadLink (Meta Pixel Lead); tetap target _blank + noopener.
-    assert.match(eventPage, /<DaftarLeadLink\s+href=\{linkPendaftaran as string\}/);
+    assert.match(tombol, /<DaftarLeadLink\s+href=\{link as string\}/);
     const daftarLead = readFileSync("components/beasiswa-event/DaftarLeadLink.tsx", "utf8");
     assert.match(daftarLead, /target="_blank"\s+rel="noopener noreferrer"/);
-    assert.ok(eventPage.includes("<DetailInteractionButtons kontenInfoId={konten.id as string} />"));
   });
 
   it("tidak menyentuh pembayaran, checkout, atau lib/mentor", () => {
