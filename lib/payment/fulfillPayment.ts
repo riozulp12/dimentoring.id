@@ -80,8 +80,9 @@ export async function jalankanPascaLunas(payment: PaymentRow, opts: { pertamaKal
   if (opts.pertamaKali) {
     // Sekali jalan & tidak bergantung pada enrollment — gagal di sini cukup di-log.
     await tambahPemakaianPromo(payment.kode_promo_id as string | null);
-    await convertReferralOnPayment(payment.user_id, payment.id);
   }
+  // Idempoten di database, jadi ikut diulang saat pembayaran diproses ulang.
+  await convertReferralOnPayment(payment.id);
 
   if (payment.item_type !== "kelas") return;
 

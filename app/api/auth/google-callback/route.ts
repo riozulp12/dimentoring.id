@@ -6,6 +6,8 @@ import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { generateReferralCode } from "@/lib/auth/generateReferralCode";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
+import { catatReferral, hapusCookieReferral } from "@/lib/referral/kodeReferral";
+import { COOKIE_REFERRAL } from "@/lib/shared/referral";
 import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
 import { verifikasiTokenGoogle } from "@/lib/auth/verifikasiTokenGoogle";
 import { menungguVerifikasiDaftar, tandaiTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
@@ -33,6 +35,9 @@ interface GoogleCallbackBody {
   // Google (lihat app/auth/callback/page.tsx), cuma dipakai kalau ini akun BARU.
   utmSource?: string;
   utmCampaign?: string;
+  /** Dikirim /daftar (string kosong = sengaja tanpa kode). Tidak dikirim = pakai cookie dari /r/[kode].
+   * Cuma dipakai kalau ini akun BARU. */
+  kodeReferral?: string;
   /** Path internal tujuan setelah onboarding (alur "Daftar Sekarang" kelas) —
    * dititipkan ke cookie, lihat lib/auth/returnToCookie.ts. Divalidasi di sana. */
   returnTo?: string;
@@ -93,6 +98,7 @@ export async function POST(request: NextRequest) {
 
   let userId: string;
   let profilingSelesai: boolean;
+  const warnings: string[] = [];
 
   if (existingUser) {
     userId = existingUser.id as string;
@@ -151,6 +157,12 @@ export async function POST(request: NextRequest) {
       await supabaseServer.from("users").delete().eq("id", userId);
       return errorResponse("Gagal menyiapkan profil gamifikasi. Coba lagi nanti.", 500);
     }
+
+    const pesanReferral = await catatReferral(
+      userId,
+      typeof body.kodeReferral === "string" ? body.kodeReferral : request.cookies.get(COOKIE_REFERRAL)?.value,
+    );
+    if (pesanReferral) warnings.push(pesanReferral);
   }
 
   const previousSession = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
@@ -174,7 +186,10 @@ export async function POST(request: NextRequest) {
     role: resolved.role,
     redirectTo: resolved.redirectTo,
     ...(resolved.mentorStatus ? { mentorStatus: resolved.mentorStatus } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
   });
+  // Titipan sudah terpakai (atau ini akun lama): jangan menempel ke pendaftaran berikutnya.
+  if (request.cookies.get(COOKIE_REFERRAL)) hapusCookieReferral(response);
 
   response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId, role: resolved.role }), {
     httpOnly: true,

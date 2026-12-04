@@ -8,6 +8,7 @@ import InputField from "@/components/ui/InputField";
 import Mascot from "@/components/ui/Mascot";
 import CekEmail from "@/components/auth/CekEmail";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import { PESAN_KODE_TIDAK_DIKENALI } from "@/lib/shared/referral";
 import Turnstile from "@/components/auth/Turnstile";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { signInWithGoogleIdToken } from "@/lib/auth/signInWithGoogleIdToken";
@@ -53,6 +54,9 @@ function RegisterPageInner() {
   const [namaLengkap, setNamaLengkap] = useState("");
   const [password, setPassword] = useState("");
   const [kodeReferral, setKodeReferral] = useState(() => searchParams.get("ref")?.trim() ?? "");
+  const [kodeTidakDikenal, setKodeTidakDikenal] = useState(false);
+  // Akun sudah dibuat tetapi ada pesan yang perlu dibaca sebelum pindah halaman.
+  const [pesanSelesai, setPesanSelesai] = useState<{ pesan: string[]; tujuan: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -65,6 +69,24 @@ function RegisterPageInner() {
   function mintaCaptchaBaru() {
     setCaptchaToken(null);
     setPutaranCaptcha((n) => n + 1);
+  }
+
+  /** Memberi tahu SEBELUM mendaftar; galat jaringan diabaikan (server tetap memeriksa lagi). */
+  async function periksaKode() {
+    const kode = kodeReferral.trim();
+    if (!kode) return setKodeTidakDikenal(false);
+    try {
+      const response = await fetch(`/api/referral/cek?kode=${encodeURIComponent(kode)}`);
+      const json = await response.json();
+      setKodeTidakDikenal(response.ok && json.dikenal === false);
+    } catch {
+      setKodeTidakDikenal(false);
+    }
+  }
+
+  function lanjutkan(tujuan: string, pesan?: string[]) {
+    if (pesan?.length) return setPesanSelesai({ pesan, tujuan });
+    router.push(tujuan);
   }
 
   useEffect(() => {
@@ -115,6 +137,7 @@ function RegisterPageInner() {
       }
 
       if (json.perluVerifikasi) {
+        if (json.warnings?.length) setPesanSelesai({ pesan: json.warnings, tujuan: "" });
         setCekEmail({ email: json.email, terkirim: json.emailTerkirim === true });
         setIsSubmitting(false);
         mintaCaptchaBaru();
@@ -123,7 +146,7 @@ function RegisterPageInner() {
 
       // Auto-login (PRD 7.0.2) — session sudah aktif dari respons di atas,
       // langsung lanjut ke wizard profiling, TIDAK perlu login manual lagi.
-      router.push(json.redirectTo ?? "/lengkapi-profil");
+      lanjutkan(json.redirectTo ?? "/lengkapi-profil", json.warnings);
     } catch {
       setSubmitError("Gagal terhubung ke server. Periksa koneksi internet kamu.");
       setIsSubmitting(false);
@@ -145,6 +168,7 @@ function RegisterPageInner() {
       pendingAssessmentId,
       utmSource,
       utmCampaign,
+      kodeReferral,
       returnTo,
     });
     if (!result.success || !result.redirectTo) {
@@ -155,7 +179,7 @@ function RegisterPageInner() {
     // Email Google ternyata akun LAMA yang sudah Siswa -> langsung ke tujuan,
     // aturan sama dengan resolvePostLoginTarget() di halaman Login. Akun baru
     // ("unassigned") tetap ke /lengkapi-profil; returnTo-nya sudah dititip di cookie.
-    router.push(!pendingAssessmentId && result.role === "student" && returnTo ? returnTo : result.redirectTo);
+    lanjutkan(!pendingAssessmentId && result.role === "student" && returnTo ? returnTo : result.redirectTo, result.warnings);
   }
 
   return (
@@ -182,13 +206,28 @@ function RegisterPageInner() {
         </div>
 
         <div className="flex w-full max-w-[500px] flex-col items-center gap-4 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-5 shadow-[1px_2px_4px_0px_rgba(0,0,0,0.1)] sm:gap-5 sm:rounded-[24px] sm:px-8 sm:py-7 lg:gap-6 lg:rounded-[28px] lg:px-10 lg:py-8">
-          {cekEmail ? (
+          {pesanSelesai ? (
+            <div role="status" className="flex w-full flex-col items-center gap-2 rounded-[16px] bg-amber-50 p-4 text-center">
+              {pesanSelesai.pesan.map((pesan) => (
+                <p key={pesan} className="text-sm text-amber-700">
+                  {pesan}
+                </p>
+              ))}
+              {pesanSelesai.tujuan ? (
+                <Button type="button" size="md" className="w-full" onClick={() => router.push(pesanSelesai.tujuan)}>
+                  Lanjutkan
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {pesanSelesai?.tujuan ? null : cekEmail ? (
             <CekEmail
               email={cekEmail.email}
               terkirim={cekEmail.terkirim}
               lanjut={returnTo}
               onGantiEmail={() => {
                 setCekEmail(null);
+                setPesanSelesai(null);
                 setEmail("");
               }}
             />
@@ -278,8 +317,17 @@ function RegisterPageInner() {
                       id="daftar-referral"
                       placeholder="Masukkan kode referral temenmu kalo punya"
                       value={kodeReferral}
-                      onChange={(event) => setKodeReferral(event.target.value)}
+                      onChange={(event) => {
+                        setKodeReferral(event.target.value);
+                        setKodeTidakDikenal(false);
+                      }}
+                      onBlur={periksaKode}
                     />
+                    {kodeTidakDikenal ? (
+                      <p role="status" className="text-xs text-amber-700 sm:text-sm">
+                        {PESAN_KODE_TIDAK_DIKENALI}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
