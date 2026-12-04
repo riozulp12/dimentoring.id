@@ -132,6 +132,42 @@ describe("filter status daftar konten", () => {
   });
 });
 
+describe("urutan tab Semua", () => {
+  const HARI = "2026-12-04";
+  const buat = (judul: string, status: string, deadline: string | null) => ({ judul, tipe: "beasiswa", status, deadline });
+  // Urutan masukan meniru query: status dulu, lalu tenggat menaik, kosong di akhir.
+  const data = [
+    buat("lewat-lama", "aktif", "2026-01-10"),
+    buat("lewat-baru", "aktif", "2026-12-03"),
+    buat("buka-jauh", "aktif", "2027-03-01"),
+    buat("tanpa", "aktif", null),
+    buat("buka-hari-ini", "aktif", HARI),
+    buat("ditutup-lewat", "ditutup", "2026-06-01"),
+    buat("ditutup-awal", "ditutup", "2027-01-01"),
+    buat("ditutup-tanpa", "ditutup", null),
+  ];
+  const urut = (status: string) => filterKontenInfo(data, { search: "", tipe: "semua", status }, HARI).map((x) => x.judul);
+
+  it("masih buka di atas (tenggat terdekat dulu, tanpa tenggat sesudahnya), berakhir di bawah (terbaru dulu)", () => {
+    assert.deepEqual(urut("semua"), [
+      "buka-hari-ini",
+      "buka-jauh",
+      "tanpa",
+      "lewat-baru",
+      "ditutup-lewat",
+      "lewat-lama",
+      "ditutup-awal",
+      "ditutup-tanpa",
+    ]);
+  });
+
+  it("tab lain tidak diurutkan ulang, dan daftar asal tidak berubah", () => {
+    urut("semua");
+    assert.deepEqual(urut("aktif"), ["buka-jauh", "tanpa", "buka-hari-ini"]);
+    assert.equal(data[0].judul, "lewat-lama");
+  });
+});
+
 describe("tombol Simpan dan Tandai Tertarik", () => {
   it("tidak ada lagi di halaman detail, berikut komponen dan API-nya", () => {
     const halaman = readFileSync("app/beasiswa-event/[id]/page.tsx", "utf8");
