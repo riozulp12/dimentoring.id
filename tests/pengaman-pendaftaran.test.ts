@@ -629,6 +629,12 @@ describe("layar", () => {
     assert.match(html, /aria-live="polite"/);
   });
 
+  it("judul di samping maskot berupa teks, bukan gambar 'Nah terakhir'", () => {
+    const html = render(DAFTAR);
+    assert.match(html, />Yuk, mulai belajar!<\/p>/);
+    assert.doesNotMatch(html, /daftar-nah-terakhir|Nah terakhir/);
+  });
+
   it("Google paling atas, sebelum form email", () => {
     const html = render(DAFTAR);
     assert.ok(html.indexOf("Daftar dengan Google") < html.indexOf("<form"));

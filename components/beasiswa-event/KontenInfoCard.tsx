@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { formatDeadline } from "@/lib/shared/formatDeadline";
 import {
-  KONTEN_INFO_STATUS_BADGE_CLASS,
-  KONTEN_INFO_STATUS_LABEL,
   KONTEN_INFO_TIPE_BADGE_CLASS,
   KONTEN_INFO_TIPE_LABEL,
 } from "@/lib/shared/kontenInfoLabels";
+import LencanaStatusKonten from "@/components/beasiswa-event/LencanaStatusKonten";
 import type { KontenInfoListItem } from "@/lib/dashboard/getInfoBeasiswaEvent";
 
 /**
@@ -30,13 +29,7 @@ export default function KontenInfoCard({ item }: { item: KontenInfoListItem }) {
         >
           {KONTEN_INFO_TIPE_LABEL[item.tipe] ?? item.tipe}
         </span>
-        <span
-          className={`inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            KONTEN_INFO_STATUS_BADGE_CLASS[item.status] ?? "bg-gray-100 text-[#7E7C7C]"
-          }`}
-        >
-          {KONTEN_INFO_STATUS_LABEL[item.status] ?? item.status}
-        </span>
+        <LencanaStatusKonten status={item.status} deadline={item.deadline} />
       </div>
       <p className="line-clamp-2 text-lg leading-[1.5] font-semibold tracking-[-0.36px] text-black">{item.judul}</p>
       {item.deskripsi ? <p className="line-clamp-2 text-sm text-[#7E7C7C]">{item.deskripsi}</p> : null}

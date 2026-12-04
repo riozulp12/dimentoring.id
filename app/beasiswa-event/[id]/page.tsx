@@ -7,11 +7,10 @@ import { getKontenInfoLainnya } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { formatDeadline } from "@/lib/shared/formatDeadline";
 import {
   NAMA_BEASISWA_EVENT,
-  KONTEN_INFO_STATUS_BADGE_CLASS,
-  KONTEN_INFO_STATUS_LABEL,
   KONTEN_INFO_TIPE_BADGE_CLASS,
   KONTEN_INFO_TIPE_LABEL,
 } from "@/lib/shared/kontenInfoLabels";
+import LencanaStatusKonten from "@/components/beasiswa-event/LencanaStatusKonten";
 import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/sections/Footer";
 import TombolDaftarKonten from "@/components/beasiswa-event/TombolDaftarKonten";
@@ -93,13 +92,7 @@ export default async function BeasiswaEventDetailPage({ params }: PageProps) {
             >
               {KONTEN_INFO_TIPE_LABEL[konten.tipe as string] ?? konten.tipe}
             </span>
-            <span
-              className={`inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                KONTEN_INFO_STATUS_BADGE_CLASS[konten.status as string] ?? "bg-gray-100 text-[#7E7C7C]"
-              }`}
-            >
-              {KONTEN_INFO_STATUS_LABEL[konten.status as string] ?? konten.status}
-            </span>
+            <LencanaStatusKonten status={konten.status as string} deadline={konten.deadline as string | null} />
           </div>
 
           <h1 className="text-2xl font-bold tracking-[-0.02em] text-black sm:text-3xl">

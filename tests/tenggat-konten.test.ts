@@ -27,11 +27,11 @@ describe("sudahLewatTenggat", () => {
 });
 
 /** react-dom/server menolak kondisi "react-server" runner tes: render di proses terpisah. */
-function render(props: unknown): string {
+function render(props: unknown, komponen = "TombolDaftarKonten"): string {
   const kode = `
     const React = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
-    const mod = await import("./components/beasiswa-event/TombolDaftarKonten.tsx");
+    const mod = await import("./components/beasiswa-event/${komponen}.tsx");
     const K = typeof mod.default === "function" ? mod.default : mod.default.default;
     process.stdout.write(renderToStaticMarkup(React.createElement(K, JSON.parse(process.argv[1]))));
   `;
@@ -64,6 +64,32 @@ describe("tombol daftar di detail beasiswa/event", () => {
   it("ditutup manual atau tanpa link: nonaktif seperti sebelumnya", () => {
     assert.match(render({ ...dasar, status: "ditutup", deadline: null }), /aria-disabled="true"[^>]*>Pendaftaran Sudah Ditutup</);
     assert.match(render({ ...dasar, link: null, deadline: null }), /aria-disabled="true"[^>]*>Link Pendaftaran Belum Tersedia</);
+  });
+});
+
+describe("lencana status konten", () => {
+  const item = { id: "k1", tipe: "beasiswa", judul: "Uji", deskripsi: null };
+  const kartu = (status: string, deadline: string | null) => render({ item: { ...item, status, deadline } }, "KontenInfoCard");
+
+  it("tenggat lewat: 'Berakhir' abu-abu, apa pun status tersimpannya", () => {
+    for (const status of ["aktif", "ditutup"]) {
+      const html = kartu(status, "2000-01-01");
+      assert.match(html, /<span class="[^"]*bg-gray-100 text-\[#7E7C7C\]">Berakhir<\/span>/);
+      assert.doesNotMatch(html, /Masih Buka|Sudah Ditutup/);
+    }
+  });
+
+  it("tanpa tenggat dan tenggat hari ini tetap berstatus buka", () => {
+    for (const deadline of [null, hariIniWib()]) {
+      const html = kartu("aktif", deadline);
+      assert.match(html, />Masih Buka<\/span>/);
+      assert.doesNotMatch(html, /Berakhir/);
+    }
+    assert.match(kartu("ditutup", null), />Sudah Ditutup<\/span>/);
+  });
+
+  it("halaman detail memakai lencana yang sama", () => {
+    assert.match(readFileSync("app/beasiswa-event/[id]/page.tsx", "utf8"), /<LencanaStatusKonten/);
   });
 });
 

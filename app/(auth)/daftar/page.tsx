@@ -167,8 +167,10 @@ function RegisterPageInner() {
           <div className="absolute inset-[18%] rounded-full border-[3px] border-dashed border-[#081EEA]/50" />
           <div className="absolute inset-[27%] rounded-full border-[3px] border-dashed border-[#081EEA]/50" />
 
-          <div className="absolute top-[8%] right-[4%] z-10 w-[300px] xl:w-[340px]">
-            <img src="/images/daftar-nah-terakhir.svg" alt="Buat Akun" className="h-auto w-full" />
+          <div className="absolute top-[1%] right-[4%] z-10 w-[300px] xl:w-[340px]">
+            <p className="w-full text-center text-[28px] leading-tight font-bold text-[#081EEA] xl:text-[32px]">
+              Yuk, mulai belajar!
+            </p>
           </div>
 
           <Mascot
