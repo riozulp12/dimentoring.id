@@ -182,3 +182,27 @@ describe("sumber dan status poin", () => {
     }
   });
 });
+
+describe("kartu statistik /referral", () => {
+  const baris = (id: string, status: string, jenis = "siswa") => ({ id, referrer_id: "a", referee_id: `u-${id}`, status, jenis });
+  const kartu = async (...rows: ReturnType<typeof baris>[]) => {
+    db.referrals = rows;
+    const s = await data.getReferralStats("a");
+    return [s.totalPendaftaran, s.totalTerkonversi];
+  };
+
+  it("terdaftar dan dalam_proses dihitung pendaftaran, belum konversi", async () => {
+    assert.deepEqual(await kartu(baris("1", "terdaftar")), [1, 0]);
+    assert.deepEqual(await kartu(baris("1", "dalam_proses")), [1, 0]);
+  });
+  it("terkonversi tetap dihitung pendaftaran dan masuk konversi", async () => {
+    assert.deepEqual(await kartu(baris("1", "terkonversi")), [1, 1]);
+  });
+  it("tidak_valid, rekrut_mentor, dan referral orang lain tidak dihitung", async () => {
+    const lain = { ...baris("4", "terkonversi"), referrer_id: "b" };
+    assert.deepEqual(
+      await kartu(baris("1", "terdaftar"), baris("2", "tidak_valid"), baris("3", "terkonversi", "rekrut_mentor"), lain),
+      [1, 0],
+    );
+  });
+});

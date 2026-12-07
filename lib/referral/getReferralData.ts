@@ -51,17 +51,33 @@ function firstOrNull<T>(value: T | T[] | null): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
+/** Orang yang pernah mendaftar lewat kode ('tidak_valid' tidak dihitung). */
+const STATUS_PENDAFTARAN: ReferralStatus[] = ["terdaftar", "dalam_proses", "terkonversi"];
+
+/**
+ * Hitungan referral siswa; rekrutan mentor tidak masuk. Sengaja bukan `head: true`:
+ * galat HEAD tidak berpesan, padahal kegagalan di sini tampil sebagai angka 0.
+ */
+function hitungReferralSiswa(userId: string, status: ReferralStatus[]) {
+  return supabaseServer
+    .from("referrals")
+    .select("id", { count: "exact" })
+    .eq("referrer_id", userId)
+    .eq("jenis", "siswa")
+    .in("status", status)
+    .limit(1);
+}
+
 export async function getReferralStats(userId: string): Promise<ReferralStats> {
   const [userRes, pendaftaranRes, terkonversiRes, gamifikasiRes] = await Promise.all([
     supabaseServer.from("users").select("kode_referral, referral_click_count").eq("id", userId).maybeSingle(),
-    supabaseServer.from("referrals").select("*", { count: "exact", head: true }).eq("referrer_id", userId),
-    supabaseServer
-      .from("referrals")
-      .select("*", { count: "exact", head: true })
-      .eq("referrer_id", userId)
-      .eq("status", "terkonversi"),
+    hitungReferralSiswa(userId, STATUS_PENDAFTARAN),
+    hitungReferralSiswa(userId, ["terkonversi"]),
     supabaseServer.from("gamifikasi_profiles").select("total_poin, level").eq("user_id", userId).maybeSingle(),
   ]);
+
+  const galatHitung = pendaftaranRes.error ?? terkonversiRes.error;
+  if (galatHitung) console.error("[getReferralStats] hitung referrals gagal:", galatHitung);
 
   return {
     kodeReferral: (userRes.data?.kode_referral as string | null) ?? null,

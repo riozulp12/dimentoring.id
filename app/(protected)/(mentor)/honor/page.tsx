@@ -11,6 +11,9 @@ import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import PageTitle from "@/components/dashboard/PageTitle";
 import ReferralSummary from "@/components/shared/ReferralSummary";
 
+// Angka referral berubah saat orang lain mendaftar: jangan pernah disajikan dari cache.
+export const dynamic = "force-dynamic";
+
 /** "Honor" (Mentor) — PRD Bagian 7.5.3 (rumus honor) & Bagian 7.1 (Referral, FR-R1 berlaku juga untuk Mentor). */
 
 function formatRupiah(value: number): string {
