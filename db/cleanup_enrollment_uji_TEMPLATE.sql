@@ -145,7 +145,7 @@ BEGIN
                sum(rr.nominal_atau_poin)::INT AS poin
         FROM referral_rewards rr
         JOIN referrals r ON r.id = rr.referral_id
-        WHERE r.referee_id = v_user_id AND rr.jenis_reward = 'poin'
+        WHERE r.referee_id = v_user_id AND rr.jenis_reward = 'poin' AND rr.status_pencairan = 'cair'
         GROUP BY 1
     ) x
     WHERE g.user_id = x.user_id;

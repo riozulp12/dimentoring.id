@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { verifyPassword } from "@/lib/auth/password";
 import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, createSessionToken } from "@/lib/auth/session";
+import { bacaJejak, catatJejakLogin, pasangCookiePerangkat } from "@/lib/referral/perangkat";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
@@ -107,6 +108,9 @@ export async function POST(request: NextRequest) {
     return errorResponse(resolved.error, resolved.status, resolved.reason ? { reason: resolved.reason } : undefined);
   }
 
+  const jejak = bacaJejak(request);
+  await catatJejakLogin(user.id, jejak);
+
   const response = NextResponse.json({
     success: true,
     role: resolved.role,
@@ -114,6 +118,7 @@ export async function POST(request: NextRequest) {
     ...(resolved.mentorStatus ? { mentorStatus: resolved.mentorStatus } : {}),
   });
 
+  pasangCookiePerangkat(response, jejak);
   response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId: user.id, role: resolved.role }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

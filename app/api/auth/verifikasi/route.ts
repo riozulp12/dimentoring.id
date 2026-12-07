@@ -6,6 +6,7 @@ import {
   SESSION_MAX_AGE_SECONDS,
   createSessionToken,
 } from "@/lib/auth/session";
+import { bacaJejak, catatJejakLogin, pasangCookiePerangkat } from "@/lib/referral/perangkat";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
@@ -56,6 +57,9 @@ export async function POST(request: NextRequest) {
   if (!resolved.ok) return kirim(keLogin);
 
   const response = kirim(resolved.role === "student" ? (tujuan ?? resolved.redirectTo) : resolved.redirectTo);
+  const jejak = bacaJejak(request);
+  await catatJejakLogin(hasil.userId, jejak);
+  pasangCookiePerangkat(response, jejak);
   response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId: hasil.userId, role: resolved.role }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

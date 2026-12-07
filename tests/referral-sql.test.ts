@@ -48,6 +48,7 @@ describe("penguatan: patch di database", { skip: lewati }, () => {
   before(async () => {
     db = await buatDbSkema();
     // schema.sql sudah memuat hasil akhir: batalkan dulu supaya patch diuji dari keadaan lama.
+    await jalankanPatch(db, "db/add_referral_anti_curang_rollback.sql");
     if (existsSync(`${MENTOR}_rollback.sql`)) await jalankanPatch(db, `${MENTOR}_rollback.sql`);
     await jalankanPatch(db, `${PENGUATAN}_rollback.sql`);
     await jalankanPatch(db, `${PENGUATAN}.sql`);
@@ -189,6 +190,7 @@ describe("poin mentor: patch di database", { skip: lewati }, () => {
       "SELECT (SELECT count(*)::int FROM pg_proc WHERE proname IN ('tukar_poin', 'konversi_referral', 'putuskan_penukaran', 'proses_rekrut_mentor')) AS f, (SELECT count(*)::int FROM information_schema.columns WHERE table_name IN ('referrals', 'referral_rewards') AND column_name IN ('jenis', 'sumber')) AS k",
     );
     assert.deepEqual([dariSkema.f, dariSkema.k], [4, 2], "db/schema.sql tidak memuat hasil akhir patch");
+    await jalankanPatch(db, "db/add_referral_anti_curang_rollback.sql");
     await jalankanPatch(db, `${MENTOR}_rollback.sql`);
     await jalankanPatch(db, `${PENGUATAN}_rollback.sql`);
     await assert.rejects(jalankanPatch(db, `${MENTOR}.sql`), /add_referral_penguatan/);

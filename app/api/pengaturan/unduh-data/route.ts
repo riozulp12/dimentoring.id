@@ -65,7 +65,11 @@ export async function GET(request: NextRequest) {
     const [assessmentsRes, enrollmentsRes, referralsRes] = await Promise.all([
       supabaseServer.from("assessments").select("*").eq("user_id", session.userId),
       supabaseServer.from("enrollments").select("*").eq("user_id", session.userId),
-      supabaseServer.from("referrals").select("*").eq("referrer_id", session.userId),
+      // Kolom disebut satu per satu: baris referral juga memuat data internal tentang orang yang diajak.
+      supabaseServer
+        .from("referrals")
+        .select("id, referrer_id, referee_id, kode_referral, status, jenis, tanggal_daftar, tanggal_konversi")
+        .eq("referrer_id", session.userId),
     ]);
     exportData.assessments = assessmentsRes.data ?? [];
     exportData.enrollments = enrollmentsRes.data ?? [];

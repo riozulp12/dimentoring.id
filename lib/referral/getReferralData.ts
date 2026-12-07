@@ -39,7 +39,7 @@ export interface RewardHistoryItem {
   counterpartNama: string | null;
   jenisReward: string;
   nominalAtauPoin: number;
-  statusPencairan: "tertunda" | "cair" | "ditahan";
+  statusPencairan: "tertunda" | "cair" | "ditahan" | "ditarik";
   tanggal: string;
   sumber: SumberPoin;
   /** Diisi hanya untuk poin rekrutan yang masih tertunda: sesi minimum dari konfigurasi. */
@@ -68,11 +68,29 @@ function hitungReferralSiswa(userId: string, status: ReferralStatus[]) {
     .limit(1);
 }
 
+/** Konversi = referral siswa yang poin pengajaknya cair (yang ditahan atau ditarik tidak masuk). */
+async function hitungKonversi(userId: string) {
+  const { data, error } = await supabaseServer
+    .from("referrals")
+    .select("id")
+    .eq("referrer_id", userId)
+    .eq("jenis", "siswa")
+    .eq("status", "terkonversi");
+  if (error || !data?.length) return { count: 0, error };
+  return supabaseServer
+    .from("referral_rewards")
+    .select("id", { count: "exact" })
+    .in("referral_id", data.map((r) => r.id as string))
+    .eq("penerima", "referrer")
+    .eq("status_pencairan", "cair")
+    .limit(1);
+}
+
 export async function getReferralStats(userId: string): Promise<ReferralStats> {
   const [userRes, pendaftaranRes, terkonversiRes, gamifikasiRes] = await Promise.all([
     supabaseServer.from("users").select("kode_referral, referral_click_count").eq("id", userId).maybeSingle(),
     hitungReferralSiswa(userId, STATUS_PENDAFTARAN),
-    hitungReferralSiswa(userId, ["terkonversi"]),
+    hitungKonversi(userId),
     supabaseServer.from("gamifikasi_profiles").select("total_poin, level").eq("user_id", userId).maybeSingle(),
   ]);
 

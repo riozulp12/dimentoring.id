@@ -11,7 +11,7 @@
 export type Row = Record<string, unknown>;
 export type Db = Record<string, Row[]>;
 type Hasil = { data: Row[] | Row | null; error: { message: string; code?: string } | null; count?: number };
-export type Op = "select" | "insert" | "update" | "delete";
+export type Op = "select" | "insert" | "update" | "delete" | "upsert";
 export interface CatatanTulis {
   op: Exclude<Op, "select">;
   table: string;
@@ -42,6 +42,7 @@ export function buatFakeSupabase(db: Db) {
     private mulai = 0;
     private denganCount = false;
     private kolomDipakai: string[] = [];
+    private konflik: string[] = [];
 
     constructor(private table: string) {}
 
@@ -53,6 +54,12 @@ export function buatFakeSupabase(db: Db) {
     insert(values: Row | Row[]) {
       this.op = "insert";
       this.values = values;
+      return this;
+    }
+    upsert(values: Row, opsi: { onConflict: string }) {
+      this.op = "upsert";
+      this.values = values;
+      this.konflik = opsi.onConflict.split(",");
       return this;
     }
     update(values: Row) {
@@ -146,6 +153,14 @@ export function buatFakeSupabase(db: Db) {
         rows.push(...baru);
         log.push({ op: "insert", table: this.table, rows: baru });
         return { data: this.satuBaris ? (baru[0] ?? null) : baru, error: null };
+      }
+      if (this.op === "upsert") {
+        const nilai = { ...(this.values as Row) };
+        const lama = rows.find((row) => this.konflik.every((k) => row[k] === nilai[k]));
+        if (lama) Object.assign(lama, nilai);
+        else rows.push(nilai);
+        log.push({ op: "upsert", table: this.table, rows: [nilai] });
+        return { data: null, error: null };
       }
       const cocok = rows.filter((row) => this.filters.every((f) => f(row)));
       if (this.op === "update") {

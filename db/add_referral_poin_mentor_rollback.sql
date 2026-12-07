@@ -8,6 +8,10 @@ BEGIN;
 DO $hapus$
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'referrals' AND column_name = 'ditandai_tinjau') THEN
+        RAISE EXCEPTION 'db/add_referral_anti_curang.sql sudah terpasang: batalkan dulu db/add_referral_anti_curang_rollback.sql.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'referral_rewards' AND column_name = 'sumber') THEN
         EXECUTE $q$DELETE FROM referral_rewards WHERE sumber = 'mentor_direkrut' AND status_pencairan = 'tertunda'$q$;
     END IF;

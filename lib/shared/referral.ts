@@ -23,7 +23,12 @@ export const LABEL_SUMBER_POIN: Record<SumberPoin, string> = {
   diajak: "Daftar pakai kode referral",
 };
 
-export const LABEL_STATUS_POIN = { tertunda: "Tertunda", cair: "Aktif", ditahan: "Ditahan" } as const;
+export const LABEL_STATUS_POIN = { tertunda: "Tertunda", cair: "Aktif", ditahan: "Ditahan", ditarik: "Ditarik" } as const;
+
+export const KETERANGAN_STATUS_POIN: Partial<Record<keyof typeof LABEL_STATUS_POIN, string>> = {
+  ditahan: "Sedang kami periksa. Biasanya selesai dalam beberapa hari.",
+  ditarik: "Pembelian dikembalikan, jadi poin ini ditarik.",
+};
 
 export function alasanPoinTertunda(nama: string, pertemuanMinimum: number): string {
   return `menunggu ${nama} menyelesaikan ${pertemuanMinimum} pertemuan`;

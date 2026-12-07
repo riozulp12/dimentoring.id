@@ -1,6 +1,7 @@
 import "server-only";
 import type { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import type { Jejak } from "@/lib/referral/perangkat";
 import { bakukanKode, COOKIE_REFERRAL, PESAN_KODE_GAGAL_DICATAT, PESAN_KODE_TIDAK_DIKENALI } from "@/lib/shared/referral";
 
 export interface PemilikKode {
@@ -31,21 +32,41 @@ export async function cariPemilikKode(mentah: unknown): Promise<PemilikKode | nu
  * Catat referral untuk akun yang BARU dibuat. Tidak pernah menggagalkan pendaftaran:
  * kembaliannya pesan untuk pengguna, atau null bila tercatat / tidak ada kode.
  */
-export async function catatReferral(refereeId: string, mentah: unknown): Promise<string | null> {
+export async function catatReferral(refereeId: string, mentah: unknown, jejak: Jejak): Promise<string | null> {
   if (typeof mentah !== "string" || !mentah.trim()) return null;
   const pemilik = await cariPemilikKode(mentah);
   if (pemilik === "gagal") return PESAN_KODE_GAGAL_DICATAT;
   if (!pemilik || pemilik.id === refereeId) return PESAN_KODE_TIDAK_DIKENALI;
 
+  // Perangkat yang sama dengan pengajak = tidak dihitung. IP bukan penentu (dipakai bersama banyak orang).
+  const { data: perangkatSama, error: galatPerangkat } = await supabaseServer
+    .from("user_devices")
+    .select("user_id")
+    .eq("user_id", pemilik.id)
+    .eq("device_hash", jejak.deviceHash)
+    .maybeSingle();
+  if (galatPerangkat) console.error(`[referral] cek perangkat gagal (${galatPerangkat.code ?? "tanpa kode"}).`);
+
   const { error } = await supabaseServer.from("referrals").insert({
     referrer_id: pemilik.id,
     referee_id: refereeId,
     kode_referral: pemilik.kode,
-    status: "terdaftar",
+    status: perangkatSama ? "tidak_valid" : "terdaftar",
+    referee_device_hash: jejak.deviceHash,
+    referee_ip_hash: jejak.ipHash,
+    alasan_tinjau: perangkatSama ? "perangkat sama dengan pengajak" : null,
   });
   if (error) {
-    console.error("[referral] insert referrals gagal:", error);
+    // Hanya kode galat: detail Postgres bisa memuat isi baris.
+    console.error(`[referral] insert referrals gagal (${error.code ?? "tanpa kode"}).`);
     return PESAN_KODE_GAGAL_DICATAT;
+  }
+  if (perangkatSama) {
+    const { error: galatKabar } = await supabaseServer.rpc("kabari_poin_referral", {
+      p_user_id: pemilik.id,
+      p_pesan: "Pendaftaran dengan kodemu tidak dihitung karena memakai perangkat yang sama dengan akunmu.",
+    });
+    if (galatKabar) console.error("[referral] notifikasi perangkat sama gagal:", galatKabar);
   }
   return null;
 }

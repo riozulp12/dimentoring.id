@@ -185,8 +185,15 @@ describe("sumber dan status poin", () => {
 
 describe("kartu statistik /referral", () => {
   const baris = (id: string, status: string, jenis = "siswa") => ({ id, referrer_id: "a", referee_id: `u-${id}`, status, jenis });
+  const reward = (referral_id: string, status_pencairan: string, penerima = "referrer") => ({
+    id: `r-${referral_id}-${penerima}`,
+    referral_id,
+    penerima,
+    status_pencairan,
+  });
   const kartu = async (...rows: ReturnType<typeof baris>[]) => {
     db.referrals = rows;
+    db.referral_rewards = rows.map((r) => reward(r.id, "cair"));
     const s = await data.getReferralStats("a");
     return [s.totalPendaftaran, s.totalTerkonversi];
   };
@@ -197,6 +204,12 @@ describe("kartu statistik /referral", () => {
   });
   it("terkonversi tetap dihitung pendaftaran dan masuk konversi", async () => {
     assert.deepEqual(await kartu(baris("1", "terkonversi")), [1, 1]);
+  });
+  it("reward ditahan atau ditarik tidak masuk konversi; pendaftaran tetap", async () => {
+    db.referrals = [baris("1", "terkonversi"), baris("2", "terkonversi"), baris("3", "terkonversi")];
+    db.referral_rewards = [reward("1", "ditahan"), reward("2", "ditarik"), reward("3", "cair"), reward("3", "cair", "referee")];
+    const s = await data.getReferralStats("a");
+    assert.deepEqual([s.totalPendaftaran, s.totalTerkonversi], [3, 1]);
   });
   it("tidak_valid, rekrut_mentor, dan referral orang lain tidak dihitung", async () => {
     const lain = { ...baris("4", "terkonversi"), referrer_id: "b" };

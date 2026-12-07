@@ -210,7 +210,9 @@ export default async function KebijakanPage() {
                   kunjungan. Cookie atribusi disimpan paling lama 30 hari. Kamu bisa menghapus cookie lewat pengaturan
                   browser. Situs ini juga memakai Meta Pixel untuk mengukur performa iklan kami; Pixel tidak dipasang di
                   halaman akun, dashboard, dan pembayaran, dan kami tidak mengirim nama, email, atau nomor teleponmu ke
-                  Pixel.
+                  Pixel.{" "}
+                  Untuk mencegah akun ganda pada program referral, kami menyimpan kode acak dari perangkatmu dan sidik IP
+                  yang tidak bisa dibaca balik menjadi alamat aslinya.
                 </p>
               </section>
 
