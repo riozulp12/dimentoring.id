@@ -5,7 +5,12 @@ import type {
   RewardHistoryItem,
 } from "@/lib/referral/getReferralData";
 import type { RedemptionHistoryItem, RewardCatalogItem } from "@/lib/reward/getRewardCatalogData";
-import { alasanPoinTertunda, LABEL_STATUS_POIN, LABEL_SUMBER_POIN } from "@/lib/shared/referral";
+import {
+  alasanPoinTertunda,
+  KETERANGAN_STATUS_POIN,
+  LABEL_STATUS_POIN,
+  LABEL_SUMBER_POIN,
+} from "@/lib/shared/referral";
 import ReferralLinkCard from "./ReferralLinkCard";
 import TukarPoinSection from "./TukarPoinSection";
 
@@ -35,6 +40,7 @@ const REWARD_STATUS_BADGE: Record<string, string> = {
   tertunda: "bg-amber-50 text-amber-700",
   cair: "bg-[#F0FDF4] text-[#0CBA00]",
   ditahan: "bg-[#FFEBEB] text-[#E70A0A]",
+  ditarik: "bg-[#FFEBEB] text-[#E70A0A]",
 };
 
 function formatTanggal(iso: string) {
@@ -149,6 +155,9 @@ export default function ReferralSummary({
                       <p className="text-sm text-amber-700">
                         Tertunda: {alasanPoinTertunda(item.counterpartNama ?? "***", item.menungguSesi)}
                       </p>
+                    ) : null}
+                    {KETERANGAN_STATUS_POIN[item.statusPencairan] ? (
+                      <p className="text-sm text-[#7E7C7C]">{KETERANGAN_STATUS_POIN[item.statusPencairan]}</p>
                     ) : null}
                     <p className="text-sm text-[#7E7C7C]">{formatTanggal(item.tanggal)}</p>
                   </div>

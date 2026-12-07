@@ -46,7 +46,7 @@ Penyedia layanan teknis dapat berubah dari waktu ke waktu. Kami hanya memilih pe
 
 ## 7. Cookie
 
-Kami memakai cookie untuk login, membatasi percobaan Assessment tanpa login, dan mencatat sumber kunjungan. Cookie atribusi disimpan paling lama 30 hari. Kamu bisa menghapus cookie lewat pengaturan browser.
+Kami memakai cookie untuk login, membatasi percobaan Assessment tanpa login, dan mencatat sumber kunjungan. Cookie atribusi disimpan paling lama 30 hari. Kamu bisa menghapus cookie lewat pengaturan browser. Kami juga memasang cookie keamanan berisi ID perangkat untuk mencegah akun ganda pada program referral, yang di server kami disimpan sebagai kode acak yang tidak bisa dibaca balik. <!-- PERLU PERSETUJUAN RIO: kalimat "cookie keamanan berisi ID perangkat" -->
 
 ## 8. Penyimpanan dan keamanan
 

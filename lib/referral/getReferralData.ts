@@ -39,7 +39,7 @@ export interface RewardHistoryItem {
   counterpartNama: string | null;
   jenisReward: string;
   nominalAtauPoin: number;
-  statusPencairan: "tertunda" | "cair" | "ditahan";
+  statusPencairan: "tertunda" | "cair" | "ditahan" | "ditarik";
   tanggal: string;
   sumber: SumberPoin;
   /** Diisi hanya untuk poin rekrutan yang masih tertunda: sesi minimum dari konfigurasi. */

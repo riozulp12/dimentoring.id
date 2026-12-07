@@ -7,6 +7,7 @@ import { generateReferralCode } from "@/lib/auth/generateReferralCode";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
 import { catatReferral, hapusCookieReferral, pilihKode } from "@/lib/referral/kodeReferral";
+import { bacaJejak, catatJejakLogin, pasangCookiePerangkat } from "@/lib/referral/perangkat";
 import { COOKIE_REFERRAL } from "@/lib/shared/referral";
 import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
 import { verifikasiTokenGoogle } from "@/lib/auth/verifikasiTokenGoogle";
@@ -101,6 +102,7 @@ export async function POST(request: NextRequest) {
   let profilingSelesai: boolean;
   const warnings: string[] = [];
   let buangTitipan = false;
+  const jejak = bacaJejak(request);
 
   if (existingUser) {
     userId = existingUser.id as string;
@@ -161,7 +163,7 @@ export async function POST(request: NextRequest) {
     }
 
     const titipanReferral = body.dariDaftar === true ? request.cookies.get(COOKIE_REFERRAL)?.value : undefined;
-    const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral));
+    const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral), jejak);
     if (pesanReferral) warnings.push(pesanReferral);
     // Akun baru sudah dibuat: titipan dibuang di respons apa pun, termasuk galat.
     buangTitipan = request.cookies.has(COOKIE_REFERRAL);
@@ -185,6 +187,8 @@ export async function POST(request: NextRequest) {
     return galat;
   }
 
+  await catatJejakLogin(userId, jejak);
+
   const response = NextResponse.json({
     success: true,
     role: resolved.role,
@@ -193,6 +197,7 @@ export async function POST(request: NextRequest) {
     ...(warnings.length > 0 ? { warnings } : {}),
   });
   if (buangTitipan) hapusCookieReferral(response);
+  pasangCookiePerangkat(response, jejak);
 
   response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId, role: resolved.role }), {
     httpOnly: true,

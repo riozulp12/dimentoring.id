@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { cariPemilikKode } from "@/lib/referral/kodeReferral";
+import { bacaJejak, catatJejakLogin, pasangCookiePerangkat } from "@/lib/referral/perangkat";
+import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { COOKIE_REFERRAL, UMUR_COOKIE_REFERRAL_DETIK } from "@/lib/shared/referral";
 
 /**
@@ -14,10 +17,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { kode } = await params;
   const daftarUrl = new URL("/daftar", request.url);
 
+  const jejak = bacaJejak(request);
   const referrer = await cariPemilikKode(kode);
   if (!referrer || referrer === "gagal") {
-    return NextResponse.redirect(daftarUrl, 302);
+    const tanpaKode = NextResponse.redirect(daftarUrl, 302);
+    pasangCookiePerangkat(tanpaKode, jejak);
+    return tanpaKode;
   }
+
+  // Pemilik kode membuka tautannya sendiri saat masih login: perangkat ini dicatat miliknya.
+  const sesi = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  if (sesi?.userId === referrer.id) await catatJejakLogin(referrer.id, jejak);
 
   const { error: updateError } = await supabaseServer
     .from("users")
@@ -41,5 +51,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     path: "/",
     maxAge: UMUR_COOKIE_REFERRAL_DETIK,
   });
+  pasangCookiePerangkat(response, jejak);
   return response;
 }

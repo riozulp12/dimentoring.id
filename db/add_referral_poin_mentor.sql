@@ -23,6 +23,10 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_referral_rewards_satu_per_penerima') THEN
         RAISE EXCEPTION 'Jalankan db/add_referral_penguatan.sql dulu.';
     END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'referrals' AND column_name = 'ditandai_tinjau') THEN
+        RAISE EXCEPTION 'db/add_referral_anti_curang.sql sudah terpasang: patch ini akan mengembalikan konversi_referral versi lama.';
+    END IF;
 END $cek$;
 
 ALTER TABLE referral_reward_config ADD COLUMN IF NOT EXISTS poin_rekrut_mentor INT NOT NULL DEFAULT 500;

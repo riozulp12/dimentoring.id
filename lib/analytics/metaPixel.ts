@@ -25,7 +25,7 @@ const PREFIX_PRIVAT = [
   // admin
   "analytics", "approval-mentor", "bank-soal", "kelola-assessment", "kelola-kelas", "kelola-konten",
   "impor-soal", "kode-promo", "leads", "manajemen-siswa", "penugasan-studio-soal", "riwayat-transaksi",
-  "sesi-review", "undang-admin",
+  "referral-tinjauan", "sesi-review", "undang-admin",
   // auth & API
   "login", "daftar", "daftar-admin", "forgot-password", "lengkapi-profil", "reset-password",
   "verifikasi", "auth", "api", "r",

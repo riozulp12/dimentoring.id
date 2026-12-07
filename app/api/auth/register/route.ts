@@ -18,6 +18,7 @@ import { kirimTautanVerifikasi } from "@/lib/email/kirimEmailVerifikasi";
 import { catatLaju } from "@/lib/latihan/http";
 import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
 import { catatReferral, hapusCookieReferral, pilihKode } from "@/lib/referral/kodeReferral";
+import { bacaJejak, catatJejakLogin, pasangCookiePerangkat } from "@/lib/referral/perangkat";
 import { COOKIE_REFERRAL } from "@/lib/shared/referral";
 import { JEDA_KIRIM_ULANG_DETIK } from "@/lib/shared/verifikasiEmail";
 
@@ -183,7 +184,8 @@ export async function POST(request: NextRequest) {
 
   // ---- Referral (best-effort, FR-1.5: kode salah tidak memblokir pendaftaran) ----
   const titipanReferral = request.cookies.get(COOKIE_REFERRAL)?.value;
-  const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral));
+  const jejak = bacaJejak(request);
+  const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral), jejak);
   if (pesanReferral) warnings.push(pesanReferral);
 
   // ---- PRD Bagian 7.4.1b (best-effort): tautkan assessment anonim yang sempat
@@ -218,8 +220,12 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
     if (titipanReferral) hapusCookieReferral(menunggu);
+    await catatJejakLogin(userId, jejak);
+    pasangCookiePerangkat(menunggu, jejak);
     return menunggu;
   }
+
+  await catatJejakLogin(userId, jejak);
 
   // ---- Auto-login (PRD 7.0.2: "TIDAK perlu login manual lagi setelah register").
   // Role belum ditentukan — session sementara "unassigned" sampai /lengkapi-profil
@@ -242,6 +248,7 @@ export async function POST(request: NextRequest) {
     path: "/",
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
+  pasangCookiePerangkat(response, jejak);
   // Akun baru selalu "unassigned" -> titip returnTo untuk akhir onboarding.
   writeReturnToCookie(response, body.returnTo);
   if (titipanReferral) hapusCookieReferral(response);
