@@ -131,6 +131,12 @@ describe("pemicu di jalur sesi dan approval", () => {
     assert.deepEqual(dipanggil(), ["m-baru"]);
   });
 
+  it("Admin menolak mentor: rekrutan diproses juga (RPC yang membatalkannya)", async () => {
+    const res = await approval(minta("/api/approval-mentor", "admin", "u-admin", { userRoleId: "peran-1", action: "tolak" }));
+    assert.equal(res.status, 200);
+    assert.deepEqual(dipanggil(), ["m-baru"]);
+  });
+
   it("penandaan sesi oleh mentor dan onboarding mentor memicu setelah tulisan berhasil, di luar respons", () => {
     assert.match(
       baca("app/api/mentor/sesi/route.ts"),
@@ -145,13 +151,14 @@ describe("pemicu di jalur sesi dan approval", () => {
 });
 
 describe("sumber dan status poin", () => {
-  it("poin tertunda membawa sumber dan jumlah sesi dari konfigurasi", async () => {
+  it("poin tertunda membawa sumber dan jumlah pertemuan dari konfigurasi", async () => {
     const [item] = await data.getRewardHistory("m-lama");
     assert.deepEqual(
       [item.sumber, item.statusPencairan, item.counterpartNama, item.menungguSesi],
       ["mentor_direkrut", "tertunda", "B***", 10],
     );
-    assert.equal(alasanPoinTertunda(item.counterpartNama as string, 10), "menunggu B*** menyelesaikan 10 sesi");
+    assert.equal(alasanPoinTertunda(item.counterpartNama as string, 10), "menunggu B*** menyelesaikan 10 pertemuan");
+    assert.match(baca("components/shared/ReferralSummary.tsx"), /jumlah\s+pertemuan minimum/);
   });
 
   it("baris tanpa kolom sumber (sebelum migrasi) tetap tampil", async () => {

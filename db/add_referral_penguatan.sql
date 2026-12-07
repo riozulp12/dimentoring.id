@@ -5,6 +5,7 @@
 --   2. tukar_poin(user, reward)   — kunci saldo & stok, potong, catat reward_redemptions
 --   3. konversi_referral(payment) — hitung poin dari referral_reward_config, catat, tambah saldo,
 --                                   tandai referrals terkonversi. Idempoten; aman dipanggil ulang.
+--   4. putuskan_penukaran(id, status) — keputusan Admin; 'gagal' mengembalikan poin atomik, sekali saja
 -- Tidak ada data yang diubah/dihapus. Idempotent.
 --
 -- URUTAN RILIS: (1) db/add_referral_penguatan_verify.sql KUERI 1 (harus 0 baris), (2) migrasi ini,
@@ -55,6 +56,34 @@ BEGIN
     VALUES (p_user_id, p_reward_id, v_reward.biaya_poin, 'diproses');
 
     RETURN jsonb_build_object('status', 'ok', 'nama_reward', v_reward.nama_reward);
+END $$;
+
+-- Keputusan Admin atas penukaran; 'gagal' mengembalikan poin dalam transaksi yang sama, sekali saja.
+-- Hasil: {status: ok | sudah_diproses, user_id}
+CREATE OR REPLACE FUNCTION putuskan_penukaran(p_redemption_id UUID, p_status TEXT) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_tukar reward_redemptions%ROWTYPE;
+BEGIN
+    IF p_status IS NULL OR p_status NOT IN ('selesai', 'gagal') THEN
+        RAISE EXCEPTION 'status penukaran tidak valid: %', p_status;
+    END IF;
+    SELECT * INTO v_tukar FROM reward_redemptions WHERE id = p_redemption_id FOR UPDATE;
+    IF v_tukar.id IS NULL OR v_tukar.status <> 'diproses' THEN
+        RETURN jsonb_build_object('status', 'sudah_diproses');
+    END IF;
+
+    UPDATE reward_redemptions SET status = p_status::redemption_status WHERE id = v_tukar.id;
+    IF p_status = 'gagal' THEN
+        -- Penambahan relatif pada baris yang dikunci upsert: tidak menimpa perubahan saldo lain.
+        INSERT INTO gamifikasi_profiles (user_id, total_poin) VALUES (v_tukar.user_id, v_tukar.poin_terpakai)
+        ON CONFLICT (user_id) DO UPDATE SET total_poin = gamifikasi_profiles.total_poin + EXCLUDED.total_poin;
+    END IF;
+
+    RETURN jsonb_build_object('status', 'ok', 'user_id', v_tukar.user_id);
 END $$;
 
 -- Hasil: {status: dikonversi | bukan_lunas | bukan_pertama | tidak_ada, referrer_id, referee_id, ...}
@@ -120,13 +149,15 @@ REVOKE ALL ON FUNCTION tukar_poin(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION tukar_poin(UUID, UUID) TO service_role;
 REVOKE ALL ON FUNCTION konversi_referral(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION konversi_referral(UUID) TO service_role;
+REVOKE ALL ON FUNCTION putuskan_penukaran(UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION putuskan_penukaran(UUID, TEXT) TO service_role;
 
 -- ============================== VERIFIKASI (di sesi yang sama) ==============================
--- Harapan: 2 baris, security_definer = true, anon = false, service_role = true.
+-- Harapan: 3 baris, security_definer = true, anon = false, service_role = true.
 SELECT proname, prosecdef AS security_definer,
        has_function_privilege('anon', oid, 'EXECUTE') AS anon,
        has_function_privilege('service_role', oid, 'EXECUTE') AS service_role
-  FROM pg_proc WHERE proname IN ('tukar_poin', 'konversi_referral') ORDER BY proname;
+  FROM pg_proc WHERE proname IN ('tukar_poin', 'konversi_referral', 'putuskan_penukaran') ORDER BY proname;
 
 -- Latihan: ROLLBACK (tidak ada yang tersimpan). Setelah verifikasi OK, ganti ke COMMIT dan jalankan ulang.
 ROLLBACK;  -- ganti ke COMMIT setelah verifikasi

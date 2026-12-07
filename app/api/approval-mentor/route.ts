@@ -82,9 +82,8 @@ export async function POST(request: NextRequest) {
   }
 
   await notifyApprovalMentor(role.user_id as string, body.action === "setujui", alasanTolak);
-  if (body.action === "setujui") {
-    await jalankanSetelahRespons("rekrut-mentor", () => prosesRekrutMentor(role.user_id as string));
-  }
+  // Disetujui: rekrutan tercatat/cair. Ditolak: poin tertunda dibatalkan. RPC yang memutuskan.
+  await jalankanSetelahRespons("rekrut-mentor", () => prosesRekrutMentor(role.user_id as string));
 
   return NextResponse.json({ success: true, tanggalReview, alasanTolak });
 }

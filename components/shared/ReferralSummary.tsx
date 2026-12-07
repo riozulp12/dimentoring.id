@@ -125,7 +125,7 @@ export default function ReferralSummary({
           <h2 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">Riwayat Reward</h2>
           <p className="text-sm text-[#7E7C7C]">
             Poin dari siswa baru aktif setelah pembelian kelas pertamanya. Poin merekrut mentor aktif setelah
-            mentor yang direkrut menyelesaikan sesi minimum.
+            mentor yang direkrut menyelesaikan jumlah pertemuan minimum.
           </p>
         </div>
         {rewardHistory.length === 0 ? (

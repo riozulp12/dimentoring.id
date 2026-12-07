@@ -25,6 +25,6 @@ export const LABEL_SUMBER_POIN: Record<SumberPoin, string> = {
 
 export const LABEL_STATUS_POIN = { tertunda: "Tertunda", cair: "Aktif", ditahan: "Ditahan" } as const;
 
-export function alasanPoinTertunda(nama: string, sesiMinimum: number): string {
-  return `menunggu ${nama} menyelesaikan ${sesiMinimum} sesi`;
+export function alasanPoinTertunda(nama: string, pertemuanMinimum: number): string {
+  return `menunggu ${nama} menyelesaikan ${pertemuanMinimum} pertemuan`;
 }

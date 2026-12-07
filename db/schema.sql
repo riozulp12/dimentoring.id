@@ -5272,6 +5272,34 @@ BEGIN
     RETURN jsonb_build_object('status', 'ok', 'nama_reward', v_reward.nama_reward);
 END $$;
 
+-- Keputusan Admin atas penukaran; 'gagal' mengembalikan poin dalam transaksi yang sama, sekali saja.
+-- Hasil: {status: ok | sudah_diproses, user_id}
+CREATE OR REPLACE FUNCTION putuskan_penukaran(p_redemption_id UUID, p_status TEXT) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_tukar reward_redemptions%ROWTYPE;
+BEGIN
+    IF p_status IS NULL OR p_status NOT IN ('selesai', 'gagal') THEN
+        RAISE EXCEPTION 'status penukaran tidak valid: %', p_status;
+    END IF;
+    SELECT * INTO v_tukar FROM reward_redemptions WHERE id = p_redemption_id FOR UPDATE;
+    IF v_tukar.id IS NULL OR v_tukar.status <> 'diproses' THEN
+        RETURN jsonb_build_object('status', 'sudah_diproses');
+    END IF;
+
+    UPDATE reward_redemptions SET status = p_status::redemption_status WHERE id = v_tukar.id;
+    IF p_status = 'gagal' THEN
+        -- Penambahan relatif pada baris yang dikunci upsert: tidak menimpa perubahan saldo lain.
+        INSERT INTO gamifikasi_profiles (user_id, total_poin) VALUES (v_tukar.user_id, v_tukar.poin_terpakai)
+        ON CONFLICT (user_id) DO UPDATE SET total_poin = gamifikasi_profiles.total_poin + EXCLUDED.total_poin;
+    END IF;
+
+    RETURN jsonb_build_object('status', 'ok', 'user_id', v_tukar.user_id);
+END $$;
+
 -- Pengganti versi penguatan: hanya pembelian KELAS pertama, rekrutan mentor dilewati, sumber poin dicatat.
 -- Rumus poin tidak berubah (persen & batas dari referral_reward_config).
 -- Hasil: {status: dikonversi | bukan_lunas | bukan_kelas | bukan_pertama | rekrut_mentor | tidak_ada, ...}
@@ -5347,72 +5375,14 @@ BEGIN
                               'poin_referrer', v_poin_pemberi, 'poin_referee', v_poin_diajak);
 END $$;
 
--- Hasil: {status: cair | tertunda | bukan_rekrut | perekrut_sama | ditahan | tidak_ada, ...}
--- "Sesi confirmed" = dikonfirmasi siswa, atau ditandai mentor dan 24 jam tanpa jawaban (lib/shared/statusSesi.ts).
-CREATE OR REPLACE FUNCTION proses_rekrut_mentor(p_mentor_user_id UUID) RETURNS JSONB
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-DECLARE
-    v_ref referrals%ROWTYPE;
-    v_cfg referral_reward_config%ROWTYPE;
-    v_sesi INT;
-    v_poin INT;
-BEGIN
-    SELECT * INTO v_ref FROM referrals
-     WHERE referee_id = p_mentor_user_id AND status IN ('terdaftar', 'dalam_proses') FOR UPDATE;
-    IF v_ref.id IS NULL THEN
-        RETURN jsonb_build_object('status', 'tidak_ada');
-    END IF;
-    IF v_ref.referrer_id = v_ref.referee_id THEN
-        RETURN jsonb_build_object('status', 'perekrut_sama');
-    END IF;
-    SELECT * INTO v_cfg FROM referral_reward_config WHERE id = 1;
-    IF v_cfg.id IS NULL THEN
-        RAISE EXCEPTION 'referral_reward_config kosong';
-    END IF;
-
-    IF v_ref.jenis <> 'rekrut_mentor' THEN
-        IF NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = v_ref.referee_id AND role_type = 'mentor' AND status IN ('pending', 'active'))
-           OR NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = v_ref.referrer_id AND role_type = 'mentor' AND status = 'active') THEN
-            RETURN jsonb_build_object('status', 'bukan_rekrut');
-        END IF;
-        UPDATE referrals SET jenis = 'rekrut_mentor', status = 'dalam_proses' WHERE id = v_ref.id;
-    END IF;
-
-    INSERT INTO referral_rewards (referral_id, penerima, jenis_reward, nominal_atau_poin, status_pencairan, sumber)
-    VALUES (v_ref.id, 'referrer', 'poin', v_cfg.poin_rekrut_mentor, 'tertunda', 'mentor_direkrut')
-    ON CONFLICT (referral_id, penerima) DO NOTHING;
-
-    SELECT count(*) INTO v_sesi FROM sesi_kelas
-     WHERE mentor_id = p_mentor_user_id AND dikonfirmasi_mentor
-       AND (status_siswa = 'dikonfirmasi'
-            OR (status_siswa = 'belum' AND dikonfirmasi_mentor_pada <= now() - interval '24 hours'));
-    IF v_sesi < v_cfg.sesi_minimum_rekrut_mentor
-       OR NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = p_mentor_user_id AND role_type = 'mentor' AND status = 'active') THEN
-        RETURN jsonb_build_object('status', 'tertunda', 'sesi', v_sesi, 'minimum', v_cfg.sesi_minimum_rekrut_mentor);
-    END IF;
-
-    UPDATE referral_rewards SET status_pencairan = 'cair', tanggal = now()
-     WHERE referral_id = v_ref.id AND penerima = 'referrer' AND status_pencairan = 'tertunda'
-    RETURNING nominal_atau_poin INTO v_poin;
-    IF v_poin IS NULL THEN
-        RETURN jsonb_build_object('status', 'ditahan');
-    END IF;
-    INSERT INTO gamifikasi_profiles (user_id, total_poin) VALUES (v_ref.referrer_id, v_poin)
-    ON CONFLICT (user_id) DO UPDATE SET total_poin = gamifikasi_profiles.total_poin + EXCLUDED.total_poin;
-    UPDATE referrals SET status = 'terkonversi', tanggal_konversi = now() WHERE id = v_ref.id;
-
-    RETURN jsonb_build_object('status', 'cair', 'referrer_id', v_ref.referrer_id, 'poin', v_poin);
-END $$;
-
 REVOKE ALL ON FUNCTION tukar_poin(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION tukar_poin(UUID, UUID) TO service_role;
 REVOKE ALL ON FUNCTION konversi_referral(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION konversi_referral(UUID) TO service_role;
+REVOKE ALL ON FUNCTION putuskan_penukaran(UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION putuskan_penukaran(UUID, TEXT) TO service_role;
 
--- Hasil: {status: cair | tertunda | bukan_rekrut | perekrut_sama | ditahan | tidak_ada, ...}
+-- Hasil: {status: cair | tertunda | dibatalkan | bukan_rekrut | perekrut_sama | ditahan | tidak_ada, ...}
 -- "Sesi confirmed" = dikonfirmasi siswa, atau ditandai mentor dan 24 jam tanpa jawaban (lib/shared/statusSesi.ts).
 CREATE OR REPLACE FUNCTION proses_rekrut_mentor(p_mentor_user_id UUID) RETURNS JSONB
 LANGUAGE plpgsql
@@ -5422,7 +5392,7 @@ AS $$
 DECLARE
     v_ref referrals%ROWTYPE;
     v_cfg referral_reward_config%ROWTYPE;
-    v_sesi INT;
+    v_pertemuan INT;
     v_poin INT;
 BEGIN
     SELECT * INTO v_ref FROM referrals
@@ -5432,6 +5402,14 @@ BEGIN
     END IF;
     IF v_ref.referrer_id = v_ref.referee_id THEN
         RETURN jsonb_build_object('status', 'perekrut_sama');
+    END IF;
+    -- Ditolak Admin: poin tertunda dibuang, referral kembali menjadi referral siswa biasa.
+    IF v_ref.jenis = 'rekrut_mentor'
+       AND NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = v_ref.referee_id AND role_type = 'mentor' AND status IN ('pending', 'active'))
+       AND NOT EXISTS (SELECT 1 FROM referral_rewards WHERE referral_id = v_ref.id AND status_pencairan <> 'tertunda') THEN
+        DELETE FROM referral_rewards WHERE referral_id = v_ref.id AND status_pencairan = 'tertunda';
+        UPDATE referrals SET jenis = 'siswa', status = 'terdaftar' WHERE id = v_ref.id;
+        RETURN jsonb_build_object('status', 'dibatalkan');
     END IF;
     SELECT * INTO v_cfg FROM referral_reward_config WHERE id = 1;
     IF v_cfg.id IS NULL THEN
@@ -5450,13 +5428,15 @@ BEGIN
     VALUES (v_ref.id, 'referrer', 'poin', v_cfg.poin_rekrut_mentor, 'tertunda', 'mentor_direkrut')
     ON CONFLICT (referral_id, penerima) DO NOTHING;
 
-    SELECT count(*) INTO v_sesi FROM sesi_kelas
-     WHERE mentor_id = p_mentor_user_id AND dikonfirmasi_mentor
-       AND (status_siswa = 'dikonfirmasi'
-            OR (status_siswa = 'belum' AND dikonfirmasi_mentor_pada <= now() - interval '24 hours'));
-    IF v_sesi < v_cfg.sesi_minimum_rekrut_mentor
+    -- Pertemuan unik (kelas, tanggal) mentor ini, bukan baris: satu pertemuan grup punya satu baris per siswa.
+    SELECT count(DISTINCT (e.kelas_id, s.tanggal_dilaksanakan)) INTO v_pertemuan
+      FROM sesi_kelas s JOIN enrollments e ON e.id = s.enrollment_id
+     WHERE s.mentor_id = p_mentor_user_id AND s.dikonfirmasi_mentor AND s.tanggal_dilaksanakan IS NOT NULL
+       AND (s.status_siswa = 'dikonfirmasi'
+            OR (s.status_siswa = 'belum' AND s.dikonfirmasi_mentor_pada <= now() - interval '24 hours'));
+    IF v_pertemuan < v_cfg.sesi_minimum_rekrut_mentor
        OR NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = p_mentor_user_id AND role_type = 'mentor' AND status = 'active') THEN
-        RETURN jsonb_build_object('status', 'tertunda', 'sesi', v_sesi, 'minimum', v_cfg.sesi_minimum_rekrut_mentor);
+        RETURN jsonb_build_object('status', 'tertunda', 'pertemuan', v_pertemuan, 'minimum', v_cfg.sesi_minimum_rekrut_mentor);
     END IF;
 
     UPDATE referral_rewards SET status_pencairan = 'cair', tanggal = now()
