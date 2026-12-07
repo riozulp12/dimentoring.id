@@ -8,6 +8,9 @@ import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import PageTitle from "@/components/dashboard/PageTitle";
 import ReferralSummary from "@/components/shared/ReferralSummary";
 
+// Angka referral berubah saat orang lain mendaftar: jangan pernah disajikan dari cache.
+export const dynamic = "force-dynamic";
+
 /** "Referral & Poin" (Siswa) — PRD Bagian 7.1. */
 export default async function ReferralPage() {
   const cookieStore = await cookies();
