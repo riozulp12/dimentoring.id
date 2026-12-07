@@ -168,7 +168,8 @@ function RegisterPageInner() {
       pendingAssessmentId,
       utmSource,
       utmCampaign,
-      kodeReferral,
+      kodeReferral: kodeReferral.trim() || undefined,
+      dariDaftar: true,
       returnTo,
     });
     if (!result.success || !result.redirectTo) {

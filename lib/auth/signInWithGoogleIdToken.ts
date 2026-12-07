@@ -23,8 +23,10 @@ interface SignInWithGoogleIdTokenParams {
   pendingAssessmentId?: string;
   utmSource?: string;
   utmCampaign?: string;
-  /** Isi field kode di /daftar. Jangan diisi dari /login (server memakai titipan tautan). */
+  /** Isi field kode di /daftar. */
   kodeReferral?: string;
+  /** Hanya /daftar: server boleh memakai titipan tautan /r/ bila kode kosong. */
+  dariDaftar?: boolean;
   /** Diteruskan ke google-callback — dititipkan ke cookie HANYA kalau akun
    * baru/onboarding belum selesai (lib/auth/returnToCookie.ts). */
   returnTo?: string;
@@ -48,6 +50,7 @@ export async function signInWithGoogleIdToken({
   utmSource,
   utmCampaign,
   kodeReferral,
+  dariDaftar,
   returnTo,
 }: SignInWithGoogleIdTokenParams): Promise<SignInWithGoogleIdTokenResult> {
   const { data, error } = await supabase.auth.signInWithIdToken({
@@ -68,7 +71,7 @@ export async function signInWithGoogleIdToken({
       method: "POST",
       // Server memeriksa token ini; email di body hanya pembanding.
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-      body: JSON.stringify({ email, pendingAssessmentId, utmSource, utmCampaign, kodeReferral, returnTo }),
+      body: JSON.stringify({ email, pendingAssessmentId, utmSource, utmCampaign, kodeReferral, dariDaftar, returnTo }),
     });
     json = await response.json();
   } catch (postError) {

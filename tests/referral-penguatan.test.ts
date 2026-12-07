@@ -28,6 +28,9 @@ let tautan: typeof import("@/app/r/[kode]/route").GET;
 let cek: typeof import("@/app/api/referral/cek/route").GET;
 let tukar: typeof import("@/app/api/reward/tukar/route").POST;
 let konversi: typeof import("@/lib/referral/convertReferralOnPayment").convertReferralOnPayment;
+let register: typeof import("@/app/api/auth/register/route").POST;
+let keputusan: typeof import("@/app/api/kelola-konten/redemption/[redemptionId]/route").PATCH;
+let BATAS_LAJU_CEK_REFERRAL: number;
 
 before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
@@ -57,6 +60,9 @@ before(async () => {
   cek = (await import("@/app/api/referral/cek/route")).GET;
   tukar = (await import("@/app/api/reward/tukar/route")).POST;
   konversi = (await import("@/lib/referral/convertReferralOnPayment")).convertReferralOnPayment;
+  register = (await import("@/app/api/auth/register/route")).POST;
+  keputusan = (await import("@/app/api/kelola-konten/redemption/[redemptionId]/route")).PATCH;
+  BATAS_LAJU_CEK_REFERRAL = (await import("@/lib/latihan/http")).BATAS_LAJU_CEK_REFERRAL;
 });
 
 beforeEach(() => {
@@ -72,7 +78,28 @@ beforeEach(() => {
     lead_rate_limit: [],
   };
   fake = buatFakeSupabase(db);
+  const hitungan = new Map<string, number>();
+  fake.rpcHandlers.latihan_batas_laju = (a) => {
+    const n = (hitungan.get(a.p_kunci as string) ?? 0) + 1;
+    hitungan.set(a.p_kunci as string, n);
+    return { data: n <= (a.p_batas as number), error: null };
+  };
 });
+
+async function daftarEmail(isi: Record<string, unknown>, cookie?: string) {
+  const headers = new Headers({ "content-type": "application/json" });
+  if (cookie) headers.set("cookie", `${COOKIE_REFERRAL}=${cookie}`);
+  const res = await register(
+    new NextRequest("http://localhost/api/auth/register", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ namaLengkap: "Budi Baru", email: EMAIL_BARU, password: "sandi-panjang-123", ...isi }),
+    }),
+  );
+  return { status: res.status, body: await res.json(), cookie: res.cookies.get(COOKIE_REFERRAL) };
+}
+
+const perujuk = () => db.referrals.map((x) => x.referrer_id);
 
 async function masukGoogle(isi: Record<string, unknown>, cookie?: string) {
   const headers = new Headers({ "content-type": "application/json", authorization: `Bearer ${jwt}` });
@@ -94,15 +121,21 @@ describe("kode referral lewat jalur Google", () => {
     );
   });
 
-  it("tanpa field kode (mis. dari /login): kode titipan tautan /r/ dipakai, lalu cookie dihapus", async () => {
-    const r = await masukGoogle({}, "RIO09XYZ");
-    assert.equal(db.referrals.length, 1);
-    assert.equal(r.cookie?.value, "");
+  it("dari /daftar tanpa isian: kode titipan tautan /r/ dipakai, lalu cookie dihapus", async () => {
+    for (const isi of [{ dariDaftar: true }, { dariDaftar: true, kodeReferral: "  " }]) {
+      db.users = db.users.filter((u) => u.email !== EMAIL_BARU);
+      db.referrals = [];
+      const r = await masukGoogle(isi, "RIO09XYZ");
+      assert.deepEqual(perujuk(), ["u-ajak"]);
+      assert.equal(r.cookie?.value, "");
+    }
   });
 
-  it("field yang sengaja dikosongkan di /daftar mengalahkan cookie", async () => {
-    await masukGoogle({ kodeReferral: "" }, "RIO09XYZ");
-    assert.equal(db.referrals.length, 0);
+  it("akun baru di luar jalur daftar (/login) tidak terrujuk cookie lama; cookie tetap dibuang", async () => {
+    const r = await masukGoogle({}, "RIO09XYZ");
+    assert.equal(r.status, 200);
+    assert.deepEqual(perujuk(), []);
+    assert.equal(r.cookie?.value, "");
   });
 
   it("akun lama login ulang tidak membuat referral", async () => {
@@ -134,8 +167,8 @@ describe("kode referral lewat jalur Google", () => {
           signOut: async () => ({ error: null }),
         },
       } as unknown as Parameters<typeof signInWithGoogleIdToken>[0]["supabase"];
-      const r = await signInWithGoogleIdToken({ supabase, idToken: "id", kodeReferral: "abc" });
-      assert.equal(isi.kodeReferral, "abc");
+      const r = await signInWithGoogleIdToken({ supabase, idToken: "id", kodeReferral: "abc", dariDaftar: true });
+      assert.deepEqual([isi.kodeReferral, isi.dariDaftar], ["abc", true]);
       assert.deepEqual(r.warnings, ["w"]);
     } finally {
       globalThis.fetch = asli;
@@ -167,14 +200,92 @@ describe("pencocokan kode", () => {
     for (const k of ["NGAWUR", "%", "RIO09XY_", ""]) assert.deepEqual(await periksa(k), { dikenal: false }, k);
   });
 
-  it("daftar email memakai pencatat yang sama; /daftar memeriksa, mengirim ke Google, dan menampilkan warnings", () => {
-    assert.match(baca("app/api/auth/register/route.ts"), /await catatReferral\(userId, body\.kodeReferral\)/);
+  it("pemeriksaan kode dibatasi per IP: 429 setelah batas, IP tidak disimpan mentah", async () => {
+    const dari = (ip: string) =>
+      cek(new NextRequest("http://localhost/api/referral/cek?kode=RIO09XYZ", { headers: { "x-forwarded-for": ip } }));
+    for (let i = 0; i < BATAS_LAJU_CEK_REFERRAL; i += 1) assert.equal((await dari("203.0.113.7")).status, 200);
+    const tolak = await dari("203.0.113.7");
+    assert.equal(tolak.status, 429);
+    assert.match((await tolak.json()).error, /Terlalu banyak percobaan/);
+    assert.equal((await dari("203.0.113.8")).status, 200);
+    assert.ok(!JSON.stringify(fake.rpcLog).includes("203.0.113."));
+  });
+
+  it("/daftar hanya mengirim kode yang terisi, menandai jalur daftar, memeriksa, dan menampilkan warnings", () => {
     const daftar = baca("app/(auth)/daftar/page.tsx");
     assert.match(daftar, /\/api\/referral\/cek/);
-    assert.match(daftar, /signInWithGoogleIdToken\(\{[^}]*kodeReferral,/);
+    assert.equal(daftar.match(/kodeReferral: kodeReferral\.trim\(\) \|\| undefined/g)?.length, 2);
+    assert.match(daftar, /dariDaftar: true/);
+    assert.doesNotMatch(baca("app/(auth)/login/page.tsx"), /dariDaftar/);
     assert.match(daftar, /PESAN_KODE_TIDAK_DIKENALI/);
     assert.match(daftar, /json\.warnings/);
     assert.match(daftar, /result\.warnings/);
+  });
+});
+
+describe("kode referral lewat daftar email", () => {
+  it("tanpa isian: cookie dipakai, lalu dihapus; isian kosong juga memakai cookie", async () => {
+    for (const isi of [{}, { kodeReferral: "" }]) {
+      db.users = db.users.filter((u) => u.email !== EMAIL_BARU);
+      db.referrals = [];
+      const r = await daftarEmail(isi, "RIO09XYZ");
+      assert.equal(r.status, 201);
+      assert.deepEqual(perujuk(), ["u-ajak"]);
+      assert.equal(r.cookie?.value, "");
+    }
+  });
+
+  it("isian pengguna mengalahkan cookie", async () => {
+    await daftarEmail({ kodeReferral: "lam11aaa" }, "RIO09XYZ");
+    assert.deepEqual(perujuk(), ["u-lama"]);
+  });
+
+  it("verifikasi email aktif: cookie tetap dihapus setelah akun dibuat", async () => {
+    process.env.VERIFIKASI_EMAIL_AKTIF = "true";
+    process.env.RESEND_API_KEY = "re_uji";
+    db.verification_tokens = [];
+    const asli = globalThis.fetch;
+    globalThis.fetch = (async () => new Response("{}")) as typeof fetch; // tidak ada email sungguhan
+    try {
+      const r = await daftarEmail({}, "RIO09XYZ");
+      assert.equal(r.body.perluVerifikasi, true);
+      assert.equal(r.cookie?.value, "");
+    } finally {
+      globalThis.fetch = asli;
+      delete process.env.VERIFIKASI_EMAIL_AKTIF;
+      delete process.env.RESEND_API_KEY;
+    }
+  });
+});
+
+describe("keputusan penukaran lewat RPC", () => {
+  const putus = (status: string) =>
+    keputusan(
+      new NextRequest("http://localhost/api/kelola-konten/redemption/rd-1", {
+        method: "PATCH",
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: "u-admin", role: "admin" })}` },
+        body: JSON.stringify({ status }),
+      }),
+      { params: Promise.resolve({ redemptionId: "rd-1" }) },
+    );
+
+  it("memanggil putuskan_penukaran dan tidak menulis saldo/status sendiri", async () => {
+    fake.rpcHandlers.putuskan_penukaran = () => ({ data: { status: "ok", user_id: "u-lama" }, error: null });
+    db.gamifikasi_level_tier = [];
+    assert.equal((await putus("gagal")).status, 200);
+    assert.deepEqual(
+      fake.rpcLog.filter((c) => c.nama === "putuskan_penukaran").map((c) => c.args),
+      [{ p_redemption_id: "rd-1", p_status: "gagal" }],
+    );
+    assert.deepEqual(fake.tulisan(undefined, "reward_redemptions"), []);
+    assert.deepEqual(fake.tulisan(undefined, "gamifikasi_profiles"), []);
+  });
+
+  it("sudah diproses = 409; galat RPC = 500", async () => {
+    fake.rpcHandlers.putuskan_penukaran = () => ({ data: { status: "sudah_diproses" }, error: null });
+    assert.equal((await putus("gagal")).status, 409);
+    delete fake.rpcHandlers.putuskan_penukaran;
+    assert.equal((await putus("gagal")).status, 500);
   });
 });
 

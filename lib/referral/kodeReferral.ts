@@ -50,6 +50,11 @@ export async function catatReferral(refereeId: string, mentah: unknown): Promise
   return null;
 }
 
+/** Isian pengguna menang; kosong atau tidak dikirim = titipan cookie dari /r/[kode]. */
+export function pilihKode(isian: unknown, titipan: string | undefined): unknown {
+  return typeof isian === "string" && isian.trim() ? isian : titipan;
+}
+
 export function hapusCookieReferral(response: NextResponse): void {
   response.cookies.set(COOKIE_REFERRAL, "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
 }

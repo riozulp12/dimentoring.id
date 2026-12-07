@@ -6,7 +6,7 @@ import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { generateReferralCode } from "@/lib/auth/generateReferralCode";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
-import { catatReferral, hapusCookieReferral } from "@/lib/referral/kodeReferral";
+import { catatReferral, hapusCookieReferral, pilihKode } from "@/lib/referral/kodeReferral";
 import { COOKIE_REFERRAL } from "@/lib/shared/referral";
 import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
 import { verifikasiTokenGoogle } from "@/lib/auth/verifikasiTokenGoogle";
@@ -35,9 +35,10 @@ interface GoogleCallbackBody {
   // Google (lihat app/auth/callback/page.tsx), cuma dipakai kalau ini akun BARU.
   utmSource?: string;
   utmCampaign?: string;
-  /** Dikirim /daftar (string kosong = sengaja tanpa kode). Tidak dikirim = pakai cookie dari /r/[kode].
-   * Cuma dipakai kalau ini akun BARU. */
+  /** Isian kode di /daftar; cuma dipakai kalau ini akun BARU. */
   kodeReferral?: string;
+  /** true hanya dari /daftar: bila isian kosong, titipan cookie dari /r/[kode] boleh dipakai. */
+  dariDaftar?: boolean;
   /** Path internal tujuan setelah onboarding (alur "Daftar Sekarang" kelas) —
    * dititipkan ke cookie, lihat lib/auth/returnToCookie.ts. Divalidasi di sana. */
   returnTo?: string;
@@ -158,10 +159,8 @@ export async function POST(request: NextRequest) {
       return errorResponse("Gagal menyiapkan profil gamifikasi. Coba lagi nanti.", 500);
     }
 
-    const pesanReferral = await catatReferral(
-      userId,
-      typeof body.kodeReferral === "string" ? body.kodeReferral : request.cookies.get(COOKIE_REFERRAL)?.value,
-    );
+    const titipanReferral = body.dariDaftar === true ? request.cookies.get(COOKIE_REFERRAL)?.value : undefined;
+    const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral));
     if (pesanReferral) warnings.push(pesanReferral);
   }
 
