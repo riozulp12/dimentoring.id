@@ -17,6 +17,8 @@ import { buatTokenVerifikasi, verifikasiEmailAktif } from "@/lib/auth/verifikasi
 import { kirimTautanVerifikasi } from "@/lib/email/kirimEmailVerifikasi";
 import { catatLaju } from "@/lib/latihan/http";
 import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
+import { catatReferral, hapusCookieReferral, pilihKode } from "@/lib/referral/kodeReferral";
+import { COOKIE_REFERRAL } from "@/lib/shared/referral";
 import { JEDA_KIRIM_ULANG_DETIK } from "@/lib/shared/verifikasiEmail";
 
 /**
@@ -180,31 +182,9 @@ export async function POST(request: NextRequest) {
   }
 
   // ---- Referral (best-effort, FR-1.5: kode salah tidak memblokir pendaftaran) ----
-  // Sesuai BR-11: validasi self-referral SENGAJA tidak dilakukan di sini — itu ranah
-  // Payment (webhook konversi), bukan saat registrasi.
-  const kodeReferral = body.kodeReferral?.trim();
-  if (kodeReferral) {
-    const { data: referrer } = await supabaseServer
-      .from("users")
-      .select("id")
-      .eq("kode_referral", kodeReferral)
-      .maybeSingle();
-
-    if (!referrer) {
-      warnings.push("Kode referral tidak ditemukan, pendaftaran tetap dilanjutkan.");
-    } else {
-      const { error: referralError } = await supabaseServer.from("referrals").insert({
-        referrer_id: referrer.id,
-        referee_id: userId,
-        kode_referral: kodeReferral,
-        status: "terdaftar",
-      });
-      if (referralError) {
-        console.error("[register] insert referrals failed:", referralError);
-        warnings.push("Kode referral gagal dicatat, pendaftaran tetap dilanjutkan.");
-      }
-    }
-  }
+  const titipanReferral = request.cookies.get(COOKIE_REFERRAL)?.value;
+  const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral));
+  if (pesanReferral) warnings.push(pesanReferral);
 
   // ---- PRD Bagian 7.4.1b (best-effort): tautkan assessment anonim yang sempat
   // diisi sebelum akun ini dibuat, supaya usahanya tidak hilang percuma.
@@ -227,7 +207,7 @@ export async function POST(request: NextRequest) {
       token,
       lanjut: body.returnTo,
     });
-    return NextResponse.json(
+    const menunggu = NextResponse.json(
       {
         success: true,
         perluVerifikasi: true,
@@ -237,6 +217,8 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 },
     );
+    if (titipanReferral) hapusCookieReferral(menunggu);
+    return menunggu;
   }
 
   // ---- Auto-login (PRD 7.0.2: "TIDAK perlu login manual lagi setelah register").
@@ -262,6 +244,7 @@ export async function POST(request: NextRequest) {
   });
   // Akun baru selalu "unassigned" -> titip returnTo untuk akhir onboarding.
   writeReturnToCookie(response, body.returnTo);
+  if (titipanReferral) hapusCookieReferral(response);
 
   return response;
 }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
+import { jalankanSetelahRespons } from "@/lib/notifikasi/setelahRespons";
+import { prosesRekrutUntukSesi } from "@/lib/referral/rekrutMentor";
 
 /**
  * Keputusan Admin atas sesi yang disangkal siswa — PRD Bagian 7.5.5 FR-A3.
@@ -69,6 +71,10 @@ export async function PATCH(request: NextRequest) {
   }
   if (diputuskan !== true) {
     return errorResponse("Sesi tidak ditemukan atau sudah tidak menunggu review.", 404);
+  }
+
+  if (body.action === "setujui") {
+    await jalankanSetelahRespons("rekrut-mentor", () => prosesRekrutUntukSesi(sesiId));
   }
 
   return NextResponse.json({ success: true });

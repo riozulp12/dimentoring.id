@@ -6,6 +6,8 @@ import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 import { guardPemilikSiswa } from "@/lib/mentor/guardPemilikSiswa";
 import { getNamaMapelMentor } from "@/lib/mentor/mapelMentor";
 import { notifySesiDitandaiMentor } from "@/lib/notifikasi/notify";
+import { jalankanSetelahRespons } from "@/lib/notifikasi/setelahRespons";
+import { prosesRekrutMentor } from "@/lib/referral/rekrutMentor";
 import { rentangHariWib, tanggalWib } from "@/lib/shared/hariWib";
 import { labelMentorSesi } from "@/lib/shared/statusSesi";
 import { getSubtesPresensiSiswa } from "@/lib/mentor/subtesPresensi";
@@ -173,6 +175,9 @@ export async function POST(request: NextRequest) {
   if (!updatedRows || updatedRows.length === 0) {
     return errorResponse("Sesi ini baru saja ditandai (mungkin dari tab lain). Muat ulang halaman.", 409);
   }
+
+  // Sesi sebelumnya bisa sudah terkonfirmasi (termasuk otomatis 24 jam).
+  await jalankanSetelahRespons("rekrut-mentor", () => prosesRekrutMentor(session.userId));
 
   // Nama mentor cuma untuk label "Nama Mentor — Mapel" (notifikasi & UI) —
   // gagal dimuat tidak membatalkan penandaan yang sudah tersimpan.

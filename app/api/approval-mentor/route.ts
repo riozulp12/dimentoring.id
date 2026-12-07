@@ -3,6 +3,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { notifyApprovalMentor } from "@/lib/notifikasi/notify";
+import { jalankanSetelahRespons } from "@/lib/notifikasi/setelahRespons";
+import { prosesRekrutMentor } from "@/lib/referral/rekrutMentor";
 
 /**
  * Approve/Reject pengajuan Mentor — PRD Bagian 8 BR-2 (approval Admin wajib
@@ -80,6 +82,8 @@ export async function POST(request: NextRequest) {
   }
 
   await notifyApprovalMentor(role.user_id as string, body.action === "setujui", alasanTolak);
+  // Disetujui: rekrutan tercatat/cair. Ditolak: poin tertunda dibatalkan. RPC yang memutuskan.
+  await jalankanSetelahRespons("rekrut-mentor", () => prosesRekrutMentor(role.user_id as string));
 
   return NextResponse.json({ success: true, tanggalReview, alasanTolak });
 }

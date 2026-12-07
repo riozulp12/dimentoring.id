@@ -109,6 +109,16 @@ export async function tahanLaju(
   return null;
 }
 
+/** Pemeriksaan kode referral di /daftar, per IP per jam (longgar: Wi-Fi sekolah dipakai bersama). */
+export const BATAS_LAJU_CEK_REFERRAL = 60;
+
+/** null = boleh lanjut; selain itu respons 429/500 yang harus dikembalikan. */
+export async function tahanLajuCekReferral(request: Pick<NextRequest, "headers">): Promise<NextResponse | null> {
+  const boleh = await catatLaju(`cek-referral:ip:${ipTersamar(request)}`, BATAS_LAJU_CEK_REFERRAL, JENDELA_LAJU_DETIK);
+  if (boleh === "gagal") return galatServer();
+  return boleh ? null : gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
+}
+
 /** Lupa Password, per jam. */
 // Per IP longgar karena Wi-Fi sekolah / NAT operator dipakai banyak siswa; per email tetap ketat.
 export const BATAS_LAJU_LUPA_PASSWORD = { perIp: 20, perEmail: 3 } as const;

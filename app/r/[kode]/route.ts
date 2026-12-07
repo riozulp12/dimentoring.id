@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { cariPemilikKode } from "@/lib/referral/kodeReferral";
+import { COOKIE_REFERRAL, UMUR_COOKIE_REFERRAL_DETIK } from "@/lib/shared/referral";
 
 /**
  * Tracking klik link referral — PRD Bagian 7.1 (FR-R3). Route publik, TIDAK
@@ -12,23 +14,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { kode } = await params;
   const daftarUrl = new URL("/daftar", request.url);
 
-  const { data: referrer, error } = await supabaseServer
-    .from("users")
-    .select("id, referral_click_count")
-    .eq("kode_referral", kode)
-    .maybeSingle();
-
-  if (error) {
-    console.error("[r/[kode]] query kode_referral failed:", error);
-    return NextResponse.redirect(daftarUrl, 302);
-  }
-  if (!referrer) {
+  const referrer = await cariPemilikKode(kode);
+  if (!referrer || referrer === "gagal") {
     return NextResponse.redirect(daftarUrl, 302);
   }
 
   const { error: updateError } = await supabaseServer
     .from("users")
-    .update({ referral_click_count: (referrer.referral_click_count as number) + 1 })
+    .update({ referral_click_count: referrer.klik + 1 })
     .eq("id", referrer.id);
 
   if (updateError) {
@@ -38,6 +31,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   const redirectUrl = new URL("/daftar", request.url);
-  redirectUrl.searchParams.set("ref", kode);
-  return NextResponse.redirect(redirectUrl, 302);
+  redirectUrl.searchParams.set("ref", referrer.kode);
+  const response = NextResponse.redirect(redirectUrl, 302);
+  // Titipan untuk jalur Google dari halaman mana pun; hanya server yang membacanya.
+  response.cookies.set(COOKIE_REFERRAL, referrer.kode, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: UMUR_COOKIE_REFERRAL_DETIK,
+  });
+  return response;
 }

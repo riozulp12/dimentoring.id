@@ -23,6 +23,10 @@ interface SignInWithGoogleIdTokenParams {
   pendingAssessmentId?: string;
   utmSource?: string;
   utmCampaign?: string;
+  /** Isi field kode di /daftar. */
+  kodeReferral?: string;
+  /** Hanya /daftar: server boleh memakai titipan tautan /r/ bila kode kosong. */
+  dariDaftar?: boolean;
   /** Diteruskan ke google-callback — dititipkan ke cookie HANYA kalau akun
    * baru/onboarding belum selesai (lib/auth/returnToCookie.ts). */
   returnTo?: string;
@@ -35,6 +39,8 @@ interface SignInWithGoogleIdTokenResult {
   /** Role aktif yang di-resolve server — dipakai halaman Login untuk
    * memutuskan apakah param `returnTo` dihormati (cuma untuk siswa). */
   role?: string;
+  /** Pesan non-fatal dari server (mis. kode referral tidak dikenali). */
+  warnings?: string[];
 }
 
 export async function signInWithGoogleIdToken({
@@ -43,6 +49,8 @@ export async function signInWithGoogleIdToken({
   pendingAssessmentId,
   utmSource,
   utmCampaign,
+  kodeReferral,
+  dariDaftar,
   returnTo,
 }: SignInWithGoogleIdTokenParams): Promise<SignInWithGoogleIdTokenResult> {
   const { data, error } = await supabase.auth.signInWithIdToken({
@@ -57,13 +65,13 @@ export async function signInWithGoogleIdToken({
 
   const email = data.session.user.email;
 
-  let json: { success: boolean; error?: string; redirectTo?: string; role?: string };
+  let json: { success: boolean; error?: string; redirectTo?: string; role?: string; warnings?: string[] };
   try {
     const response = await fetch("/api/auth/google-callback", {
       method: "POST",
       // Server memeriksa token ini; email di body hanya pembanding.
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-      body: JSON.stringify({ email, pendingAssessmentId, utmSource, utmCampaign, returnTo }),
+      body: JSON.stringify({ email, pendingAssessmentId, utmSource, utmCampaign, kodeReferral, dariDaftar, returnTo }),
     });
     json = await response.json();
   } catch (postError) {
@@ -79,5 +87,5 @@ export async function signInWithGoogleIdToken({
     return { success: false, error: json.error ?? "Gagal login dengan Google. Coba lagi nanti." };
   }
 
-  return { success: true, redirectTo: json.redirectTo, role: json.role };
+  return { success: true, redirectTo: json.redirectTo, role: json.role, warnings: json.warnings };
 }

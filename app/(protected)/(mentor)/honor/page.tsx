@@ -5,6 +5,7 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
 import { getHonorBulanIni, TIPE_KELAS_LABEL, type HonorKelasBreakdown } from "@/lib/mentor/getHonorData";
 import { getReferralHistory, getReferralStats, getRewardHistory } from "@/lib/referral/getReferralData";
+import { segarkanRekrutan } from "@/lib/referral/rekrutMentor";
 import { getAvailableRewardCatalog, getRedemptionHistory } from "@/lib/reward/getRewardCatalogData";
 import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import PageTitle from "@/components/dashboard/PageTitle";
@@ -43,6 +44,9 @@ export default async function HonorPage() {
   if ((await getMentorRoleStatus(session.userId)) !== "active") {
     redirect("/dashboard/mentor");
   }
+
+  // Cairkan dulu rekrutan yang sesinya sudah cukup, supaya angka di bawah mutakhir.
+  await segarkanRekrutan(session.userId);
 
   const [honor, stats, referralHistory, rewardHistory, rewardCatalog, redemptionHistory] =
     await Promise.all([

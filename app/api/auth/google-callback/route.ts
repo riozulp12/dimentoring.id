@@ -6,6 +6,8 @@ import { resolveSessionForUser } from "@/lib/auth/resolveSession";
 import { generateReferralCode } from "@/lib/auth/generateReferralCode";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { writeReturnToCookie } from "@/lib/auth/returnToCookie";
+import { catatReferral, hapusCookieReferral, pilihKode } from "@/lib/referral/kodeReferral";
+import { COOKIE_REFERRAL } from "@/lib/shared/referral";
 import { bacaAtribusi, pilihUtmPendaftaran } from "@/lib/shared/atribusi";
 import { verifikasiTokenGoogle } from "@/lib/auth/verifikasiTokenGoogle";
 import { menungguVerifikasiDaftar, tandaiTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
@@ -33,6 +35,10 @@ interface GoogleCallbackBody {
   // Google (lihat app/auth/callback/page.tsx), cuma dipakai kalau ini akun BARU.
   utmSource?: string;
   utmCampaign?: string;
+  /** Isian kode di /daftar; cuma dipakai kalau ini akun BARU. */
+  kodeReferral?: string;
+  /** true hanya dari /daftar: bila isian kosong, titipan cookie dari /r/[kode] boleh dipakai. */
+  dariDaftar?: boolean;
   /** Path internal tujuan setelah onboarding (alur "Daftar Sekarang" kelas) —
    * dititipkan ke cookie, lihat lib/auth/returnToCookie.ts. Divalidasi di sana. */
   returnTo?: string;
@@ -93,6 +99,8 @@ export async function POST(request: NextRequest) {
 
   let userId: string;
   let profilingSelesai: boolean;
+  const warnings: string[] = [];
+  let buangTitipan = false;
 
   if (existingUser) {
     userId = existingUser.id as string;
@@ -151,6 +159,12 @@ export async function POST(request: NextRequest) {
       await supabaseServer.from("users").delete().eq("id", userId);
       return errorResponse("Gagal menyiapkan profil gamifikasi. Coba lagi nanti.", 500);
     }
+
+    const titipanReferral = body.dariDaftar === true ? request.cookies.get(COOKIE_REFERRAL)?.value : undefined;
+    const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral));
+    if (pesanReferral) warnings.push(pesanReferral);
+    // Akun baru sudah dibuat: titipan dibuang di respons apa pun, termasuk galat.
+    buangTitipan = request.cookies.has(COOKIE_REFERRAL);
   }
 
   const previousSession = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
@@ -166,7 +180,9 @@ export async function POST(request: NextRequest) {
   });
 
   if (!resolved.ok) {
-    return errorResponse(resolved.error, resolved.status, resolved.reason ? { reason: resolved.reason } : undefined);
+    const galat = errorResponse(resolved.error, resolved.status, resolved.reason ? { reason: resolved.reason } : undefined);
+    if (buangTitipan) hapusCookieReferral(galat);
+    return galat;
   }
 
   const response = NextResponse.json({
@@ -174,7 +190,9 @@ export async function POST(request: NextRequest) {
     role: resolved.role,
     redirectTo: resolved.redirectTo,
     ...(resolved.mentorStatus ? { mentorStatus: resolved.mentorStatus } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
   });
+  if (buangTitipan) hapusCookieReferral(response);
 
   response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId, role: resolved.role }), {
     httpOnly: true,

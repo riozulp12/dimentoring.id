@@ -364,6 +364,7 @@ before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
   (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: (t: string) => FakeQuery }).from = (table: string) => new FakeQuery(table);
+  (supabaseServer as unknown as { rpc: () => Promise<unknown> }).rpc = async () => ({ data: { status: "tidak_ada" }, error: null });
   globalThis.fetch = fakeFetch as typeof fetch;
 
   webhookRoute = await import("@/app/api/payment/webhook/mayar/route");
