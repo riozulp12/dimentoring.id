@@ -8,6 +8,7 @@
 import "./helpers/envSupabaseUji";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { before, beforeEach, describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db } from "./_fakeSupabase";
@@ -143,6 +144,30 @@ describe("kode referral lewat jalur Google", () => {
     const r = await masukGoogle({ kodeReferral: "RIO09XYZ" }, "RIO09XYZ");
     assert.equal(r.status, 200);
     assert.equal(db.referrals.length, 0);
+    assert.equal(r.cookie, undefined); // titipan tidak disentuh
+  });
+
+  it("akun baru lalu penentuan sesi gagal: cookie tetap dihapus di respons galat", async () => {
+    // Akun baru selalu lolos resolveSessionForUser saat ini; dipaksa gagal lewat cache modul.
+    const muat = createRequire(__filename);
+    const sesi = muat.resolve("../lib/auth/resolveSession");
+    const rute = muat.resolve("../app/api/auth/google-callback/route");
+    muat(sesi);
+    const modulSesi = muat.cache[sesi] as NodeJS.Module;
+    const [eksporAsli, ruteAsli, googleAsli] = [modulSesi.exports, muat.cache[rute], google];
+    modulSesi.exports = { ...eksporAsli, resolveSessionForUser: async () => ({ ok: false, error: "galat", status: 500 }) };
+    delete muat.cache[rute];
+    try {
+      google = muat(rute).POST;
+      const r = await masukGoogle({ dariDaftar: true }, "RIO09XYZ");
+      assert.equal(r.status, 500);
+      assert.deepEqual(perujuk(), ["u-ajak"]);
+      assert.equal(r.cookie?.value, "");
+    } finally {
+      modulSesi.exports = eksporAsli;
+      muat.cache[rute] = ruteAsli;
+      google = googleAsli;
+    }
   });
 
   it("kode tidak dikenali: akun tetap dibuat, pesannya dikirim", async () => {

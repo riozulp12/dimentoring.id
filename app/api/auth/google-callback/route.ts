@@ -100,6 +100,7 @@ export async function POST(request: NextRequest) {
   let userId: string;
   let profilingSelesai: boolean;
   const warnings: string[] = [];
+  let buangTitipan = false;
 
   if (existingUser) {
     userId = existingUser.id as string;
@@ -162,6 +163,8 @@ export async function POST(request: NextRequest) {
     const titipanReferral = body.dariDaftar === true ? request.cookies.get(COOKIE_REFERRAL)?.value : undefined;
     const pesanReferral = await catatReferral(userId, pilihKode(body.kodeReferral, titipanReferral));
     if (pesanReferral) warnings.push(pesanReferral);
+    // Akun baru sudah dibuat: titipan dibuang di respons apa pun, termasuk galat.
+    buangTitipan = request.cookies.has(COOKIE_REFERRAL);
   }
 
   const previousSession = await bacaSesi(request.cookies.get(SESSION_COOKIE_NAME)?.value);
@@ -177,7 +180,9 @@ export async function POST(request: NextRequest) {
   });
 
   if (!resolved.ok) {
-    return errorResponse(resolved.error, resolved.status, resolved.reason ? { reason: resolved.reason } : undefined);
+    const galat = errorResponse(resolved.error, resolved.status, resolved.reason ? { reason: resolved.reason } : undefined);
+    if (buangTitipan) hapusCookieReferral(galat);
+    return galat;
   }
 
   const response = NextResponse.json({
@@ -187,8 +192,7 @@ export async function POST(request: NextRequest) {
     ...(resolved.mentorStatus ? { mentorStatus: resolved.mentorStatus } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
   });
-  // Titipan sudah terpakai (atau ini akun lama): jangan menempel ke pendaftaran berikutnya.
-  if (request.cookies.get(COOKIE_REFERRAL)) hapusCookieReferral(response);
+  if (buangTitipan) hapusCookieReferral(response);
 
   response.cookies.set(SESSION_COOKIE_NAME, createSessionToken({ userId, role: resolved.role }), {
     httpOnly: true,
