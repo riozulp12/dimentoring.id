@@ -253,6 +253,14 @@ describe("patch SQL", { skip: ADA_PGLITE ? false : "PGLITE_DIR belum diisi" }, (
     assert.equal((await pesan(s.diajak)).at(-1), "Poin referral ini tidak bisa kami berikan.");
   });
 
+  it("awalan 0, +62, dan 620 dianggap nomor yang sama", async () => {
+    for (const hp of [["08123456789", "+62 812-3456-789"], ["081277778888", "+62 0812 7777 8888"]] as [string, string][]) {
+      const s = await siapkan({ hp });
+      assert.equal((await rpc("konversi_referral($1)", [s.bayar])).status, "ditahan", hp[1]);
+      assert.equal((await satu("SELECT alasan_tinjau AS a FROM referrals WHERE id = $1", [s.ref])).a, "nomor HP sama");
+    }
+  });
+
   it("jaringan sama saja: tidak digagalkan, hanya ditahan untuk ditinjau", async () => {
     const pemberi = await pengguna();
     await pg.query("INSERT INTO user_login_ips (user_id, ip_hash) VALUES ($1, 'ip-sama')", [pemberi]);

@@ -146,8 +146,9 @@ BEGIN
     SELECT concat_ws(', ',
                CASE WHEN lower(btrim(regexp_replace(a.nama, '\s+', ' ', 'g')))
                        = lower(btrim(regexp_replace(b.nama, '\s+', ' ', 'g'))) THEN 'nama sama' END,
-               CASE WHEN NULLIF(regexp_replace(regexp_replace(a.no_wa, '[^0-9]', '', 'g'), '^0', '62'), '')
-                       = regexp_replace(regexp_replace(b.no_wa, '[^0-9]', '', 'g'), '^0', '62') THEN 'nomor HP sama' END,
+               -- HP: hanya angka, awalan 0 -> 62, lalu 620 -> 62.
+               CASE WHEN NULLIF(regexp_replace(regexp_replace(regexp_replace(a.no_wa, '[^0-9]', '', 'g'), '^0', '62'), '^620', '62'), '')
+                       = regexp_replace(regexp_replace(regexp_replace(b.no_wa, '[^0-9]', '', 'g'), '^0', '62'), '^620', '62') THEN 'nomor HP sama' END,
                CASE WHEN EXISTS (SELECT 1 FROM user_login_ips i
                                   WHERE i.user_id = a.id AND i.ip_hash = v_ref.referee_ip_hash) THEN 'jaringan internet sama' END)
       INTO v_alasan

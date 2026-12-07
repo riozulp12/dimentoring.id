@@ -211,8 +211,8 @@ export default async function KebijakanPage() {
                   browser. Situs ini juga memakai Meta Pixel untuk mengukur performa iklan kami; Pixel tidak dipasang di
                   halaman akun, dashboard, dan pembayaran, dan kami tidak mengirim nama, email, atau nomor teleponmu ke
                   Pixel.{" "}
-                  Kami juga memasang cookie keamanan berisi ID perangkat untuk mencegah akun ganda pada program
-                  referral, yang di server kami disimpan sebagai kode acak yang tidak bisa dibaca balik.
+                  Untuk mencegah akun ganda pada program referral, kami menyimpan kode acak dari perangkatmu dan sidik IP
+                  yang tidak bisa dibaca balik menjadi alamat aslinya.
                 </p>
               </section>
 
