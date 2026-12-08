@@ -7,7 +7,7 @@ export type JawabanSiswa = { opsi: string } | { per_baris: Record<string, number
 
 export const PESAN_STOK_KOSONG = "Soal subtes ini belum tersedia, coba subtes lain.";
 export const PESAN_STOK_MENIPIS =
-  "Soal baru di subtes ini hampir habis. Latihan berikutnya akan mengulang soal yang dulu kamu salah.";
+  "Soal baru di subtes ini hampir habis, jadi latihan berikutnya akan mengulang soal yang pernah kamu kerjakan.";
 export const PESAN_PUTUS = "Tidak bisa terhubung. Cek internetmu lalu coba lagi.";
 const PESAN_GAGAL = "Ada gangguan. Coba lagi sebentar, ya.";
 const PESAN_KLAIM_GAGAL = "Latihanmu sebelumnya belum tersimpan ke akun. Coba lagi, ya.";

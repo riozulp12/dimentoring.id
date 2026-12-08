@@ -480,7 +480,7 @@ describe("sinyal stok soal menipis", () => {
 
   it("pesan tampil di rekap hanya bila stok menipis; penanda dibawa lewat alamat sesi", () => {
     const props = propsSesi([soal(1, true), soal(2, false)]);
-    const pesan = /Soal baru di subtes ini hampir habis\. Latihan berikutnya akan mengulang soal yang dulu kamu salah\./;
+    const pesan = /Soal baru di subtes ini hampir habis, jadi latihan berikutnya akan mengulang soal yang pernah kamu kerjakan./;
     assert.match(render(SESI, { ...props, stokMenipis: true }), pesan);
     assert.doesNotMatch(render(SESI, props), pesan);
     assert.match(readFileSync("components/latihan/PilihSubtes.tsx", "utf8"), /r\.stokMenipis \? "\?stok=menipis" : ""/);
