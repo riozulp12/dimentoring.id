@@ -25,7 +25,7 @@ const produk = (id: string, cakupan: "subtes" | "semua", subtesId: string | null
   tingkat: "reguler",
   hargaNormal: harga,
   hargaDiskon: null,
-  berlakuSampai: "2027-06-30",
+  berlakuSampai: "2099-06-30",
   dijualSampai: null,
   durasiMinimumHari: null,
   aktif,
@@ -38,7 +38,7 @@ const barisProduk = (id: string, cakupan: string, subtes_id: string | null, harg
   tingkat: "reguler",
   harga_normal: harga,
   harga_diskon: null,
-  berlaku_sampai: "2027-06-30",
+  berlaku_sampai: "2099-06-30",
   dijual_sampai: null,
   durasi_minimum_hari: null,
   aktif: true,
@@ -109,7 +109,7 @@ const kirim = async (peran: "admin" | "student" | "mentor" | null, body: unknown
 const jawabRpc = (nama: string, status: string) => {
   fake.rpcHandlers[nama] = () => ({ data: { status }, error: null });
 };
-const isian = { hargaNormal: 60000, hargaDiskon: null, berlakuSampai: "2027-06-30", dijualSampai: null, durasiMinimumHari: null, aktif: true };
+const isian = { hargaNormal: 60000, hargaDiskon: null, berlakuSampai: "2099-06-30", dijualSampai: null, durasiMinimumHari: null, aktif: true };
 
 describe("aturan bersama", () => {
   it("penjaga harga: semua harus < total paket subtes AKTIF setingkat, memakai harga diskon", () => {
@@ -139,6 +139,22 @@ describe("aturan bersama", () => {
     assert.ok("data" in periksaIsian({ ...isian, hargaNormal: null, berlakuSampai: null, aktif: false }));
   });
 
+  it("isian yang tidak dikirim memakai nilai tersimpan; null eksplisit menghapus", () => {
+    const tersimpan = { ...isian, hargaDiskon: 50000, durasiMinimumHari: 14 };
+    assert.deepEqual(periksaIsian({ hargaNormal: 70000 }, tersimpan), { data: { ...tersimpan, hargaNormal: 70000 } });
+    assert.deepEqual(periksaIsian({ hargaDiskon: null }, tersimpan), { data: { ...tersimpan, hargaDiskon: null } });
+    assert.ok("pesan" in periksaIsian({ berlakuSampai: null }, tersimpan));
+  });
+
+  it("produk aktif tidak boleh bertanggal akhir lampau (WIB); nonaktif boleh", () => {
+    const wib = (geser: number) => new Date(Date.now() + 7 * 3600_000 + geser * 86_400_000).toISOString().slice(0, 10);
+    const hasil = periksaIsian({ ...isian, berlakuSampai: wib(-1) });
+    assert.ok("pesan" in hasil);
+    assert.match(hasil.pesan, /sudah lewat/);
+    assert.ok("data" in periksaIsian({ ...isian, berlakuSampai: wib(0) }));
+    assert.ok("data" in periksaIsian({ ...isian, berlakuSampai: wib(-1), aktif: false }));
+  });
+
   it("tanggal akhir = akhir hari WIB; label akses", () => {
     assert.equal(akhirTanggalWib("2027-01-31"), "2027-01-31T17:00:00.000Z");
     assert.equal(labelAkses("2027-01-31T17:00:00+00:00"), "Akses sampai 31 Januari 2027");
@@ -162,8 +178,11 @@ describe("API admin paket latihan", () => {
     assert.deepEqual(fake.rpcLog.at(-1)!.args, {
       p_admin_id: ADMIN,
       p_produk_id: P_A,
-      p_data: { harga_normal: 60000, harga_diskon: null, berlaku_sampai: "2027-06-30", dijual_sampai: null, durasi_minimum_hari: null, aktif: true },
+      p_data: { harga_normal: 60000, harga_diskon: null, berlaku_sampai: "2099-06-30", dijual_sampai: null, durasi_minimum_hari: null, aktif: true },
     });
+    // Hanya isian yang dikirim yang diteruskan: sisanya dipertahankan database.
+    assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, hargaNormal: 65000 })).status, 200);
+    assert.deepEqual(fake.rpcLog.pop()!.args.p_data, { harga_normal: 65000 });
     const tolak = await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian, hargaNormal: 30000 });
     assert.equal(tolak.status, 409);
     assert.match(tolak.body.error!, /lebih murah/);
@@ -173,7 +192,7 @@ describe("API admin paket latihan", () => {
   });
 
   it("status RPC diterjemahkan; galat database 500 tanpa rincian", async () => {
-    for (const [status, kode] of [["harga_melanggar", 409], ["bentrok", 409], ["input_tidak_valid", 400], ["tidak_berubah", 200]] as const) {
+    for (const [status, kode] of [["harga_melanggar", 409], ["tanggal_lampau", 409], ["bentrok", 409], ["input_tidak_valid", 400], ["tidak_berubah", 200]] as const) {
       jawabRpc("latihan_simpan_produk", status);
       assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian })).status, kode, status);
     }
@@ -263,6 +282,10 @@ describe("data menu admin", () => {
   it("galat baca = null, bukan daftar kosong", async () => {
     fake.gagal.add("latihan_akses");
     assert.equal(await admin.getPaketLatihanData(), null);
+  });
+
+  it("kartu produk ber-key stabil, jadi pesan 'Tersimpan.' tidak hilang saat data dimuat ulang", () => {
+    assert.match(readFileSync("components/admin/KelolaPaketLatihanClient.tsx", "utf8"), /<KartuProduk key=\{p\.id\}/);
   });
 
   it("halaman & menu hanya untuk admin", () => {

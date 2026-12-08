@@ -2,7 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { requireAdminAktif, SESSION_COOKIE_NAME } from "@/lib/admin/enrollmentManual";
 import { KOLOM_PRODUK, keProduk, type BarisProduk } from "@/lib/admin/paketLatihan";
-import { akhirTanggalWib, cekPenjagaHarga, PESAN_PENJAGA_HARGA, periksaIsian, tanggalSah } from "@/lib/shared/latihan/paket";
+import {
+  akhirTanggalWib,
+  cekPenjagaHarga,
+  PESAN_PENJAGA_HARGA,
+  PESAN_TANGGAL_LAMPAU,
+  periksaIsian,
+  tanggalSah,
+} from "@/lib/shared/latihan/paket";
+
+const KOLOM_ISIAN = [
+  ["hargaNormal", "harga_normal"],
+  ["hargaDiskon", "harga_diskon"],
+  ["berlakuSampai", "berlaku_sampai"],
+  ["dijualSampai", "dijual_sampai"],
+  ["durasiMinimumHari", "durasi_minimum_hari"],
+  ["aktif", "aktif"],
+] as const;
 
 /**
  * POST /api/admin/paket-latihan { aksi, ... } — semua perubahan Paket Latihan lewat RPC
@@ -17,6 +33,7 @@ const GAGAL = "Gagal menyimpan. Coba lagi nanti.";
 const PESAN_STATUS: Record<string, [string, number]> = {
   bukan_admin: ["Cuma Admin yang bisa melakukan ini.", 403],
   harga_melanggar: [PESAN_PENJAGA_HARGA, 409],
+  tanggal_lampau: [PESAN_TANGGAL_LAMPAU, 409],
   bentrok: ["Sudah ada produk aktif untuk cakupan dan tingkat ini.", 409],
   input_tidak_valid: ["Isian tidak valid.", 400],
   tidak_ditemukan: ["Data tidak ditemukan.", 404],
@@ -67,27 +84,23 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.aksi === "simpan_produk") {
-    const isian = periksaIsian(body);
-    if ("pesan" in isian) return galat(isian.pesan, 400);
     if (!isId(body.produkId)) return galat("Produk tidak valid.", 400);
     const { data, error } = await supabaseServer.from("paket_latihan_produk").select(KOLOM_PRODUK);
     if (error) return gagalBaca(error);
     const semua = ((data ?? []) as unknown as BarisProduk[]).map(keProduk);
-    if (!semua.some((p) => p.id === body.produkId)) return galat("Produk tidak ditemukan.", 404);
-    const d = isian.data;
-    const melanggar = cekPenjagaHarga(semua.map((p) => (p.id === body.produkId ? { ...p, ...d } : p)));
+    const lama = semua.find((p) => p.id === body.produkId);
+    if (!lama) return galat("Produk tidak ditemukan.", 404);
+    // Diperiksa sebagai gabungan nilai tersimpan + kiriman; yang diteruskan hanya kiriman.
+    const isian = periksaIsian(body, lama);
+    if ("pesan" in isian) return galat(isian.pesan, 400);
+    const melanggar = cekPenjagaHarga(semua.map((p) => (p.id === lama.id ? { ...p, ...isian.data } : p)));
     if (melanggar) return galat(melanggar, 409);
     return jalankan("latihan_simpan_produk", {
       p_admin_id,
-      p_produk_id: body.produkId,
-      p_data: {
-        harga_normal: d.hargaNormal,
-        harga_diskon: d.hargaDiskon,
-        berlaku_sampai: d.berlakuSampai,
-        dijual_sampai: d.dijualSampai,
-        durasi_minimum_hari: d.durasiMinimumHari,
-        aktif: d.aktif,
-      },
+      p_produk_id: lama.id,
+      p_data: Object.fromEntries(
+        KOLOM_ISIAN.filter(([kunci]) => body[kunci] !== undefined).map(([kunci, kolom]) => [kolom, body[kunci]]),
+      ),
     });
   }
 

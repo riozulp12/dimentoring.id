@@ -336,7 +336,7 @@ export default function KelolaPaketLatihanClient({ data }: { data: DataPaketLati
           Aktifkan paket per subtes dulu, baru paket semua subtes. Harganya harus lebih murah daripada totalnya.
         </p>
         {data.produk.map((p) => (
-          <KartuProduk key={JSON.stringify(p)} produk={p} semua={data.produk} />
+          <KartuProduk key={p.id} produk={p} semua={data.produk} />
         ))}
       </section>
 

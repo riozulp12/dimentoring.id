@@ -17,15 +17,17 @@ SELECT p.oid::regprocedure AS fungsi,
  WHERE n.nspname = 'public' AND p.proname IN
        ('latihan_mulai', 'latihan_klaim_anon', 'akses_latihan_aktif', 'latihan_akses_berlaku', 'latihan_simpan_produk',
         'latihan_beri_akses_admin', 'latihan_cabut_akses', 'latihan_beri_akses_bonus_kelas',
-        'latihan_simpan_penjualan', 'latihan_simpan_jumlah_soal')
+        'latihan_simpan_penjualan', 'latihan_simpan_jumlah_soal', 'latihan_akhir_bonus',
+        'latihan_enrollment_sah', 'latihan_enrollment_direfund', 'latihan_bonus_maks_hari')
  ORDER BY 1;
 
 -- 3. Seed: 8 baris reguler, semuanya aktif = false sampai Admin mengisi harga.
 SELECT cakupan, nama, tingkat, harga_normal, harga_diskon, berlaku_sampai, aktif
   FROM paket_latihan_produk ORDER BY cakupan DESC, nama;
 
--- 4. Pengaturan: false / 7 / 30.
-SELECT penjualan_aktif, ambang_sesi_bonus, bonus_hari_setelah_kelas FROM pengaturan_latihan;
+-- 4. Pengaturan: false / 7 / 30 / batas bonus 120, dan dua penjaga produk terpasang.
+SELECT penjualan_aktif, ambang_sesi_bonus, bonus_hari_setelah_kelas, latihan_bonus_maks_hari() FROM pengaturan_latihan;
+SELECT tgname FROM pg_trigger WHERE tgrelid = 'paket_latihan_produk'::regclass AND NOT tgisinternal ORDER BY 1;
 
 -- 5. Semua sesi lama bertanda 'gratis' (tidak ada 'berbayar' sebelum ada akses).
 SELECT sumber_akses, count(*) FROM latihan_sesi GROUP BY sumber_akses;

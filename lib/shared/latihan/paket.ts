@@ -47,9 +47,24 @@ export function tanggalSah(v: unknown): v is string {
   return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(v);
 }
 
-export function periksaIsian(v: unknown): { data: IsianProduk } | { pesan: string } {
-  const i = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
-  const { hargaNormal = null, hargaDiskon = null, berlakuSampai = null, dijualSampai = null, durasiMinimumHari = null, aktif } = i;
+export const PESAN_TANGGAL_LAMPAU =
+  "Tanggal berakhir akses sudah lewat. Ganti tanggalnya, atau simpan produk ini dalam keadaan nonaktif.";
+
+const hariIniWib = (): string => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+const ISIAN_KOSONG = {
+  hargaNormal: null,
+  hargaDiskon: null,
+  berlakuSampai: null,
+  dijualSampai: null,
+  durasiMinimumHari: null,
+};
+
+/** Isian yang tidak dikirim memakai nilai `tersimpan`; null yang dikirim berarti dikosongkan. */
+export function periksaIsian(v: unknown, tersimpan?: IsianProduk): { data: IsianProduk } | { pesan: string } {
+  const kiriman = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const i: Record<string, unknown> = { ...ISIAN_KOSONG, ...tersimpan, ...kiriman };
+  const { hargaNormal, hargaDiskon, berlakuSampai, dijualSampai, durasiMinimumHari, aktif } = i;
   if (hargaNormal !== null && !bulatAntara(hargaNormal, 1, 100_000_000)) return { pesan: "Harga normal harus angka rupiah tanpa koma." };
   if (hargaDiskon !== null && (!bulatAntara(hargaDiskon, 1, 100_000_000) || hargaNormal === null || (hargaDiskon as number) >= (hargaNormal as number))) {
     return { pesan: "Harga setelah diskon harus lebih kecil daripada harga normal." };
@@ -61,6 +76,7 @@ export function periksaIsian(v: unknown): { data: IsianProduk } | { pesan: strin
   if (aktif && (hargaNormal === null || berlakuSampai === null)) {
     return { pesan: "Produk aktif wajib punya harga normal dan tanggal berakhir akses." };
   }
+  if (aktif && (berlakuSampai as string) < hariIniWib()) return { pesan: PESAN_TANGGAL_LAMPAU };
   return { data: { hargaNormal, hargaDiskon, berlakuSampai, dijualSampai, durasiMinimumHari, aktif } as IsianProduk };
 }
 

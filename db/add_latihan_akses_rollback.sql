@@ -169,11 +169,14 @@ DROP FUNCTION IF EXISTS akses_latihan_aktif(UUID, UUID, TEXT);
 DROP FUNCTION IF EXISTS latihan_akses_berlaku(UUID);
 DROP FUNCTION IF EXISTS latihan_akhir_bonus(UUID);
 DROP FUNCTION IF EXISTS latihan_enrollment_sah(UUID);
+DROP FUNCTION IF EXISTS latihan_enrollment_direfund(UUID);
+DROP FUNCTION IF EXISTS latihan_bonus_maks_hari();
 DROP FUNCTION IF EXISTS latihan_akhir_akses(DATE, INT, TIMESTAMPTZ);
 
 DROP TABLE IF EXISTS log_paket_latihan, pengaturan_latihan_subtes, pengaturan_latihan, latihan_akses,
     paket_latihan_produk;
 DROP FUNCTION IF EXISTS paket_latihan_jaga_harga();
+DROP FUNCTION IF EXISTS paket_latihan_jaga_tanggal();
 ALTER TABLE latihan_sesi DROP COLUMN IF EXISTS sumber_akses;
 
 NOTIFY pgrst, 'reload schema';

@@ -74,6 +74,7 @@ DECLARE
     adm UUID; a UUID; b UUID; c UUID; d UUID;
     s1 UUID; s2 UUID; sx UUID;
     r JSONB; v_akses UUID; v_semua UUID; v_bayar UUID; e1 UUID; e2 UUID; v_anon UUID := gen_random_uuid();
+    m1 UUID; m2 UUID; m3 UUID;
     p1 UUID; p2 UUID; ps UUID; v_data JSONB;
     besok TIMESTAMPTZ := now() + interval '30 days';
     v_peran TEXT; v_sql TEXT; v_ditolak BOOLEAN; v_log INT;
@@ -211,6 +212,65 @@ BEGIN
     UPDATE enrollments SET tanggal_keluar = now(), alasan_keluar = 'refund' WHERE id = e1;
     PERFORM pg_temp.la_cek(akses_latihan_aktif(c, s2, 'reguler')::text, 'false', 'refund kelas mencabut bonus');
 
+    -- (1) Pindah kelas = kelanjutan, bukan akhir.
+    m1 := pg_temp.la_akun('student');
+    e1 := pg_temp.la_enrollment(m1, 10);
+    PERFORM latihan_beri_akses_bonus_kelas(e1);
+    UPDATE enrollments SET tanggal_daftar = now() - interval '60 days', tanggal_keluar = now() - interval '40 days',
+        alasan_keluar = 'pindah_kelas' WHERE id = e1;
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(m1, s2, 'reguler')::text, 'false', 'keluar tanpa kelas penerus: +30 hari saja');
+    e2 := pg_temp.la_enrollment(m1, 4);   -- sisa sesi di kelas baru boleh di bawah 7
+    UPDATE enrollments SET tanggal_daftar = now() - interval '40 days' WHERE id = e2;
+    PERFORM pg_temp.la_cek((SELECT format('%s %s', akses_latihan_aktif(m1, s2, 'reguler'), count(*) FILTER (WHERE berakhir_pada IS NULL))
+        FROM latihan_akses_berlaku(m1)), 't 1', 'pindah kelas tetap dapat bonus');
+    INSERT INTO sesi_kelas (enrollment_id, nomor_sesi, tanggal_dilaksanakan, dikonfirmasi_mentor)
+    SELECT e2, n, current_date - 5, true FROM generate_series(1, 4) n
+    ON CONFLICT (enrollment_id, nomor_sesi) DO UPDATE SET tanggal_dilaksanakan = current_date - 5, dikonfirmasi_mentor = true;
+    PERFORM pg_temp.la_cek((SELECT (berakhir_pada = ((current_date - 5 + 31)::timestamp AT TIME ZONE 'Asia/Jakarta'))::text
+        FROM latihan_akses_berlaku(m1)), 'true', 'akhir mengikuti kelas penerus + 30 hari');
+
+    -- (5) Refund tetap mencabut, juga sesudah pindah kelas.
+    UPDATE enrollments SET tanggal_keluar = now(), alasan_keluar = 'refund' WHERE id = e2;
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(m1, s2, 'reguler')::text, 'false', 'kelas penerus direfund: bonus dicabut');
+    UPDATE enrollments SET tanggal_keluar = NULL, alasan_keluar = NULL WHERE id = e2;
+    INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status)
+    SELECT m1, 'kelas', kelas_id, 10000, 10000, 'refunded' FROM enrollments WHERE id = e1;
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(m1, s2, 'reguler')::text, 'false', 'pembayaran kelas asal direfund: bonus dicabut');
+
+    -- (2) Pembayaran Paket Latihan ('lainnya') bukan dasar bonus.
+    m2 := pg_temp.la_akun('student');
+    e1 := pg_temp.la_enrollment(m2, 10, 'menunggu');
+    INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status)
+    SELECT m2, 'lainnya', kelas_id, 10000, 10000, 'berhasil' FROM enrollments WHERE id = e1;
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(e1)->>'status', 'tidak_memenuhi', 'bayar paket latihan tidak memicu bonus');
+    UPDATE enrollments SET status_pembayaran = 'lunas' WHERE id = e1;
+    INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status)
+    SELECT m2, 'kelas', kelas_id, 10000, 10000, 'refunded' FROM enrollments WHERE id = e1;
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(e1)->>'status', 'tidak_memenuhi', 'bayar lain tidak menutupi refund kelas');
+
+    -- (3) Batas keras 120 hari sejak pendaftaran pertama, walau sesi tidak pernah ditandai.
+    PERFORM pg_temp.la_cek(latihan_bonus_maks_hari()::text, '120', 'konstanta batas bonus');
+    m3 := pg_temp.la_akun('student');
+    e1 := pg_temp.la_enrollment(m3, 10);
+    PERFORM latihan_beri_akses_bonus_kelas(e1);
+    UPDATE enrollments SET tanggal_daftar = now() - interval '119 days' WHERE id = e1;
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(m3, s2, 'reguler')::text, 'true', 'hari ke-119 masih berlaku');
+    UPDATE enrollments SET tanggal_daftar = now() - interval '121 days' WHERE id = e1;
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(m3, s2, 'reguler')::text, 'false', 'bonus tidak lewat 120 hari');
+    UPDATE enrollments SET tanggal_daftar = now() - interval '100 days' WHERE id = e1;
+    INSERT INTO sesi_kelas (enrollment_id, nomor_sesi, tanggal_dilaksanakan, dikonfirmasi_mentor)
+    SELECT e1, n, current_date, true FROM generate_series(1, 10) n
+    ON CONFLICT (enrollment_id, nomor_sesi) DO UPDATE SET tanggal_dilaksanakan = current_date, dikonfirmasi_mentor = true;
+    PERFORM pg_temp.la_cek((SELECT (berakhir_pada = now() + interval '20 days')::text FROM latihan_akses_berlaku(m3)),
+        'true', 'tambahan 30 hari dipotong di batas');
+    -- Pindah kelas tidak mengulang hitungan 120 hari.
+    UPDATE enrollments SET tanggal_daftar = now() - interval '121 days', tanggal_keluar = now() - interval '10 days',
+        alasan_keluar = 'pindah_mode' WHERE id = e1;
+    e2 := pg_temp.la_enrollment(m3, 10);
+    UPDATE enrollments SET tanggal_daftar = now() - interval '10 days' WHERE id = e2;
+    PERFORM latihan_beri_akses_bonus_kelas(e2);
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(m3, s2, 'reguler')::text, 'false', 'batas dihitung dari kelas asal');
+
     -- ---- Sesi berbayar tidak mengurangi jatah klaim anonim ----
     INSERT INTO latihan_sesi (pemilik_tipe, pemilik_id, subtes_id, jumlah_soal) VALUES ('anon', v_anon, s2, 5);
     PERFORM pg_temp.la_cek(latihan_klaim_anon(v_anon, d, 1)->>'dipindahkan', '1', 'klaim mengabaikan sesi berbayar');
@@ -219,7 +279,7 @@ BEGIN
     UPDATE paket_latihan_produk SET aktif = false WHERE cakupan = 'semua';
     UPDATE paket_latihan_produk SET aktif = false;
     v_data := jsonb_build_object('nama', 'DRYRUN', 'tingkat', 'reguler', 'harga_normal', 50000,
-        'berlaku_sampai', '2027-06-30', 'aktif', true);
+        'berlaku_sampai', to_char(current_date + 200, 'YYYY-MM-DD'), 'aktif', true);
     PERFORM pg_temp.la_cek(latihan_simpan_produk(a, NULL, v_data)->>'status', 'bukan_admin', 'produk hanya admin');
     -- Produk 'semua' seed (bila ada) memakai slot tingkat reguler hanya saat aktif, jadi tidak bentrok.
     PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua"}')->>'status',
@@ -250,8 +310,29 @@ BEGIN
     END;
     PERFORM pg_temp.la_cek(v_ditolak::text, 'true', 'UPDATE langsung juga ditolak');
     PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"nama":"DRYRUN"}')->>'status', 'tidak_berubah', 'simpan idempoten');
-    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data - 'berlaku_sampai')->>'status',
+    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"berlaku_sampai":null}')->>'status',
         'input_tidak_valid', 'aktif wajib punya tanggal berakhir');
+    -- Kunci yang tidak dikirim tidak menghapus nilai tersimpan.
+    PERFORM latihan_simpan_produk(adm, p1, '{"durasi_minimum_hari":14}');
+    PERFORM pg_temp.la_cek((SELECT format('%s %s %s %s', harga_normal, berlaku_sampai = current_date + 200, durasi_minimum_hari, aktif)
+        FROM paket_latihan_produk WHERE id = p1), '50000 t 14 t', 'isian yang tidak dikirim tetap');
+    -- (4) Produk aktif dengan tanggal berakhir lampau ditolak (WIB); nonaktif boleh.
+    v_data := jsonb_build_object('berlaku_sampai', to_char((now() AT TIME ZONE 'Asia/Jakarta')::date - 1, 'YYYY-MM-DD'));
+    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data)->>'status', 'tanggal_lampau', 'aktif bertanggal lampau ditolak');
+    BEGIN
+        UPDATE paket_latihan_produk SET berlaku_sampai = current_date - 2 WHERE id = p1;
+        v_ditolak := false;
+    EXCEPTION WHEN SQLSTATE 'LP002' THEN v_ditolak := true;
+    END;
+    PERFORM pg_temp.la_cek(v_ditolak::text, 'true', 'UPDATE langsung bertanggal lampau ditolak');
+    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1,
+        jsonb_build_object('berlaku_sampai', to_char((now() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD')))->>'status',
+        'ok', 'hari terakhir masih boleh');
+    PERFORM latihan_simpan_produk(adm, ps, '{"aktif":false}');
+    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"aktif":false}')->>'status', 'ok', 'nonaktif bertanggal lampau boleh');
+    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, '{"aktif":true}')->>'status', 'tanggal_lampau', 'diaktifkan lagi ditolak');
+    v_data := jsonb_build_object('nama', 'DRYRUN', 'tingkat', 'reguler', 'harga_normal', 50000,
+        'berlaku_sampai', to_char(current_date + 200, 'YYYY-MM-DD'), 'aktif', true);
     PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"harga_diskon":60000}')->>'status',
         'input_tidak_valid', 'diskon harus lebih kecil');
     PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"berlaku_sampai":"bukan tanggal"}')->>'status',

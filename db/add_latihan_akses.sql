@@ -157,6 +157,26 @@ CREATE TRIGGER trg_paket_latihan_jaga_harga
     AFTER INSERT OR UPDATE OR DELETE ON paket_latihan_produk
     FOR EACH ROW EXECUTE FUNCTION paket_latihan_jaga_harga();
 
+-- Produk aktif tidak boleh bertanggal akhir lampau (WIB). Produk nonaktif bebas.
+CREATE OR REPLACE FUNCTION paket_latihan_jaga_tanggal()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF NEW.aktif AND NEW.berlaku_sampai < (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date THEN
+        RAISE EXCEPTION 'Tanggal berakhir akses sudah lewat. Ganti tanggalnya, atau simpan produk ini dalam keadaan nonaktif.'
+            USING ERRCODE = 'LP002';
+    END IF;
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_paket_latihan_jaga_tanggal ON paket_latihan_produk;
+CREATE TRIGGER trg_paket_latihan_jaga_tanggal
+    BEFORE INSERT OR UPDATE ON paket_latihan_produk
+    FOR EACH ROW EXECUTE FUNCTION paket_latihan_jaga_tanggal();
+
 -- ---------------------------------------------------------------- hak akses
 -- Akhir akses pembelian: yang lebih lambat dari akhir tanggal produk (WIB) dan beli + durasi minimum.
 CREATE OR REPLACE FUNCTION latihan_akhir_akses(p_berlaku_sampai DATE, p_durasi_minimum_hari INT, p_dibeli_pada TIMESTAMPTZ)
@@ -169,8 +189,18 @@ AS $$
                     p_dibeli_pada + make_interval(days => p_durasi_minimum_hari));
 $$;
 
--- Bonus kelas: pendaftaran lunas yang tidak di-refund.
-CREATE OR REPLACE FUNCTION latihan_enrollment_sah(p_enrollment_id UUID)
+-- Batas keras bonus kelas (konstanta): tidak pernah lewat sekian hari sejak pendaftaran pertama
+-- pemicunya, walau sesinya tidak pernah ditandai mentor.
+CREATE OR REPLACE FUNCTION latihan_bonus_maks_hari()
+RETURNS INT
+LANGUAGE sql
+IMMUTABLE
+SET search_path = public, pg_temp
+AS $$ SELECT 120 $$;
+
+-- Refund menurut pendaftaran atau pembayaran KELAS-nya. Hanya item_type 'kelas' yang dihitung:
+-- pembayaran lain (mis. Paket Latihan) tidak bisa menjadi dasar maupun menutupi refund.
+CREATE OR REPLACE FUNCTION latihan_enrollment_direfund(p_enrollment_id UUID)
 RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
@@ -179,17 +209,32 @@ SET search_path = public, pg_temp
 AS $$
     SELECT EXISTS (
         SELECT 1 FROM enrollments e
-        WHERE e.id = p_enrollment_id AND e.status_pembayaran = 'lunas'
-          AND e.alasan_keluar IS DISTINCT FROM 'refund'
-          AND (NOT EXISTS (SELECT 1 FROM payments p WHERE p.user_id = e.user_id AND p.item_type = 'kelas'
+        WHERE e.id = p_enrollment_id
+          AND (e.alasan_keluar IS NOT DISTINCT FROM 'refund'
+               OR (EXISTS (SELECT 1 FROM payments p WHERE p.user_id = e.user_id AND p.item_type = 'kelas'
                              AND p.item_id = e.kelas_id AND p.status = 'refunded')
-               OR EXISTS (SELECT 1 FROM payments p WHERE p.user_id = e.user_id AND p.item_type = 'kelas'
-                             AND p.item_id = e.kelas_id AND p.status = 'berhasil'))
+                   AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.user_id = e.user_id AND p.item_type = 'kelas'
+                             AND p.item_id = e.kelas_id AND p.status = 'berhasil')))
     );
 $$;
 
--- Akhir bonus: NULL selama kelas berjalan; sesudah semua sesi terlaksana (atau siswa keluar kelas),
--- bonus_hari_setelah_kelas hari lagi.
+-- Dasar bonus kelas: pendaftaran lunas yang tidak di-refund.
+CREATE OR REPLACE FUNCTION latihan_enrollment_sah(p_enrollment_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT EXISTS (SELECT 1 FROM enrollments e WHERE e.id = p_enrollment_id AND e.status_pembayaran = 'lunas')
+       AND NOT latihan_enrollment_direfund(p_enrollment_id);
+$$;
+
+-- Akhir bonus (eksklusif), dihitung dari SELURUH rangkaian pendaftaran siswa pemilik p_enrollment_id:
+--   NULL      = masih ada kelas berjalan (dan belum lewat batas keras)
+--   -infinity = tidak ada dasar lagi (refund / batal)
+--   selainnya = bonus_hari_setelah_kelas hari sesudah kelas terakhir berakhir, paling lambat batas keras.
+-- Pindah kelas/mode = kelanjutan: pendaftaran lama yang sudah punya penerus tidak menentukan akhir.
 CREATE OR REPLACE FUNCTION latihan_akhir_bonus(p_enrollment_id UUID)
 RETURNS TIMESTAMPTZ
 LANGUAGE sql
@@ -197,22 +242,63 @@ STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+    WITH RECURSIVE milik AS (
+        SELECT e.id, e.tanggal_daftar, e.tanggal_keluar, e.status_pembayaran,
+               coalesce(e.alasan_keluar IN ('pindah_kelas', 'pindah_mode'), false) AS pindah,
+               coalesce(e.jumlah_sesi_total, k.jumlah_sesi) AS total,
+               latihan_enrollment_direfund(e.id) AS direfund
+        FROM enrollments e
+        JOIN kelas k ON k.id = e.kelas_id
+        WHERE e.user_id = (SELECT x.user_id FROM enrollments x WHERE x.id = p_enrollment_id)
+    ), sambungan AS (
+        -- penerus: didaftarkan sejak pendaftaran lama sampai bonus_hari_setelah_kelas sesudah keluar.
+        SELECT l.id AS lama, b.id AS baru
+        FROM milik l
+        JOIN milik b ON b.id <> l.id AND b.tanggal_daftar >= l.tanggal_daftar
+        CROSS JOIN pengaturan_latihan g
+        WHERE l.pindah AND b.tanggal_daftar <= l.tanggal_keluar + make_interval(days => g.bonus_hari_setelah_kelas)
+    ), silsilah AS (
+        SELECT m.id, m.id AS leluhur FROM milik m
+        UNION
+        SELECT s.id, n.lama FROM silsilah s JOIN sambungan n ON n.baru = s.leluhur
+    ), asal AS (
+        -- Per pendaftaran, termasuk kelas asal sebelum pindah.
+        SELECT s.id, min(m.tanggal_daftar) AS mulai, bool_or(m.total >= g.ambang_sesi_bonus) AS layak,
+               bool_or(m.direfund) AS direfund
+        FROM silsilah s
+        JOIN milik m ON m.id = s.leluhur
+        CROSS JOIN pengaturan_latihan g
+        GROUP BY s.id
+    ), dasar AS (
+        SELECT 1 AS ada, CASE
+                   WHEN m.tanggal_keluar IS NOT NULL THEN m.tanggal_keluar + make_interval(days => g.bonus_hari_setelah_kelas)
+                   WHEN t.terlaksana >= m.total THEN
+                       (coalesce(t.terakhir, (m.tanggal_daftar AT TIME ZONE 'Asia/Jakarta')::date) + g.bonus_hari_setelah_kelas + 1)
+                           ::timestamp AT TIME ZONE 'Asia/Jakarta'
+               END AS akhir
+        FROM milik m
+        JOIN asal a ON a.id = m.id
+        CROSS JOIN pengaturan_latihan g
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS terlaksana,
+                   max(coalesce(x.tanggal_dilaksanakan, (x.dikonfirmasi_mentor_pada AT TIME ZONE 'Asia/Jakarta')::date)) AS terakhir
+            FROM sesi_kelas x
+            WHERE x.enrollment_id = m.id AND x.dikonfirmasi_mentor AND x.status_siswa <> 'disangkal'
+        ) t
+        WHERE m.status_pembayaran = 'lunas' AND a.layak AND NOT a.direfund
+          AND NOT EXISTS (SELECT 1 FROM sambungan n JOIN milik b ON b.id = n.baru
+                          WHERE n.lama = m.id AND (b.status_pembayaran = 'lunas' OR b.direfund))
+    ), batas AS (
+        SELECT a.mulai + make_interval(days => latihan_bonus_maks_hari()) AS pada FROM asal a WHERE a.id = p_enrollment_id
+    )
     SELECT CASE
-        WHEN e.tanggal_keluar IS NOT NULL THEN e.tanggal_keluar + make_interval(days => g.bonus_hari_setelah_kelas)
-        WHEN s.terlaksana >= coalesce(e.jumlah_sesi_total, k.jumlah_sesi) THEN
-            (coalesce(s.terakhir, (e.tanggal_daftar AT TIME ZONE 'Asia/Jakarta')::date) + g.bonus_hari_setelah_kelas + 1)
-                ::timestamp AT TIME ZONE 'Asia/Jakarta'
-    END
-    FROM enrollments e
-    JOIN kelas k ON k.id = e.kelas_id
-    CROSS JOIN pengaturan_latihan g
-    CROSS JOIN LATERAL (
-        SELECT count(*) AS terlaksana,
-               max(coalesce(x.tanggal_dilaksanakan, (x.dikonfirmasi_mentor_pada AT TIME ZONE 'Asia/Jakarta')::date)) AS terakhir
-        FROM sesi_kelas x
-        WHERE x.enrollment_id = e.id AND x.dikonfirmasi_mentor AND x.status_siswa <> 'disangkal'
-    ) s
-    WHERE e.id = p_enrollment_id;
+               WHEN count(d.ada) = 0 THEN '-infinity'::timestamptz
+               WHEN bool_or(d.ada = 1 AND d.akhir IS NULL) THEN CASE WHEN b.pada > clock_timestamp() THEN NULL ELSE b.pada END
+               ELSE least(max(d.akhir), b.pada)
+           END
+    FROM batas b
+    LEFT JOIN dasar d ON true
+    GROUP BY b.pada;
 $$;
 
 -- Semua akses yang SAH saat ini milik satu siswa. berakhir_pada NULL = selama kelas berjalan.
@@ -230,9 +316,9 @@ AS $$
     ) h
     WHERE a.user_id = p_user_id AND a.dicabut_pada IS NULL AND a.mulai_pada <= clock_timestamp()
       AND (h.akhir IS NULL OR h.akhir > clock_timestamp())
+      -- bonus_kelas: refund/batal sudah tercermin di latihan_akhir_bonus (-infinity).
       AND (a.sumber <> 'bayar' OR EXISTS (
-            SELECT 1 FROM payments p WHERE p.id = a.payment_id AND p.user_id = a.user_id AND p.status = 'berhasil'))
-      AND (a.sumber <> 'bonus_kelas' OR latihan_enrollment_sah(a.enrollment_id));
+            SELECT 1 FROM payments p WHERE p.id = a.payment_id AND p.user_id = a.user_id AND p.status = 'berhasil'));
 $$;
 
 -- true = siswa ini boleh latihan berbayar di subtes (kategori latihan) pada tingkat itu.
@@ -443,7 +529,7 @@ AS $$
 $$;
 
 -- p_produk_id NULL = produk baru. Untuk produk yang ada, cakupan/subtes/tingkat tidak bisa diubah.
--- p_data memuat SEMUA kolom isian (yang tidak ada dianggap kosong), kecuali nama.
+-- Produk yang ada: hanya kunci yang ada di p_data yang diubah. Produk baru: yang tidak ada = kosong.
 CREATE OR REPLACE FUNCTION latihan_simpan_produk(p_admin_id UUID, p_produk_id UUID, p_data JSONB)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -478,12 +564,13 @@ BEGIN
             END IF;
             v_baru := v_lama;
             v_baru.nama := coalesce(nullif(btrim(p_data->>'nama'), ''), v_lama.nama);
-            v_baru.harga_normal := (p_data->>'harga_normal')::int;
-            v_baru.harga_diskon := (p_data->>'harga_diskon')::int;
-            v_baru.berlaku_sampai := (p_data->>'berlaku_sampai')::date;
-            v_baru.dijual_sampai := (p_data->>'dijual_sampai')::date;
-            v_baru.durasi_minimum_hari := (p_data->>'durasi_minimum_hari')::int;
-            v_baru.aktif := coalesce((p_data->>'aktif')::boolean, false);
+            -- Kunci yang tidak dikirim = tetap; null yang dikirim = dikosongkan.
+            IF p_data ? 'harga_normal' THEN v_baru.harga_normal := (p_data->>'harga_normal')::int; END IF;
+            IF p_data ? 'harga_diskon' THEN v_baru.harga_diskon := (p_data->>'harga_diskon')::int; END IF;
+            IF p_data ? 'berlaku_sampai' THEN v_baru.berlaku_sampai := (p_data->>'berlaku_sampai')::date; END IF;
+            IF p_data ? 'dijual_sampai' THEN v_baru.dijual_sampai := (p_data->>'dijual_sampai')::date; END IF;
+            IF p_data ? 'durasi_minimum_hari' THEN v_baru.durasi_minimum_hari := (p_data->>'durasi_minimum_hari')::int; END IF;
+            IF p_data ? 'aktif' THEN v_baru.aktif := coalesce((p_data->>'aktif')::boolean, false); END IF;
             IF to_jsonb(v_baru) = to_jsonb(v_lama) THEN
                 RETURN jsonb_build_object('status', 'tidak_berubah', 'produk_id', v_lama.id);
             END IF;
@@ -499,6 +586,8 @@ BEGIN
     EXCEPTION
         WHEN SQLSTATE 'LP001' THEN
             RETURN jsonb_build_object('status', 'harga_melanggar');
+        WHEN SQLSTATE 'LP002' THEN
+            RETURN jsonb_build_object('status', 'tanggal_lampau');
         WHEN unique_violation THEN
             RETURN jsonb_build_object('status', 'bentrok');
         WHEN check_violation OR not_null_violation OR foreign_key_violation OR data_exception THEN
@@ -691,7 +780,8 @@ BEGIN
     FOR f IN
         SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.proname IN (
-            'paket_latihan_jaga_harga', 'latihan_akhir_akses', 'latihan_enrollment_sah', 'latihan_akhir_bonus',
+            'paket_latihan_jaga_harga', 'paket_latihan_jaga_tanggal', 'latihan_akhir_akses',
+            'latihan_bonus_maks_hari', 'latihan_enrollment_direfund', 'latihan_enrollment_sah', 'latihan_akhir_bonus',
             'latihan_akses_berlaku', 'akses_latihan_aktif', 'latihan_mulai', 'latihan_klaim_anon',
             'latihan_admin_sah', 'latihan_simpan_produk', 'latihan_beri_akses_admin', 'latihan_cabut_akses',
             'latihan_beri_akses_bonus_kelas', 'latihan_simpan_penjualan', 'latihan_simpan_jumlah_soal')
