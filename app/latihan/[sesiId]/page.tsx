@@ -23,7 +23,7 @@ export default async function LatihanSesiPage({ params }: { params: Promise<{ se
   const hrefPilih = siswa ? "/latihan-soal" : "/latihan";
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[720px] flex-col px-4 py-10 sm:px-6 sm:py-12 lg:py-16">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[720px] lg:has-[[data-dua-kolom]]:max-w-[1092px] flex-col px-4 py-10 sm:px-6 sm:py-12 lg:py-16">
       <BackLink href={hrefPilih}>Pilih subtes</BackLink>
       {data.status === "ok" ? (
         <LatihanSesi

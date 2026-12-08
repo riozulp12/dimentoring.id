@@ -513,11 +513,23 @@ describe("latihan di dashboard", () => {
     assert.equal(k({ tersedia: false, berjalan: true, sisa: 0 }), "lanjutkan");
   });
 
-  it("bagian Lanjutkan & Riwayat di atas kartu subtes", () => {
+  const HALAMAN = "app/(protected)/(siswa)/latihan-soal";
+
+  it("/latihan-soal: kartu Lanjutkan & subtes tetap, tanpa daftar riwayat, ada tombol Riwayat", () => {
     const html = dashboard(4, ["a"], { berjalan: [jalan] });
-    assert.ok(html.indexOf("Lanjutkan &amp; Riwayat") >= 0);
-    assert.ok(html.indexOf("Latihanmu belum selesai") > html.indexOf("Lanjutkan &amp; Riwayat"));
+    assert.doesNotMatch(html, /Riwayat/);
     assert.ok(html.indexOf("<ul") > html.indexOf("Latihanmu belum selesai"));
+    const page = readFileSync(`${HALAMAN}/page.tsx`, "utf8");
+    assert.doesNotMatch(page, /RiwayatLatihan|muatHalamanRiwayat/);
+    assert.match(page, /className="flex justify-end">\s*<Link href="\/latihan-soal\/riwayat"[^>]*>\s*<RiwayatIcon[^>]*\/>\s*Riwayat\s*<\/Link>/);
+  });
+
+  it("halaman riwayat berdiri sendiri; detail kembali ke sana", () => {
+    const page = readFileSync(`${HALAMAN}/riwayat/page.tsx`, "utf8");
+    assert.match(page, /<BackLink href="\/latihan-soal">Latihan Soal<\/BackLink>/);
+    assert.match(page, /muatHalamanRiwayat\(kuki, kepala, hal\)/);
+    assert.match(page, /session\.role !== "student"\) redirect\("\/latihan"\)/);
+    assert.match(readFileSync(`${HALAMAN}/[sesiId]/page.tsx`, "utf8"), /<BackLink href="\/latihan-soal\/riwayat">/);
   });
 
   it("riwayat: subtes, tanggal WIB, skor, tautan detail, pagination", () => {
@@ -527,14 +539,48 @@ describe("latihan di dashboard", () => {
     assert.match(html, /8 Desember 2026/);
     assert.match(html, /4\/5 benar/);
     assert.match(html, /href="\/latihan-soal\/s1"/);
-    assert.match(html, /href="\/latihan-soal\?hal=1"/);
-    assert.match(html, /href="\/latihan-soal\?hal=3"/);
-    assert.match(render("./components/latihan/RiwayatLatihan.tsx", { item: [], halaman: 1, jumlahHalaman: 1 }), /Belum ada latihan yang selesai/);
+    assert.match(html, /href="\/latihan-soal\/riwayat\?hal=1"/);
+    assert.match(html, /href="\/latihan-soal\/riwayat\?hal=3"/);
+    const kosong = render("./components/latihan/RiwayatLatihan.tsx", { item: [], halaman: 1, jumlahHalaman: 1 });
+    assert.match(kosong, /Belum ada riwayat\. Kerjakan latihan pertamamu\./);
+    assert.match(kosong, /<a[^>]*href="\/latihan-soal"/);
+  });
+
+  it("layar lebar: dua kolom, panel menempel berlebar tetap; di bawah lg terlipat di atas soal", () => {
+    const html = render(SESI, propsSesi([soal(1, true), soal(2, null)]));
+    assert.match(html, /<div data-dua-kolom="true" class="[^"]*lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
+    const panel = /<nav aria-label="Daftar soal" class="([^"]*)"/.exec(html)?.[1] ?? "";
+    for (const k of ["lg:sticky", "lg:top-6", "lg:w-[300px]", "lg:self-start"]) assert.ok(panel.split(" ").includes(k), k);
+    // Terlipat di bawah lg, selalu tampil di lg.
+    assert.match(html, /<button[^>]*aria-expanded="false"[^>]*lg:hidden/);
+    assert.match(html, /<div id="[^"]*" class="hidden [^"]*lg:block/);
+    assert.match(html, /<ol class="[^"]*lg:grid-cols-5[^"]*lg:max-h-[^"]*lg:overflow-y-auto/);
+    for (const teks of ["Benar", "Salah", "Belum dikerjakan"]) assert.match(html, new RegExp(`</span>${teks}</li>`));
+    assert.ok(html.indexOf("<nav") < html.indexOf("<form"));
+    assert.match(html, /<form class="[^"]*min-w-0/);
+    assert.match(readFileSync("app/latihan/[sesiId]/page.tsx", "utf8"), /lg:has-\[\[data-dua-kolom\]\]:max-w-\[1092px\]/);
+  });
+
+  it("ketuk nomor memanggil loncat ke soal itu", () => {
+    const kode = `
+      const { KisiNomor } = await import(process.argv[1]);
+      const dipilih = [];
+      const telusuri = (el) => {
+        if (Array.isArray(el)) return el.forEach(telusuri);
+        if (!el?.props) return;
+        if (el.type === "button") el.props.onClick();
+        telusuri(el.props.children);
+      };
+      telusuri(KisiNomor({ soal: JSON.parse(process.argv[2]), posisi: 0, terkunci: false, onPilih: (ke) => dipilih.push(ke) }));
+      process.stdout.write(JSON.stringify(dipilih));
+    `;
+    const args = ["--import", "tsx", "--input-type=module", "-e", kode, "./components/latihan/PanelNomor.tsx", JSON.stringify([soal(1, true), soal(2, null), soal(3, null)])];
+    assert.equal(execFileSync(process.execPath, args, { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } }), "[0,1,2]");
   });
 
   it("panel nomor soal: status tiap nomor, nomor sekarang disorot, bisa dilipat", () => {
     const html = render(SESI, propsSesi([soal(1, true), soal(2, false), soal(3, null), soal(4, null)]));
-    assert.match(html, /<details[^>]*open=""/);
+    assert.match(html, /aria-expanded="false"/);
     assert.match(html, /aria-label="Soal 1, benar"/);
     assert.match(html, /aria-label="Soal 2, salah"/);
     assert.match(html, /<button[^>]*aria-label="Soal 3, belum dikerjakan"[^>]*aria-current="step"/);

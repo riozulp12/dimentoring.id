@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import KartuBatasAkun from "@/components/latihan/KartuBatasAkun";
 import BannerVerifikasi from "@/components/latihan/BannerVerifikasi";
 import Turnstile from "@/components/auth/Turnstile";
@@ -42,8 +42,8 @@ export default function PilihSubtes({
   perluVerifikasi: boolean;
   /** Pengunjung tanpa cookie anon sah: Turnstile dulu sebelum latihan pertama. */
   perluCaptcha: boolean;
-  /** Versi bersidebar: kartu mengikuti kondisi siswa dan riwayat tampil di atasnya. */
-  dashboard?: { subtesPernah: string[]; riwayat?: ReactNode };
+  /** Versi bersidebar: kartu mengikuti kondisi siswa dan latihan berjalan tampil di atas. */
+  dashboard?: { subtesPernah: string[] };
 }) {
   const router = useRouter();
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
@@ -222,13 +222,7 @@ export default function PilihSubtes({
   }
   return (
     <div className="flex flex-col gap-8">
-      <section aria-labelledby="lanjut-riwayat" className="flex flex-col gap-3">
-        <h2 id="lanjut-riwayat" className="text-lg font-semibold text-black">
-          Lanjutkan &amp; Riwayat
-        </h2>
-        {latihanBerjalan}
-        {dashboard.riwayat}
-      </section>
+      {berjalan.length > 0 ? <div className="flex flex-col gap-3">{latihanBerjalan}</div> : null}
       <section aria-labelledby="pilih-subtes" className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 id="pilih-subtes" className="text-lg font-semibold text-black">

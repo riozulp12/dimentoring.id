@@ -1591,9 +1591,12 @@ describe("riwayat latihan di dashboard", () => {
     const r = permintaan(siapa);
     return halaman.muatRiwayatSesi(r.cookies, r.headers, sesiId);
   };
-  const dashboard = async (siapa: Siapa, hal?: string) => {
+  const muatRiwayat = (siapa: Siapa, hal?: string) => {
     const r = permintaan(siapa);
-    const d = await halaman.muatHalamanDashboard(r.cookies, r.headers, hal);
+    return halaman.muatHalamanRiwayat(r.cookies, r.headers, hal);
+  };
+  const riwayat = async (siapa: Siapa, hal?: string) => {
+    const d = await muatRiwayat(siapa, hal);
     assert.ok(d.status === "ok");
     return d;
   };
@@ -1637,25 +1640,29 @@ describe("riwayat latihan di dashboard", () => {
     const sesiId = uuid(5000);
     db.latihan_sesi.push({ id: sesiId, pemilik_tipe: "siswa", pemilik_id: SISWA, subtes_id: SUBTES_A, status: "berjalan", jumlah_soal: 3, dibuat_pada: "2026-12-01T00:00:00Z", selesai_pada: null });
 
-    const satu = await dashboard(siswa);
-    assert.deepEqual(satu.berjalan.map((s) => s.sesiId), [sesiId]);
-    assert.deepEqual(satu.subtesPernah.sort(), [SUBTES_A, SUBTES_B].sort());
-    assert.ok(satu.riwayat);
-    assert.equal(satu.riwayat.jumlahHalaman, 2);
-    assert.equal(satu.riwayat.item.length, 10);
+    const r = permintaan(siswa);
+    const pilih = await halaman.muatHalamanPilih(r.cookies, r.headers);
+    assert.ok(pilih.status === "ok");
+    assert.deepEqual(pilih.berjalan.map((s) => s.sesiId), [sesiId]);
+    assert.deepEqual(pilih.subtesPernah.sort(), [SUBTES_A, SUBTES_B].sort());
+
+    const satu = await riwayat(siswa);
+    assert.equal(satu.jumlahHalaman, 2);
+    assert.equal(satu.item.length, 10);
     assert.deepEqual(
-      satu.riwayat.item.slice(0, 3).map((i) => [i.sesiId, i.subtesNama, i.benar, i.total]),
+      satu.item.slice(0, 3).map((i) => [i.sesiId, i.subtesNama, i.benar, i.total]),
       [[uuid(3013), "Literasi", 2, 5], [uuid(3012), "Literasi", 4, 5], [uuid(3011), "Literasi", 0, 5]],
     );
-    const dua = await dashboard(siswa, "2");
-    assert.deepEqual(dua.riwayat?.item.map((i) => i.sesiId), [uuid(3003), uuid(3002)]);
-    assert.equal((await dashboard(siswa, "99")).riwayat?.halaman, 2);
-    assert.equal((await dashboard(siswa, "abc")).riwayat?.halaman, 1);
+    const dua = await riwayat(siswa, "2");
+    assert.deepEqual(dua.item.map((i) => i.sesiId), [uuid(3003), uuid(3002)]);
+    assert.equal((await riwayat(siswa, "99")).halaman, 2);
+    assert.equal((await riwayat(siswa, "abc")).halaman, 1);
+    assert.deepEqual((await riwayat(siswaB)).item.map((i) => i.sesiId), [uuid(3020)]);
   });
 
   it("tamu tidak mendapat riwayat", async () => {
     await mulai(anonA);
-    assert.equal((await dashboard(anonA)).riwayat, null);
-    assert.equal((await dashboard({})).riwayat, null);
+    assert.deepEqual(await muatRiwayat(anonA), { status: "tidak_ada" });
+    assert.deepEqual(await muatRiwayat({}), { status: "tidak_ada" });
   });
 });

@@ -6,14 +6,23 @@ const tanggal = (iso: string) =>
   new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
 
 const keHalaman = (n: number, teks: string) => (
-  <Link href={`/latihan-soal?hal=${n}`} className={buttonClassName({ variant: "secondary" })}>
+  <Link href={`/latihan-soal/riwayat?hal=${n}`} className={buttonClassName({ variant: "secondary" })}>
     {teks}
   </Link>
 );
 
 /** Daftar latihan selesai, terbaru dulu. */
 export default function RiwayatLatihan({ item, halaman, jumlahHalaman }: Riwayat) {
-  if (item.length === 0) return <p className="text-sm text-muted">Belum ada latihan yang selesai.</p>;
+  if (item.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-[16px] border border-line bg-white p-6 text-center">
+        <p className="text-sm text-black">Belum ada riwayat. Kerjakan latihan pertamamu.</p>
+        <Link href="/latihan-soal" className={buttonClassName({ size: "lg" })}>
+          Mulai latihan
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col divide-y divide-line rounded-[16px] border border-line bg-white">

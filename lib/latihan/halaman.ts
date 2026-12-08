@@ -98,17 +98,17 @@ export async function muatHalamanSesi(kuki: Kuki, kepala: Kepala, sesiId: string
   return sesi ? { status: "ok", sesi } : { status: "tidak_ada" };
 }
 
-export type DataDashboard = (Extract<DataPilih, { status: "ok" }> & { riwayat: RiwayatLatihan | null }) | Terhalang;
+export type DataRiwayat = (RiwayatLatihan & { status: "ok" }) | { status: "tidak_ada" } | Terhalang;
 
-/** "Latihan Soal" di dashboard: data halaman pilih subtes + riwayat. Riwayat hanya untuk siswa. */
-export async function muatHalamanDashboard(kuki: Kuki, kepala: Kepala, halaman?: string): Promise<DataDashboard> {
-  const data = await muatHalamanPilih(kuki, kepala);
-  if (data.status !== "ok") return data;
+/** /latihan-soal/riwayat. Khusus siswa; daftarnya hanya latihan miliknya sendiri. */
+export async function muatHalamanRiwayat(kuki: Kuki, kepala: Kepala, halaman?: string): Promise<DataRiwayat> {
   const pemilik = await pemilikDariKuki(kuki);
   if (pemilik === "gagal") return { status: "gagal" };
-  if (pemilik?.tipe !== "siswa") return { ...data, riwayat: null };
+  if (pemilik?.tipe !== "siswa") return { status: "tidak_ada" };
+  const tahan = await tahanLaju({ headers: kepala as Headers }, "baca", pemilik);
+  if (tahan) return penghalang(tahan.status);
   const riwayat = await riwayatLatihan(pemilik, Number(halaman));
-  return riwayat === "gagal" ? { status: "gagal" } : { ...data, riwayat };
+  return riwayat === "gagal" ? { status: "gagal" } : { status: "ok", ...riwayat };
 }
 
 export type DataRiwayatSesi =

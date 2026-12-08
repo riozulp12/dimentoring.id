@@ -29,7 +29,7 @@ export default async function RiwayatSesiPage({ params }: { params: Promise<{ se
     <>
       <PageTitle value="Latihan Soal" />
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-4 sm:p-6 lg:p-10">
-        <BackLink href="/latihan-soal">Latihan Soal</BackLink>
+        <BackLink href="/latihan-soal/riwayat">Riwayat</BackLink>
         {data.status === "ok" ? (
           <>
             <div className="flex flex-col gap-1">

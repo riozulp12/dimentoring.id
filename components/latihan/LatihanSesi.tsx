@@ -126,8 +126,9 @@ export default function LatihanSesi({
 
   const adaLagi = pertamaBelumDijawab(soal) !== -1;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
+    // lg: soal di kiri, daftar soal menempel di kanan. Baris kedua 1fr supaya panel tinggi tidak merenggangkan judul.
+    <div data-dua-kolom className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr] lg:gap-x-6">
+      <div className="flex min-w-0 flex-col gap-2">
         <p className="text-sm text-muted">{sesi.subtes.nama}</p>
         <h1 ref={judul} tabIndex={-1} className="text-lg font-semibold text-black outline-none">
           {`Soal ${posisi + 1} dari ${soal.length}`}
@@ -144,7 +145,7 @@ export default function LatihanSesi({
 
       {/* form: tombol Enter di kotak isian ikut mengirim jawaban. */}
       <form
-        className="flex flex-col gap-4"
+        className="flex min-w-0 flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (!terjawab && !mengirim && jawabanLengkap(kini.tipe, kini.konten, jawaban)) jawab();
