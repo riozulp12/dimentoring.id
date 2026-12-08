@@ -1576,3 +1576,93 @@ describe("subtes yang boleh dilatih", () => {
     assert.equal(panggilan("latihan_mulai").length, 0);
   });
 });
+
+describe("riwayat latihan di dashboard", () => {
+  const SISWA_B = uuid(43);
+  const siswaB: Siapa = { sesi: { userId: SISWA_B, role: "student" } };
+
+  beforeEach(() => {
+    fake = buatFakeSupabase(db, { urut: true });
+    pasangRpc();
+    db.user_roles.push({ user_id: SISWA_B, role_type: "student", status: "active" });
+  });
+
+  const rinci = (siapa: Siapa, sesiId: string) => {
+    const r = permintaan(siapa);
+    return halaman.muatRiwayatSesi(r.cookies, r.headers, sesiId);
+  };
+  const muatRiwayat = (siapa: Siapa, hal?: string) => {
+    const r = permintaan(siapa);
+    return halaman.muatHalamanRiwayat(r.cookies, r.headers, hal);
+  };
+  const riwayat = async (siapa: Siapa, hal?: string) => {
+    const d = await muatRiwayat(siapa, hal);
+    assert.ok(d.status === "ok");
+    return d;
+  };
+  /** Sesi selesai ke-n (makin besar makin baru) dengan `benar` dari 5. */
+  const tanam = (n: number, pemilik: string, benar = 0) => {
+    const id = uuid(3000 + n);
+    const kapan = `2026-11-${String(n).padStart(2, "0")}T03:00:00Z`;
+    db.latihan_sesi.push({ id, pemilik_tipe: "siswa", pemilik_id: pemilik, subtes_id: SUBTES_B, status: "selesai", jumlah_soal: 5, dibuat_pada: kapan, selesai_pada: kapan });
+    for (let i = 0; i < 5; i++) db.latihan_jawaban.push({ sesi_id: id, soal_id: uuid(4000 + i), urutan: i + 1, benar: i < benar, dijawab_pada: kapan });
+    return id;
+  };
+
+  it("sesi siswa lain, tamu, dan pemilik anonim: tidak_ada", async () => {
+    const sesiId = (await mulai(siswa)).body.sesiId;
+    assert.equal((await rinci(siswa, sesiId)).status, "ok");
+    assert.deepEqual(await rinci(siswaB, sesiId), { status: "tidak_ada" });
+    assert.deepEqual(await rinci({}, sesiId), { status: "tidak_ada" });
+    const anon = (await mulai(anonA)).body.sesiId;
+    assert.deepEqual(await rinci(anonA, anon), { status: "tidak_ada" });
+  });
+
+  it("detail hanya memuat soal yang sudah dijawab; soal lain tidak ikut sama sekali", async () => {
+    const sesiId = (await mulai(siswa)).body.sesiId;
+    await jawab(siswa, sesiId, PG, { opsi: "A" });
+    const r = await rinci(siswa, sesiId);
+    assert.ok(r.status === "ok");
+    assert.equal(r.berjalan, true);
+    assert.deepEqual(r.dijawab.map((s) => s.soalId), [PG]);
+    assert.equal(r.belumDijawab, 2);
+    const teks = JSON.stringify(r);
+    assert.match(teks, /RAHASIA-1/);
+    assert.doesNotMatch(teks, /RAHASIA-[23]|BOCOR/);
+    assert.ok(!teks.includes(MAJEMUK) && !teks.includes(ISIAN));
+  });
+
+  it("belum selesai = berjalan (Lanjutkan); selesai = riwayat berskor, terbaru dulu, 10 per halaman", async () => {
+    for (let n = 1; n <= 12; n++) tanam(n, SISWA, n === 12 ? 4 : 0);
+    tanam(20, SISWA_B, 5);
+    db.latihan_sesi = db.latihan_sesi.filter((s) => s.pemilik_id !== SISWA || s.id !== uuid(3001));
+    tanam(13, SISWA, 2);
+    const sesiId = uuid(5000);
+    db.latihan_sesi.push({ id: sesiId, pemilik_tipe: "siswa", pemilik_id: SISWA, subtes_id: SUBTES_A, status: "berjalan", jumlah_soal: 3, dibuat_pada: "2026-12-01T00:00:00Z", selesai_pada: null });
+
+    const r = permintaan(siswa);
+    const pilih = await halaman.muatHalamanPilih(r.cookies, r.headers);
+    assert.ok(pilih.status === "ok");
+    assert.deepEqual(pilih.berjalan.map((s) => s.sesiId), [sesiId]);
+    assert.deepEqual(pilih.subtesPernah.sort(), [SUBTES_A, SUBTES_B].sort());
+
+    const satu = await riwayat(siswa);
+    assert.equal(satu.jumlahHalaman, 2);
+    assert.equal(satu.item.length, 10);
+    assert.deepEqual(
+      satu.item.slice(0, 3).map((i) => [i.sesiId, i.subtesNama, i.benar, i.total]),
+      [[uuid(3013), "Literasi", 2, 5], [uuid(3012), "Literasi", 4, 5], [uuid(3011), "Literasi", 0, 5]],
+    );
+    const dua = await riwayat(siswa, "2");
+    assert.deepEqual(dua.item.map((i) => i.sesiId), [uuid(3003), uuid(3002)]);
+    assert.equal((await riwayat(siswa, "99")).halaman, 2);
+    assert.equal((await riwayat(siswa, "abc")).halaman, 1);
+    assert.deepEqual((await riwayat(siswaB)).item.map((i) => i.sesiId), [uuid(3020)]);
+  });
+
+  it("tamu tidak mendapat riwayat", async () => {
+    await mulai(anonA);
+    assert.deepEqual(await muatRiwayat(anonA), { status: "tidak_ada" });
+    assert.deepEqual(await muatRiwayat({}), { status: "tidak_ada" });
+  });
+});

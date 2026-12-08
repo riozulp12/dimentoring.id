@@ -149,3 +149,14 @@ export function barisIsi(tipe: string, konten: unknown, sumber: unknown): BarisI
     return { label: `Kotak ${i + 1}`, teks: teks || "(kosong)", kaya: false };
   });
 }
+
+export type KondisiKartu = "lanjutkan" | "belum_tersedia" | "sudah_beli" | "habis" | "sisa_kuota" | "belum_pernah";
+
+/** Kondisi kartu subtes di dashboard. `sudahBeli` disiapkan untuk Paket Latihan (belum ada yang mengirimnya). */
+export function kondisiKartu(k: { tersedia: boolean; berjalan: boolean; pernah: boolean; sisa: number; sudahBeli?: boolean }): KondisiKartu {
+  if (k.berjalan) return "lanjutkan";
+  if (!k.tersedia) return "belum_tersedia";
+  if (k.sudahBeli) return "sudah_beli";
+  if (k.sisa <= 0) return "habis";
+  return k.pernah ? "sisa_kuota" : "belum_pernah";
+}

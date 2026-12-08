@@ -12,8 +12,8 @@ import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
 import { batasKuota, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
 
 /**
- * Latihan siswa di server. Tabel latihan_* hanya DITULIS lewat RPC (satu-satunya baca
- * langsung: progresLatihan); soal & kunci dibaca dengan service_role.
+ * Latihan siswa di server. Tabel latihan_* hanya DITULIS lewat RPC (baca langsung hanya
+ * progresLatihan & riwayatLatihan); soal & kunci dibaca dengan service_role.
  * "gagal" = galat database (sudah dicatat di log).
  */
 
@@ -131,6 +131,8 @@ export interface ProgresLatihan {
   berjalan: SesiBerjalan[];
   /** Ada jawaban tercatat di latihan mana pun milik pemilik ini. */
   adaJawaban: boolean;
+  /** Id subtes yang sudah pernah dilatih (berjalan maupun selesai). */
+  subtesPernah: string[];
 }
 
 /**
@@ -139,7 +141,7 @@ export interface ProgresLatihan {
  * isi jawaban, kunci, dan pembahasan tidak pernah dibaca.
  */
 export async function progresLatihan(pemilik: Pemilik | null): Promise<ProgresLatihan | "gagal"> {
-  const kosong: ProgresLatihan = { berjalan: [], adaJawaban: false };
+  const kosong: ProgresLatihan = { berjalan: [], adaJawaban: false, subtesPernah: [] };
   if (!pemilik) return kosong;
   const gagal = (galat: unknown) => {
     console.error("[latihan] baca progres gagal:", galat);
@@ -175,6 +177,63 @@ export async function progresLatihan(pemilik: Pemilik | null): Promise<ProgresLa
       jumlahSoal: x.jumlah_soal,
     })),
     adaJawaban: terjawab.length > 0,
+    subtesPernah: [...new Set(sesi.map((x) => x.subtes_id))],
+  };
+}
+
+const PER_HALAMAN_RIWAYAT = 10;
+
+export interface RiwayatLatihan {
+  /** Terbaru lebih dulu. */
+  item: { sesiId: string; subtesNama: string; selesaiPada: string; benar: number; total: number }[];
+  halaman: number;
+  jumlahHalaman: number;
+}
+
+/** Latihan SELESAI satu pemilik, tanpa batas waktu. Hanya skor: isi soal & kunci tidak dibaca. */
+export async function riwayatLatihan(pemilik: Pemilik, halaman: number): Promise<RiwayatLatihan | "gagal"> {
+  const gagal = (galat: unknown) => {
+    console.error("[latihan] baca riwayat gagal:", galat);
+    return "gagal" as const;
+  };
+  const selesai = (kolom: string, opsi?: { count: "exact"; head: true }) =>
+    supabaseServer
+      .from("latihan_sesi")
+      .select(kolom, opsi)
+      .eq("pemilik_tipe", pemilik.tipe)
+      .eq("pemilik_id", pemilik.id)
+      .eq("status", "selesai");
+  // Dihitung dulu: meminta baris di luar jangkauan dijawab galat oleh PostgREST.
+  const hitung = await selesai("id", { count: "exact", head: true });
+  if (hitung.error) return gagal(hitung.error);
+  const jumlahHalaman = Math.max(Math.ceil((hitung.count ?? 0) / PER_HALAMAN_RIWAYAT), 1);
+  const kini = Math.min(Math.max(Math.trunc(halaman) || 1, 1), jumlahHalaman);
+  const dari = (kini - 1) * PER_HALAMAN_RIWAYAT;
+  const s = await selesai("id, subtes_id, jumlah_soal, selesai_pada")
+    .order("selesai_pada", { ascending: false })
+    .order("id", { ascending: false })
+    .range(dari, dari + PER_HALAMAN_RIWAYAT - 1);
+  if (s.error) return gagal(s.error);
+  const sesi = (s.data ?? []) as unknown as { id: string; subtes_id: string; jumlah_soal: number; selesai_pada: string }[];
+  if (sesi.length === 0) return { item: [], halaman: kini, jumlahHalaman };
+
+  const [j, t] = await Promise.all([
+    supabaseServer.from("latihan_jawaban").select("sesi_id").in("sesi_id", sesi.map((x) => x.id)).eq("benar", true),
+    supabaseServer.from("subtes").select("id, nama").in("id", [...new Set(sesi.map((x) => x.subtes_id))]),
+  ]);
+  if (j.error || t.error) return gagal(j.error ?? t.error);
+  const benar = (j.data ?? []) as { sesi_id: string }[];
+  const nama = new Map(((t.data ?? []) as { id: string; nama: string }[]).map((x) => [x.id, x.nama]));
+  return {
+    item: sesi.map((x) => ({
+      sesiId: x.id,
+      subtesNama: nama.get(x.subtes_id) ?? "Latihan",
+      selesaiPada: x.selesai_pada,
+      benar: benar.filter((a) => a.sesi_id === x.id).length,
+      total: x.jumlah_soal,
+    })),
+    halaman: kini,
+    jumlahHalaman,
   };
 }
 

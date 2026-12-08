@@ -188,6 +188,7 @@ describe("file statis", () => {
       "SESI_PILIHAN_AKTIF=",
       "SILABUS_SNBT_AKTIF=",
       "LATIHAN_SISWA_AKTIF=",
+      "NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF=",
     ]);
   });
 });

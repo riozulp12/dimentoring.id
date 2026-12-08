@@ -29,7 +29,7 @@ export function proxy(request: NextRequest) {
   // Saklar Latihan Siswa mati: alihkan ke alamat tak dikenal supaya statusnya benar-benar 404
   // (notFound() di halaman saja berstatus 200 karena app/loading.tsx sudah mulai streaming).
   const path = request.nextUrl.pathname;
-  if ((path === "/latihan" || path.startsWith("/latihan/")) && !isLatihanSiswaAktif()) {
+  if (/^\/latihan(-soal)?(\/|$)/.test(path) && !isLatihanSiswaAktif()) {
     return NextResponse.rewrite(new URL("/_tidak-ditemukan", request.url));
   }
 

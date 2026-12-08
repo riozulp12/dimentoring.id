@@ -21,7 +21,8 @@ export interface CatatanTulis {
 
 export type HasilRpc = { data: unknown; error: { message: string; code?: string } | null };
 
-export function buatFakeSupabase(db: Db) {
+/** `urut`: order() benar-benar mengurutkan (bawaan: diabaikan). */
+export function buatFakeSupabase(db: Db, { urut = false }: { urut?: boolean } = {}) {
   const gagal = new Set<string>();
   /** "tabel:op" -> mulai pemanggilan ke-N (1-based) semua pemanggilan berikutnya gagal. Untuk menggagalkan query ke-N saja. */
   const gagalMulaiKe = new Map<string, number>();
@@ -43,6 +44,7 @@ export function buatFakeSupabase(db: Db) {
     private denganCount = false;
     private kolomDipakai: string[] = [];
     private konflik: string[] = [];
+    private urutan: [string, number][] = [];
 
     constructor(private table: string) {}
 
@@ -108,7 +110,8 @@ export function buatFakeSupabase(db: Db) {
       this.filters.push((row) => (row[column] ?? null) !== value);
       return this;
     }
-    order() {
+    order(column?: string, opsi?: { ascending?: boolean }) {
+      if (urut && column) this.urutan.push([column, opsi?.ascending === false ? -1 : 1]);
       return this;
     }
     range(dari: number, sampai: number) {
@@ -163,6 +166,12 @@ export function buatFakeSupabase(db: Db) {
         return { data: null, error: null };
       }
       const cocok = rows.filter((row) => this.filters.every((f) => f(row)));
+      cocok.sort((a, b) => {
+        for (const [k, arah] of this.urutan) {
+          if (a[k] !== b[k]) return (a[k] as string) > (b[k] as string) ? arah : -arah;
+        }
+        return 0;
+      });
       if (this.op === "update") {
         for (const row of cocok) Object.assign(row, this.values as Row);
         log.push({ op: "update", table: this.table, rows: cocok.map((r) => ({ ...r })) });
