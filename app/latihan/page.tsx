@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { JARAK_HALAMAN_NAVBAR } from "@/components/latihan/jarakHalaman";
 import PilihSubtes from "@/components/latihan/PilihSubtes";
 import Terhalang from "@/components/latihan/Terhalang";
@@ -20,6 +20,8 @@ export default async function LatihanPage() {
   if (!isLatihanSiswaAktif()) notFound();
   const [kuki, kepala] = await Promise.all([cookies(), headers()]);
   const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
+  // Halaman ini untuk tamu (dan mentor/admin); siswa login memakai versi bersidebar.
+  if (session?.role === "student") redirect("/latihan-soal");
   const [navbarProps, data] = await Promise.all([getNavbarProps(session), muatHalamanPilih(kuki, kepala)]);
 
   return (

@@ -7,7 +7,9 @@ import {
   daftarSubtesLatihan,
   kuotaLatihan,
   progresLatihan,
+  riwayatLatihan,
   type ProgresLatihan,
+  type RiwayatLatihan,
   type SesiMuatan,
   type SisaKuota,
 } from "@/lib/latihan/server";
@@ -15,6 +17,7 @@ import type { Pemilik } from "@/lib/latihan/identitas";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
+import type { SoalMuatan } from "@/lib/latihan/muatan";
 import { emailTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
@@ -93,4 +96,51 @@ export async function muatHalamanSesi(kuki: Kuki, kepala: Kepala, sesiId: string
   const sesi = await bacaLatihan(pemilik, sesiId);
   if (sesi === "gagal") return { status: "gagal" };
   return sesi ? { status: "ok", sesi } : { status: "tidak_ada" };
+}
+
+export type DataDashboard = (Extract<DataPilih, { status: "ok" }> & { riwayat: RiwayatLatihan | null }) | Terhalang;
+
+/** "Latihan Soal" di dashboard: data halaman pilih subtes + riwayat. Riwayat hanya untuk siswa. */
+export async function muatHalamanDashboard(kuki: Kuki, kepala: Kepala, halaman?: string): Promise<DataDashboard> {
+  const data = await muatHalamanPilih(kuki, kepala);
+  if (data.status !== "ok") return data;
+  const pemilik = await pemilikDariKuki(kuki);
+  if (pemilik === "gagal") return { status: "gagal" };
+  if (pemilik?.tipe !== "siswa") return { ...data, riwayat: null };
+  const riwayat = await riwayatLatihan(pemilik, Number(halaman));
+  return riwayat === "gagal" ? { status: "gagal" } : { ...data, riwayat };
+}
+
+export type DataRiwayatSesi =
+  | {
+      status: "ok";
+      sesiId: string;
+      subtesNama: string;
+      berjalan: boolean;
+      jumlahSoal: number;
+      /** HANYA soal yang sudah dijawab; yang belum cukup dihitung. */
+      dijawab: SoalMuatan[];
+      belumDijawab: number;
+    }
+  | { status: "tidak_ada" }
+  | Terhalang;
+
+/** Detail riwayat (hanya baca). Khusus siswa; kepemilikan diperiksa latihan_baca_sesi. */
+export async function muatRiwayatSesi(kuki: Kuki, kepala: Kepala, sesiId: string): Promise<DataRiwayatSesi> {
+  const pemilik = await pemilikDariKuki(kuki);
+  if (pemilik === "gagal") return { status: "gagal" };
+  if (pemilik?.tipe !== "siswa") return { status: "tidak_ada" };
+  const data = await muatHalamanSesi(kuki, kepala, sesiId);
+  if (data.status !== "ok") return data;
+  const { subtes, status, soal } = data.sesi;
+  const dijawab = soal.filter((x) => x.dijawab);
+  return {
+    status: "ok",
+    sesiId,
+    subtesNama: subtes.nama,
+    berjalan: status === "berjalan",
+    jumlahSoal: soal.length,
+    dijawab,
+    belumDijawab: soal.length - dijawab.length,
+  };
 }
