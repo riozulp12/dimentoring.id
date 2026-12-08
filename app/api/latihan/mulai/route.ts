@@ -15,7 +15,7 @@ import {
 } from "@/lib/latihan/http";
 import { periksaTurnstile, turnstileAktif } from "@/lib/auth/turnstile";
 import { ambilIp } from "@/lib/shared/rateLimit";
-import { mulaiLatihan, subtesBolehDilatih } from "@/lib/latihan/server";
+import { aksesSiswa, aksesUntukSubtes, mulaiLatihan, subtesBolehDilatih } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /** POST /api/latihan/mulai { subtesId } — mulai atau lanjutkan latihan. Publik (anonim boleh). */
@@ -53,8 +53,14 @@ export async function POST(request: NextRequest) {
     if (penuh) return penuh;
   } else if (dikenal.tipe === "siswa") {
     // Verifikasi dulu: akun yang belum terbukti tidak memakan jatah akun baru per IP.
-    const ditahan = (await tahanBelumTerverifikasi(dikenal.id)) ?? (await tahanAkunBaru(request, dikenal.id));
-    if (ditahan) return ditahan;
+    const belum = await tahanBelumTerverifikasi(dikenal.id);
+    if (belum) return belum;
+    // Pemegang akses berbayar tidak memakai jatah gratis, jadi tidak dihitung sebagai akun baru per IP.
+    const akses = await aksesSiswa(dikenal.id);
+    if (akses === "gagal" || aksesUntukSubtes(akses, subtesId).length === 0) {
+      const penuh = await tahanAkunBaru(request, dikenal.id);
+      if (penuh) return penuh;
+    }
   }
   const pemilik = dikenal ?? pemilikAnonBaru();
   const response = await jalankan(pemilik, subtesId);

@@ -1,0 +1,309 @@
+/**
+ * Paket Latihan di aplikasi: aturan bersama, API & data menu Admin "Kelola Paket Latihan", dan akses
+ * kartu siswa. Aturan database (hak akses, penjaga harga, log) diuji di latihan-akses-sql.test.ts.
+ */
+import "./helpers/envSupabaseUji";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { before, beforeEach, describe, it } from "node:test";
+import { NextRequest } from "next/server";
+import { buatFakeSupabase, type Db } from "./_fakeSupabase";
+import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { labelAkses } from "@/lib/shared/latihan/klien";
+import { akhirTanggalWib, cekPenjagaHarga, periksaIsian, type Produk } from "@/lib/shared/latihan/paket";
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const [ADMIN, SISWA, SISWA_B, MENTOR] = [uuid(1), uuid(2), uuid(3), uuid(4)];
+const [SUBTES_A, SUBTES_B] = [uuid(11), uuid(12)];
+const [P_A, P_B, P_SEMUA, AKSES] = [uuid(21), uuid(22), uuid(23), uuid(31)];
+
+const produk = (id: string, cakupan: "subtes" | "semua", subtesId: string | null, harga: number, aktif = true): Produk => ({
+  id,
+  nama: id,
+  cakupan,
+  subtesId,
+  tingkat: "reguler",
+  hargaNormal: harga,
+  hargaDiskon: null,
+  berlakuSampai: "2027-06-30",
+  dijualSampai: null,
+  durasiMinimumHari: null,
+  aktif,
+});
+const barisProduk = (id: string, cakupan: string, subtes_id: string | null, harga: number) => ({
+  id,
+  nama: id === P_SEMUA ? "Latihan Semua Subtes" : "Latihan subtes",
+  cakupan,
+  subtes_id,
+  tingkat: "reguler",
+  harga_normal: harga,
+  harga_diskon: null,
+  berlaku_sampai: "2027-06-30",
+  dijual_sampai: null,
+  durasi_minimum_hari: null,
+  aktif: true,
+});
+
+let db: Db;
+let fake: ReturnType<typeof buatFakeSupabase>;
+let POST: typeof import("@/app/api/admin/paket-latihan/route").POST;
+let admin: typeof import("@/lib/admin/paketLatihan");
+let halaman: typeof import("@/lib/latihan/halaman");
+
+before(async () => {
+  const { supabaseServer } = await import("@/lib/supabase/server");
+  (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
+  Object.assign(supabaseServer as unknown as Record<string, unknown>, {
+    from: (t: string) => fake.from(t),
+    rpc: (n: string, a: Record<string, unknown>) => fake.rpc(n, a),
+  });
+  POST = (await import("@/app/api/admin/paket-latihan/route")).POST;
+  admin = await import("@/lib/admin/paketLatihan");
+  halaman = await import("@/lib/latihan/halaman");
+});
+
+beforeEach(() => {
+  db = {
+    user_roles: [
+      { user_id: ADMIN, role_type: "admin", status: "active" },
+      { user_id: SISWA, role_type: "student", status: "active" },
+    ],
+    subtes: [
+      { id: SUBTES_A, nama: "Penalaran Umum", kategori: "tps" },
+      { id: SUBTES_B, nama: "Penalaran Matematika", kategori: "tps" },
+    ],
+    soal_bank: [
+      { id: "q1", subtes_id: SUBTES_A, status: "terpublikasi", tingkat_kesulitan: "mudah" },
+      { id: "q2", subtes_id: SUBTES_A, status: "terpublikasi", tingkat_kesulitan: "sedang" },
+      { id: "q3", subtes_id: SUBTES_A, status: "terpublikasi", tingkat_kesulitan: "hots" },
+      { id: "q4", subtes_id: SUBTES_A, status: "draft", tingkat_kesulitan: "mudah" },
+    ],
+    paket_latihan_produk: [
+      barisProduk(P_A, "subtes", SUBTES_A, 50000),
+      barisProduk(P_B, "subtes", SUBTES_B, 40000),
+      barisProduk(P_SEMUA, "semua", null, 80000),
+    ],
+    pengaturan_latihan: [{ penjualan_aktif: false }],
+    pengaturan_latihan_subtes: [{ subtes_id: SUBTES_B, jumlah_soal_paket: 30 }],
+    latihan_akses: [],
+    users: [{ id: SISWA, nama: "Siswa Uji", email: "siswa@contoh.test" }],
+    latihan_sesi: [],
+  };
+  fake = buatFakeSupabase(db);
+});
+
+const kirim = async (peran: "admin" | "student" | "mentor" | null, body: unknown) => {
+  const userId = { admin: ADMIN, student: SISWA, mentor: MENTOR };
+  const r = await POST(
+    new NextRequest("http://localhost/api/admin/paket-latihan", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(peran ? { cookie: `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: userId[peran], role: peran })}` } : {}),
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+  return { status: r.status, body: (await r.json()) as { success: boolean; error?: string } };
+};
+const jawabRpc = (nama: string, status: string) => {
+  fake.rpcHandlers[nama] = () => ({ data: { status }, error: null });
+};
+const isian = { hargaNormal: 60000, hargaDiskon: null, berlakuSampai: "2027-06-30", dijualSampai: null, durasiMinimumHari: null, aktif: true };
+
+describe("aturan bersama", () => {
+  it("penjaga harga: semua harus < total paket subtes AKTIF setingkat, memakai harga diskon", () => {
+    const dasar = [produk("a", "subtes", "a", 50000), produk("b", "subtes", "b", 40000)];
+    assert.equal(cekPenjagaHarga([...dasar, produk("s", "semua", null, 89999)]), null);
+    assert.match(cekPenjagaHarga([...dasar, produk("s", "semua", null, 90000)])!, /lebih murah.*Rp90\.000/);
+    assert.equal(cekPenjagaHarga([...dasar, { ...produk("s", "semua", null, 100000), hargaDiskon: 80000 }]), null);
+    assert.equal(cekPenjagaHarga([...dasar, produk("s", "semua", null, 100000, false)]), null);
+    assert.ok(cekPenjagaHarga([produk("s", "semua", null, 1000)]));
+  });
+
+  it("isian produk: diskon < normal, tanggal sah, produk aktif wajib berharga & bertanggal akhir", () => {
+    assert.deepEqual(periksaIsian(isian), { data: isian });
+    for (const salah of [
+      { hargaDiskon: 60000 },
+      { hargaNormal: -1 },
+      { hargaNormal: 1.5 },
+      { hargaNormal: null },
+      { berlakuSampai: null },
+      { berlakuSampai: "2027-02-31" },
+      { dijualSampai: "besok" },
+      { durasiMinimumHari: 0 },
+      { aktif: "ya" },
+    ]) {
+      assert.ok("pesan" in periksaIsian({ ...isian, ...salah }), JSON.stringify(salah));
+    }
+    assert.ok("data" in periksaIsian({ ...isian, hargaNormal: null, berlakuSampai: null, aktif: false }));
+  });
+
+  it("tanggal akhir = akhir hari WIB; label akses", () => {
+    assert.equal(akhirTanggalWib("2027-01-31"), "2027-01-31T17:00:00.000Z");
+    assert.equal(labelAkses("2027-01-31T17:00:00+00:00"), "Akses sampai 31 Januari 2027");
+    assert.equal(labelAkses(null), "Akses selama kelasmu berjalan");
+  });
+});
+
+describe("API admin paket latihan", () => {
+  it("hanya admin", async () => {
+    for (const [peran, status] of [[null, 401], ["student", 403], ["mentor", 403]] as const) {
+      assert.equal((await kirim(peran, { aksi: "penjualan", aktif: true })).status, status);
+    }
+    db.user_roles = db.user_roles.filter((r) => r.user_id !== ADMIN);
+    assert.equal((await kirim("admin", { aksi: "penjualan", aktif: true })).status, 403);
+    assert.equal(fake.rpcLog.length, 0);
+  });
+
+  it("simpan produk: lewat RPC; pelanggaran penjaga harga ditolak sebelum menulis", async () => {
+    jawabRpc("latihan_simpan_produk", "ok");
+    assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian })).status, 200);
+    assert.deepEqual(fake.rpcLog.at(-1)!.args, {
+      p_admin_id: ADMIN,
+      p_produk_id: P_A,
+      p_data: { harga_normal: 60000, harga_diskon: null, berlaku_sampai: "2027-06-30", dijual_sampai: null, durasi_minimum_hari: null, aktif: true },
+    });
+    const tolak = await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian, hargaNormal: 30000 });
+    assert.equal(tolak.status, 409);
+    assert.match(tolak.body.error!, /lebih murah/);
+    assert.equal(fake.rpcLog.length, 1);
+    assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: uuid(99), ...isian })).status, 404);
+    assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian, hargaDiskon: 99999 })).status, 400);
+  });
+
+  it("status RPC diterjemahkan; galat database 500 tanpa rincian", async () => {
+    for (const [status, kode] of [["harga_melanggar", 409], ["bentrok", 409], ["input_tidak_valid", 400], ["tidak_berubah", 200]] as const) {
+      jawabRpc("latihan_simpan_produk", status);
+      assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian })).status, kode, status);
+    }
+    const r = await kirim("admin", { aksi: "penjualan", aktif: true });
+    assert.equal(r.status, 500);
+    assert.doesNotMatch(r.body.error!, /function|PGRST/);
+  });
+
+  it("saklar penjualan & jumlah soal", async () => {
+    jawabRpc("latihan_simpan_penjualan", "ok");
+    jawabRpc("latihan_simpan_jumlah_soal", "ok");
+    assert.equal((await kirim("admin", { aksi: "penjualan", aktif: true })).status, 200);
+    assert.deepEqual(fake.rpcLog.at(-1)!.args, { p_admin_id: ADMIN, p_aktif: true });
+    assert.equal((await kirim("admin", { aksi: "jumlah_soal", subtesId: SUBTES_A, jumlah: 25 })).status, 200);
+    assert.deepEqual(fake.rpcLog.at(-1)!.args, { p_admin_id: ADMIN, p_subtes_id: SUBTES_A, p_jumlah: 25 });
+    for (const jumlah of [0, 51, 2.5, "20"]) {
+      assert.equal((await kirim("admin", { aksi: "jumlah_soal", subtesId: SUBTES_A, jumlah })).status, 400);
+    }
+    assert.equal((await kirim("admin", { aksi: "penjualan", aktif: "ya" })).status, 400);
+    assert.equal((await kirim("admin", { aksi: "apa" })).status, 400);
+  });
+
+  it("beri akses: cakupan dari produk, alasan wajib; cabut: alasan wajib", async () => {
+    jawabRpc("latihan_beri_akses_admin", "ok");
+    jawabRpc("latihan_cabut_akses", "ok");
+    const beri = { aksi: "beri_akses", userId: SISWA, produkId: P_A, berakhir: "2027-03-31", alasan: " ganti rugi " };
+    assert.equal((await kirim("admin", beri)).status, 200);
+    assert.deepEqual(fake.rpcLog.at(-1)!.args, {
+      p_admin_id: ADMIN,
+      p_user_id: SISWA,
+      p_subtes_id: SUBTES_A,
+      p_tingkat: "reguler",
+      p_berakhir_pada: "2027-03-31T17:00:00.000Z",
+      p_alasan: "ganti rugi",
+      p_produk_id: P_A,
+    });
+    assert.equal((await kirim("admin", { ...beri, produkId: P_SEMUA })).status, 200);
+    assert.equal(fake.rpcLog.at(-1)!.args.p_subtes_id, null);
+    const sebelum = fake.rpcLog.length;
+    for (const salah of [{ alasan: "  " }, { berakhir: "x" }, { userId: "x" }, { produkId: "x" }]) {
+      assert.equal((await kirim("admin", { ...beri, ...salah })).status, 400, JSON.stringify(salah));
+    }
+    assert.equal((await kirim("admin", { aksi: "cabut_akses", aksesId: AKSES, alasan: "" })).status, 400);
+    assert.equal(fake.rpcLog.length, sebelum);
+    assert.equal((await kirim("admin", { aksi: "cabut_akses", aksesId: AKSES, alasan: "salah orang" })).status, 200);
+  });
+});
+
+describe("data menu admin", () => {
+  it("produk, jumlah soal terbit per tingkat, dan status pemegang akses", async () => {
+    const akses = (id: string, lain: Record<string, unknown>) => ({
+      id,
+      user_id: SISWA,
+      cakupan: "subtes",
+      subtes_id: SUBTES_A,
+      tingkat: "reguler",
+      sumber: "admin",
+      mulai_pada: "2026-01-01T00:00:00Z",
+      berakhir_pada: "2099-01-01T00:00:00Z",
+      dicabut_pada: null,
+      dicabut_alasan: null,
+      ...lain,
+    });
+    db.latihan_akses = [
+      akses("aktif", {}),
+      akses("lewat", { berakhir_pada: "2020-01-01T00:00:00Z" }),
+      akses("cabut", { dicabut_pada: "2026-02-01T00:00:00Z", dicabut_alasan: "x" }),
+      akses("refund", { sumber: "bayar", cakupan: "semua", subtes_id: null }),
+    ];
+    fake.rpcHandlers.latihan_akses_berlaku = () => ({ data: [{ akses_id: "aktif" }], error: null });
+    const d = await admin.getPaketLatihanData();
+    assert.ok(d);
+    assert.equal(d.penjualanAktif, false);
+    assert.equal(d.produk.length, 3);
+    assert.deepEqual(d.subtes.map((s) => [s.nama, s.jumlahSoalPaket, s.terbit]), [
+      ["Penalaran Umum", null, { mudah: 1, sedang: 1, hots: 1 }],
+      ["Penalaran Matematika", 30, { mudah: 0, sedang: 0, hots: 0 }],
+    ]);
+    assert.deepEqual(d.akses.map((a) => [a.id, a.status, a.nama, a.cakupan]), [
+      ["aktif", "aktif", "Siswa Uji", "Penalaran Umum"],
+      ["lewat", "berakhir", "Siswa Uji", "Penalaran Umum"],
+      ["cabut", "dicabut", "Siswa Uji", "Penalaran Umum"],
+      ["refund", "tidak_berlaku", "Siswa Uji", "Semua subtes"],
+    ]);
+  });
+
+  it("galat baca = null, bukan daftar kosong", async () => {
+    fake.gagal.add("latihan_akses");
+    assert.equal(await admin.getPaketLatihanData(), null);
+  });
+
+  it("halaman & menu hanya untuk admin", () => {
+    const page = readFileSync("app/(protected)/(admin)/kelola-paket-latihan/page.tsx", "utf8");
+    assert.match(page, /session\.role !== "admin"/);
+    const menu = readFileSync("components/dashboard/sidebarMenuConfig.ts", "utf8");
+    assert.equal(menu.match(/href: "\/kelola-paket-latihan"/g)?.length, 1);
+    assert.ok(menu.indexOf("/kelola-paket-latihan") > menu.indexOf("  admin: ["));
+    assert.match(readFileSync("lib/analytics/metaPixel.ts", "utf8"), /"kelola-paket-latihan"/);
+  });
+});
+
+describe("akses di kartu siswa", () => {
+  const kuki = (userId: string | null, role: "student" | "mentor" = "student") => {
+    const token = userId ? createSessionToken({ userId, role }) : undefined;
+    return { get: (n: string) => (n === SESSION_COOKIE_NAME && token ? { value: token } : undefined) } as never;
+  };
+  const SUBTES = [SUBTES_A, SUBTES_B].map((id) => ({ id, nama: id, tersedia: true }));
+
+  it("hanya akses milik siswa yang login; gabungan memakai tanggal paling lambat", async () => {
+    db.user_roles.push({ user_id: SISWA_B, role_type: "student", status: "active" });
+    const baris = (cakupan: string, subtes_id: string | null, berakhir_pada: string | null) => ({ cakupan, subtes_id, berakhir_pada });
+    fake.rpcHandlers.latihan_akses_berlaku = (a) => ({
+      data:
+        a.p_user_id === SISWA
+          ? [baris("subtes", SUBTES_A, "2027-02-01T00:00:00Z"), baris("subtes", SUBTES_A, "2027-05-01T00:00:00Z"), baris("semua", null, null)]
+          : [],
+      error: null,
+    });
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA), SUBTES), {
+      [SUBTES_A]: { sampai: "2027-05-01T00:00:00Z" },
+      [SUBTES_B]: { sampai: null },
+    });
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA_B), SUBTES), {});
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(MENTOR, "mentor"), SUBTES), {});
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(null), SUBTES), {});
+  });
+
+  it("database belum dimigrasi atau galat: tanpa akses, halaman tetap jalan", async () => {
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA), SUBTES), {});
+    fake.rpcHandlers.latihan_akses_berlaku = () => ({ data: null, error: { message: "galat tiruan" } });
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA), SUBTES), {});
+  });
+});

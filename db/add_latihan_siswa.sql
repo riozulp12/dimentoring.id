@@ -32,6 +32,9 @@
 -- Dijalankan ulang di atas add_latihan_pemilihan.sql akan membuat latihan_mulai ganda: tolak.
 DO $cek$
 BEGIN
+    IF to_regprocedure('public.latihan_mulai(text,uuid,uuid,integer,integer,jsonb,text)') IS NOT NULL THEN
+        RAISE EXCEPTION 'db/add_latihan_akses.sql sudah terpasang: file ini akan membuat latihan_mulai versi ganda.';
+    END IF;
     IF to_regprocedure('public.latihan_mulai(text,uuid,uuid,integer,integer,jsonb)') IS NOT NULL THEN
         RAISE EXCEPTION 'db/add_latihan_pemilihan.sql sudah terpasang: file ini akan membuat latihan_mulai versi ganda.';
     END IF;

@@ -24,6 +24,7 @@ const PREFIX_PRIVAT = [
   "honor", "kelas-saya", "review-konten", "siswa-binaan", "studio-soal",
   // admin
   "analytics", "approval-mentor", "bank-soal", "kelola-assessment", "kelola-kelas", "kelola-konten",
+  "kelola-paket-latihan",
   "impor-soal", "kode-promo", "leads", "manajemen-siswa", "penugasan-studio-soal", "riwayat-transaksi",
   "referral-tinjauan", "sesi-review", "undang-admin",
   // auth & API

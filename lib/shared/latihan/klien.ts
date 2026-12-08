@@ -3,6 +3,8 @@
  * penilaian di sini: benar/salah, kunci, dan kuota selalu dari server.
  */
 
+import { tanggalAkhirAkses } from "@/lib/shared/latihan/paket";
+
 export type JawabanSiswa = { opsi: string } | { per_baris: Record<string, number> } | { rumpang: Record<string, string> };
 
 export const PESAN_STOK_KOSONG = "Soal subtes ini belum tersedia, coba subtes lain.";
@@ -156,7 +158,13 @@ export function barisIsi(tipe: string, konten: unknown, sumber: unknown): BarisI
 
 export type KondisiKartu = "lanjutkan" | "belum_tersedia" | "sudah_beli" | "habis" | "sisa_kuota" | "belum_pernah";
 
-/** Kondisi kartu subtes di dashboard. `sudahBeli` disiapkan untuk Paket Latihan (belum ada yang mengirimnya). */
+/** Akses Paket Latihan per id subtes. `sampai` null = bonus selama kelas berjalan. */
+export type AksesKartu = Record<string, { sampai: string | null }>;
+
+export const labelAkses = (sampai: string | null): string =>
+  sampai === null ? "Akses selama kelasmu berjalan" : `Akses sampai ${tanggalAkhirAkses(sampai)}`;
+
+/** Kondisi kartu subtes di dashboard. `sudahBeli` = punya akses Paket Latihan. */
 export function kondisiKartu(k: { tersedia: boolean; berjalan: boolean; pernah: boolean; sisa: number; sudahBeli?: boolean }): KondisiKartu {
   if (k.berjalan) return "lanjutkan";
   if (!k.tersedia) return "belum_tersedia";

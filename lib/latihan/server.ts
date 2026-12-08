@@ -50,6 +50,29 @@ async function rpc<T>(nama: string, args: Record<string, unknown>): Promise<Rpc<
 
 const argPemilik = (p: Pemilik) => ({ p_pemilik_tipe: p.tipe, p_pemilik_id: p.id });
 
+export interface AksesBerlaku {
+  akses_id: string;
+  cakupan: "subtes" | "semua";
+  subtes_id: string | null;
+  tingkat: "reguler" | "hots";
+  /** null = bonus selama kelas berjalan. */
+  berakhir_pada: string | null;
+}
+
+/** Akses Paket Latihan yang sedang berlaku. Database belum dimigrasi (PGRST202) = belum ada akses. */
+export async function aksesSiswa(userId: string): Promise<AksesBerlaku[] | "gagal"> {
+  const { data, error } = await supabaseServer.rpc("latihan_akses_berlaku", { p_user_id: userId });
+  if (error?.code === "PGRST202") return [];
+  if (error) {
+    console.error("[latihan] latihan_akses_berlaku gagal:", error);
+    return "gagal";
+  }
+  return (data ?? []) as AksesBerlaku[];
+}
+
+export const aksesUntukSubtes = (akses: AksesBerlaku[], subtesId: string) =>
+  akses.filter((a) => a.cakupan === "semua" || a.subtes_id === subtesId);
+
 export interface SisaKuota {
   terpakai: number;
   batas: number;

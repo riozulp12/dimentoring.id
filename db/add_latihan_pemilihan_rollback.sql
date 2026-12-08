@@ -4,6 +4,13 @@
 
 BEGIN;
 
+DO $cek$
+BEGIN
+    IF to_regprocedure('public.latihan_mulai(text,uuid,uuid,integer,integer,jsonb,text)') IS NOT NULL THEN
+        RAISE EXCEPTION 'db/add_latihan_akses.sql sudah terpasang: file ini akan membuat latihan_mulai versi ganda.';
+    END IF;
+END $cek$;
+
 -- ============================== ROLLBACK ==============================
 DROP FUNCTION IF EXISTS latihan_mulai(TEXT, UUID, UUID, INT, INT, JSONB);
 

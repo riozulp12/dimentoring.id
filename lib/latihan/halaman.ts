@@ -3,6 +3,8 @@ import { anonDariCookie, isUuid, pemilikDariKuki, type Kuki } from "@/lib/latiha
 import { turnstileAktif } from "@/lib/auth/turnstile";
 import { tahanLaju } from "@/lib/latihan/http";
 import {
+  aksesSiswa,
+  aksesUntukSubtes,
   bacaLatihan,
   daftarSubtesLatihan,
   kuotaLatihan,
@@ -16,7 +18,7 @@ import {
 import type { Pemilik } from "@/lib/latihan/identitas";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
-import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
+import type { AksesKartu, SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
 import type { SoalMuatan } from "@/lib/latihan/muatan";
 import { emailTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
@@ -67,6 +69,23 @@ export async function muatHalamanPilih(kuki: Kuki, kepala: Kepala): Promise<Data
   const perluKlaim = siswa && !perluVerifikasi && anonDariCookie(kuki) !== null;
   const perluCaptcha = pemilik === null && turnstileAktif();
   return { status: "ok", subtes, ...ringkasan, siswa, perluKlaim, perluVerifikasi, perluCaptcha };
+}
+
+/** Akses Paket Latihan untuk kartu subtes. {} = tidak punya, bukan siswa, atau gagal baca. */
+export async function muatAksesKartu(kuki: Kuki, subtes: SubtesPilihan[]): Promise<AksesKartu> {
+  const pemilik = await pemilikDariKuki(kuki);
+  if (pemilik === "gagal" || pemilik?.tipe !== "siswa") return {};
+  const akses = await aksesSiswa(pemilik.id);
+  if (akses === "gagal") return {};
+  const hasil: AksesKartu = {};
+  for (const s of subtes) {
+    const punya = aksesUntukSubtes(akses, s.id);
+    if (punya.length === 0) continue;
+    // Tanggal paling lambat yang pasti; null hanya bila satu-satunya akses mengikuti kelas.
+    const akhir = punya.flatMap((a) => (a.berakhir_pada ? [a.berakhir_pada] : []));
+    hasil[s.id] = { sampai: akhir.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null };
+  }
+  return hasil;
 }
 
 export interface DataKartuLatihan {

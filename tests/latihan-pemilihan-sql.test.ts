@@ -16,7 +16,7 @@ const fungsi = (sql: string) => /CREATE OR REPLACE FUNCTION latihan_mulai\([\s\S
 
 describe("pemilihan soal: statis", () => {
   it("patch, rollback, dan schema.sql selaras; ROLLBACK bawaan; EXECUTE hanya service_role", () => {
-    assert.equal(fungsi(baca("db/schema.sql")), fungsi(baca(`${PATCH}.sql`)));
+    // schema.sql mengikuti versi terbaru (db/add_latihan_akses.sql, diperiksa di latihan-akses-sql.test.ts).
     assert.equal(fungsi(baca(`${PATCH}_rollback.sql`)), fungsi(baca("db/add_latihan_siswa.sql")));
     assert.equal(baca("db/schema.sql").match(/FUNCTION latihan_mulai\(/g)?.length, 1);
     for (const b of [`${PATCH}.sql`, `${PATCH}_rollback.sql`]) {
@@ -46,6 +46,7 @@ describe("pemilihan soal: patch di database", { skip: ADA_PGLITE ? false : "PGLI
 
   before(async () => {
     db = await buatDbSkema();
+    await jalankanPatch(db, "db/add_latihan_akses_rollback.sql");
   });
   after(async () => db?.close());
 
