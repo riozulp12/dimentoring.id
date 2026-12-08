@@ -10,7 +10,7 @@ import Button from "@/components/ui/Button";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SoalMuatan } from "@/lib/latihan/muatan";
 import type { SesiMuatan } from "@/lib/latihan/server";
-import { jawabanLengkap, kirimJson, PESAN_PUTUS, type JawabanSiswa } from "@/lib/shared/latihan/klien";
+import { jawabanLengkap, kirimJson, PESAN_PUTUS, PESAN_STOK_MENIPIS, type JawabanSiswa } from "@/lib/shared/latihan/klien";
 import { isLatihanBerbayarAktif } from "@/lib/shared/latihanBerbayarFlag";
 
 const pertamaBelumDijawab = (soal: SoalMuatan[]) => soal.findIndex((s) => !s.dijawab);
@@ -22,10 +22,12 @@ export default function LatihanSesi({
   sesi,
   tautanKonsultasi,
   hrefPilih = "/latihan",
+  stokMenipis = false,
 }: {
   sesi: SesiMuatan;
   tautanKonsultasi: string;
   hrefPilih?: string;
+  stokMenipis?: boolean;
 }) {
   const [soal, setSoal] = useState(sesi.soal);
   // -1 = layar hasil.
@@ -89,6 +91,10 @@ export default function LatihanSesi({
           <p className="text-4xl font-bold text-primary">{`${benar} dari ${soal.length}`}</p>
           <p className="text-sm text-black">jawabanmu benar</p>
         </div>
+
+        {stokMenipis ? (
+          <p className="rounded-[16px] border border-primary-line bg-primary-soft p-4 text-sm text-black">{PESAN_STOK_MENIPIS}</p>
+        ) : null}
 
         {salah.length > 0 ? (
           <p className="text-sm text-black">

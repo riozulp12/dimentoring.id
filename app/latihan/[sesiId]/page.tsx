@@ -14,9 +14,16 @@ export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id", robo
 // Saklar dibaca per permintaan, bukan dibekukan saat build.
 export const dynamic = "force-dynamic";
 
-export default async function LatihanSesiPage({ params }: { params: Promise<{ sesiId: string }> }) {
+export default async function LatihanSesiPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ sesiId: string }>;
+  /** `stok=menipis` hanya memunculkan pesan di rekap; tidak memengaruhi soal maupun jatah. */
+  searchParams: Promise<{ stok?: string }>;
+}) {
   if (!isLatihanSiswaAktif()) notFound();
-  const [{ sesiId }, kuki, kepala] = await Promise.all([params, cookies(), headers()]);
+  const [{ sesiId }, { stok }, kuki, kepala] = await Promise.all([params, searchParams, cookies(), headers()]);
   const data = await muatHalamanSesi(kuki, kepala, sesiId);
   if (data.status === "tidak_ada") notFound();
   const siswa = (await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value))?.role === "student";
@@ -30,6 +37,7 @@ export default async function LatihanSesiPage({ params }: { params: Promise<{ se
           key={data.sesi.sesiId}
           sesi={data.sesi}
           hrefPilih={hrefPilih}
+          stokMenipis={stok === "menipis"}
           tautanKonsultasi={`${TAUTAN_WA}?text=${encodeURIComponent(
             `Halo Dimentoring, saya habis latihan ${data.sesi.subtes.nama} dan mau konsultasi.`,
           )}`}

@@ -478,6 +478,22 @@ describe("batas akun baru di layar", () => {
   });
 });
 
+describe("sinyal stok soal menipis", () => {
+  it("respons mulai diteruskan hanya bila stok menipis", () => {
+    assert.deepEqual(tafsirMulai(200, { sesiId: "s1", stokMenipis: true }), { aksi: "buka", sesiId: "s1", stokMenipis: true });
+    assert.deepEqual(tafsirMulai(200, { sesiId: "s1", stokMenipis: false }), { aksi: "buka", sesiId: "s1" });
+  });
+
+  it("pesan tampil di rekap hanya bila stok menipis; penanda dibawa lewat alamat sesi", () => {
+    const props = propsSesi([soal(1, true), soal(2, false)]);
+    const pesan = /Soal baru di subtes ini hampir habis, jadi latihan berikutnya akan mengulang soal yang pernah kamu kerjakan./;
+    assert.match(render(SESI, { ...props, stokMenipis: true }), pesan);
+    assert.doesNotMatch(render(SESI, props), pesan);
+    assert.match(readFileSync("components/latihan/PilihSubtes.tsx", "utf8"), /r\.stokMenipis \? "\?stok=menipis" : ""/);
+    assert.match(readFileSync("app/latihan/[sesiId]/page.tsx", "utf8"), /stokMenipis=\{stok === "menipis"\}/);
+  });
+});
+
 // ---- Latihan Soal di dashboard ---------------------------------------------------
 
 describe("latihan di dashboard", () => {

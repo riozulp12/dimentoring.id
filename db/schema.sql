@@ -4818,7 +4818,9 @@ CREATE OR REPLACE FUNCTION latihan_mulai(
     p_pemilik_id UUID,
     p_subtes_id UUID,
     p_jumlah INT DEFAULT 5,
-    p_batas_total INT DEFAULT NULL
+    p_batas_total INT DEFAULT NULL,
+    -- {"mudah": a, "sedang": b, "hots": c}; jumlahnya <= p_jumlah. NULL = tanpa aturan kesulitan.
+    p_komposisi JSONB DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -4835,6 +4837,19 @@ BEGIN
        OR p_subtes_id IS NULL OR p_jumlah IS NULL OR p_jumlah NOT BETWEEN 1 AND 50
        OR p_batas_total IS NULL OR p_batas_total < 0 THEN
         RETURN jsonb_build_object('status', 'input_tidak_valid');
+    END IF;
+    IF p_komposisi IS NOT NULL THEN
+        IF jsonb_typeof(p_komposisi) <> 'object' THEN
+            RETURN jsonb_build_object('status', 'input_tidak_valid');
+        END IF;
+        IF EXISTS (SELECT 1 FROM jsonb_each(p_komposisi) k
+                   WHERE k.key NOT IN ('mudah', 'sedang', 'hots') OR jsonb_typeof(k.value) <> 'number'
+                      OR (k.value #>> '{}') !~ '^[0-9]{1,2}$') THEN
+            RETURN jsonb_build_object('status', 'input_tidak_valid');
+        END IF;
+        IF (SELECT coalesce(sum(k.value::int), 0) FROM jsonb_each_text(p_komposisi) k) > p_jumlah THEN
+            RETURN jsonb_build_object('status', 'input_tidak_valid');
+        END IF;
     END IF;
 
     PERFORM pg_advisory_xact_lock(hashtextextended('latihan:' || p_pemilik_tipe || ':' || p_pemilik_id::text, 0));
@@ -4860,24 +4875,35 @@ BEGIN
         RETURN jsonb_build_object('status', 'kuota_habis', 'terpakai', v_terpakai);
     END IF;
 
-    -- (c) soal terbit acak; yang belum pernah muncul (per keluarga: revisi soal yang sama
-    --     dianggap sudah pernah) didahulukan, sisanya baru diisi dari yang pernah muncul.
-    WITH dilihat AS (
-        SELECT DISTINCT b.keluarga_id
+    -- (c) soal terbit; prioritas: belum pernah muncul -> jawaban TERAKHIR salah (atau muncul tanpa
+    --     dijawab) -> pernah dijawab benar; acak di tiap kelompok. Per keluarga: revisi soal = soal yang sama.
+    WITH riwayat AS (
+        SELECT b.keluarga_id,
+               (array_agg(j.benar ORDER BY j.dijawab_pada DESC, s.dibuat_pada DESC)
+                    FILTER (WHERE j.dijawab_pada IS NOT NULL))[1] AS benar_terakhir
         FROM latihan_sesi s
         JOIN latihan_jawaban j ON j.sesi_id = s.id
         JOIN soal_bank b ON b.id = j.soal_id
         WHERE (s.pemilik_tipe = p_pemilik_tipe AND s.pemilik_id = p_pemilik_id)
            OR (p_pemilik_tipe = 'anon' AND s.asal_anon_id = p_pemilik_id)
-    ), pilih AS (
-        SELECT b.id, (d.keluarga_id IS NOT NULL) AS pernah
+        GROUP BY b.keluarga_id
+    ), kandidat AS (
+        SELECT b.id, b.tingkat_kesulitan, random() AS acak,
+               CASE WHEN r.keluarga_id IS NULL THEN 0 WHEN r.benar_terakhir THEN 2 ELSE 1 END AS kelompok
         FROM soal_bank b
-        LEFT JOIN dilihat d ON d.keluarga_id = b.keluarga_id
+        LEFT JOIN riwayat r ON r.keluarga_id = b.keluarga_id
         WHERE b.subtes_id = p_subtes_id AND b.status = 'terpublikasi'
-        ORDER BY (d.keluarga_id IS NOT NULL), random()
+    ), bertingkat AS (
+        SELECT k.*, row_number() OVER (PARTITION BY k.tingkat_kesulitan ORDER BY k.kelompok, k.acak) AS ke
+        FROM kandidat k
+    ), pilih AS (
+        -- Jatah komposisi tiap tingkat diisi dulu; sisanya (termasuk kekurangan satu tingkat) dari
+        -- tingkat mana pun menurut prioritas. p_komposisi NULL: kunci pertama sama untuk semua soal.
+        SELECT t.id, t.kelompok FROM bertingkat t
+        ORDER BY coalesce(t.ke <= (p_komposisi->>t.tingkat_kesulitan)::int, false) DESC, t.kelompok, t.acak
         LIMIT p_jumlah
     )
-    SELECT array_agg(p.id ORDER BY random()), count(*) FILTER (WHERE NOT p.pernah)
+    SELECT array_agg(p.id ORDER BY random()), count(*) FILTER (WHERE p.kelompok = 0)
     INTO v_soal, v_baru
     FROM pilih p;
 

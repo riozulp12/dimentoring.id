@@ -6,6 +6,8 @@
 export type JawabanSiswa = { opsi: string } | { per_baris: Record<string, number> } | { rumpang: Record<string, string> };
 
 export const PESAN_STOK_KOSONG = "Soal subtes ini belum tersedia, coba subtes lain.";
+export const PESAN_STOK_MENIPIS =
+  "Soal baru di subtes ini hampir habis, jadi latihan berikutnya akan mengulang soal yang pernah kamu kerjakan.";
 export const PESAN_PUTUS = "Tidak bisa terhubung. Cek internetmu lalu coba lagi.";
 const PESAN_GAGAL = "Ada gangguan. Coba lagi sebentar, ya.";
 const PESAN_KLAIM_GAGAL = "Latihanmu sebelumnya belum tersimpan ke akun. Coba lagi, ya.";
@@ -26,7 +28,7 @@ export interface SesiBerjalan {
 }
 
 export type AksiMulai =
-  | { aksi: "buka"; sesiId: string }
+  | { aksi: "buka"; sesiId: string; stokMenipis?: true }
   | { aksi: "masuk" }
   | { aksi: "paket" }
   | { aksi: "batas_akun"; teks: string }
@@ -41,7 +43,9 @@ const daftar = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(objek) : []);
 /** Terjemahkan respons POST /api/latihan/mulai menjadi langkah berikutnya. */
 export function tafsirMulai(status: number, body: unknown): AksiMulai {
   const b = objek(body);
-  if (status === 200 && typeof b.sesiId === "string") return { aksi: "buka", sesiId: b.sesiId };
+  if (status === 200 && typeof b.sesiId === "string") {
+    return { aksi: "buka", sesiId: b.sesiId, ...(b.stokMenipis === true ? { stokMenipis: true as const } : {}) };
+  }
   if (b.kode === "kuota_habis") return { aksi: b.perluLogin === true ? "masuk" : "paket" };
   if (b.kode === "batas_pengunjung_baru") return { aksi: "masuk" };
   if (b.kode === "batas_akun_baru" && typeof b.error === "string") return { aksi: "batas_akun", teks: b.error };
