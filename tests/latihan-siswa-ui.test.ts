@@ -14,7 +14,7 @@ import { NextRequest } from "next/server";
 import { menuSidebar } from "@/components/dashboard/sidebarMenuConfig";
 import { COOKIE_ANON_LATIHAN } from "@/lib/latihan/identitas";
 import type { SoalMuatan } from "@/lib/latihan/muatan";
-import { barisIsi, buatAlurLatihan, jawabanLengkap, tafsirMulai } from "@/lib/shared/latihan/klien";
+import { barisIsi, buatAlurLatihan, jawabanLengkap, kondisiKartu, tafsirMulai } from "@/lib/shared/latihan/klien";
 import { proxy } from "@/proxy";
 
 const denganFlag = async <T>(nilai: string | undefined, jalan: () => T | Promise<T>): Promise<T> => {
@@ -50,7 +50,7 @@ function render(berkas: string, props: unknown, env: Record<string, string> = {}
 
 describe("flag mati", () => {
   const lewat = (path: string) => proxy(new NextRequest(`http://localhost${path}`));
-  const RUTE = ["/latihan", "/latihan/paket", "/latihan/00000000-0000-4000-8000-000000000001"];
+  const RUTE = ["/latihan", "/latihan/paket", "/latihan/00000000-0000-4000-8000-000000000001", "/latihan-soal", "/latihan-soal/x"];
 
   it("proxy mengalihkan semua /latihan* ke halaman 404; halaman lain tidak tersentuh", async () => {
     await denganFlag(undefined, () => {
@@ -64,7 +64,13 @@ describe("flag mati", () => {
 
   // Halaman tidak bisa diimpor di runner (kondisi react-server vs komponen klien): periksa sumbernya.
   it("setiap halaman latihan memanggil notFound() sebelum membaca apa pun", () => {
-    for (const berkas of ["app/latihan/page.tsx", "app/latihan/[sesiId]/page.tsx", "app/latihan/paket/page.tsx"]) {
+    for (const berkas of [
+      "app/latihan/page.tsx",
+      "app/latihan/[sesiId]/page.tsx",
+      "app/latihan/paket/page.tsx",
+      "app/(protected)/(siswa)/latihan-soal/page.tsx",
+      "app/(protected)/(siswa)/latihan-soal/[sesiId]/page.tsx",
+    ]) {
       const badan = readFileSync(berkas, "utf8").split("export default async function")[1] ?? "";
       const penjaga = badan.indexOf("if (!isLatihanSiswaAktif()) notFound();");
       assert.ok(penjaga >= 0 && penjaga < badan.indexOf("await "), berkas);
@@ -75,10 +81,10 @@ describe("flag mati", () => {
 
   it("menu sidebar siswa 'Latihan Soal' hanya ada bila flag menyala", () => {
     const item = (aktif: boolean) => menuSidebar("siswa", { latihanAktif: aktif }).flatMap((g) => g.items);
-    assert.ok(!item(false).some((i) => i.href === "/latihan"));
-    assert.deepEqual(item(true).filter((i) => i.href === "/latihan").map((i) => i.label), ["Latihan Soal"]);
+    assert.ok(!item(false).some((i) => i.href === "/latihan-soal"));
+    assert.deepEqual(item(true).filter((i) => i.href === "/latihan-soal").map((i) => i.label), ["Latihan Soal"]);
     for (const role of ["mentor", "admin"] as const) {
-      assert.ok(!menuSidebar(role, { latihanAktif: true }).flatMap((g) => g.items).some((i) => i.href === "/latihan"));
+      assert.ok(!menuSidebar(role, { latihanAktif: true }).flatMap((g) => g.items).some((i) => i.href === "/latihan-soal"));
     }
     assert.match(readFileSync("app/(protected)/layout.tsx", "utf8"), /latihanAktif=\{isLatihanSiswaAktif\(\)\}/);
     assert.match(readFileSync("components/dashboard/sidebar.tsx", "utf8"), /menuSidebar\(role, \{ latihanAktif \}\)/);
@@ -427,7 +433,7 @@ describe("kartu latihan di dashboard", () => {
   it("tanpa latihan berjalan: Mulai Latihan, atau ke paket bila jatah habis", () => {
     const ada = kartu(4);
     assert.match(ada, />Sisa 4 dari 7 latihan</);
-    assert.match(ada, /href="\/latihan"[^>]*>Mulai Latihan</);
+    assert.match(ada, /href="\/latihan-soal"[^>]*>Mulai Latihan</);
     const habis = kartu(0);
     assert.match(habis, /Jatah latihan gratismu sudah habis/);
     assert.match(habis, /href="\/latihan\/paket"[^>]*>Lihat Pilihan Lanjut</);
@@ -485,5 +491,127 @@ describe("sinyal stok soal menipis", () => {
     assert.doesNotMatch(render(SESI, props), pesan);
     assert.match(readFileSync("components/latihan/PilihSubtes.tsx", "utf8"), /r\.stokMenipis \? "\?stok=menipis" : ""/);
     assert.match(readFileSync("app/latihan/[sesiId]/page.tsx", "utf8"), /stokMenipis=\{stok === "menipis"\}/);
+  });
+});
+
+// ---- Latihan Soal di dashboard ---------------------------------------------------
+
+describe("latihan di dashboard", () => {
+  const dashboard = (sisa: number, subtesPernah: string[], lain: Record<string, unknown> = {}) =>
+    render(PILIH, propsPilih(sisa, true, { dashboard: { subtesPernah }, ...lain }));
+
+  it("tamu tetap di /latihan; siswa login diarahkan ke versi bersidebar, tanpa putaran", () => {
+    assert.match(readFileSync("app/latihan/page.tsx", "utf8"), /session\?\.role === "student"\) redirect\("\/latihan-soal"\)/);
+    assert.match(readFileSync("app/(protected)/(siswa)/latihan-soal/page.tsx", "utf8"), /session\.role !== "student"\) redirect\("\/latihan"\)/);
+  });
+
+  it("kartu subtes: belum pernah, masih ada jatah, jatah habis", () => {
+    const baru = dashboard(7, []);
+    assert.match(baru, /Coba gratis \(5 soal\)/);
+    assert.doesNotMatch(baru, /Latihan gratis lagi|Buka semua soal/);
+    const ada = dashboard(4, ["a"]);
+    assert.match(ada, /Latihan gratis lagi \(sisa 4\)/);
+    assert.doesNotMatch(ada, /Coba gratis|Buka semua soal/);
+    const habis = dashboard(0, ["a"]);
+    assert.match(habis, /<a[^>]*href="\/latihan\/paket"[^>]*>(?:(?!<\/a>).)*Buka semua soal/);
+    assert.doesNotMatch(habis, /Coba gratis|Latihan gratis lagi/);
+    assert.match(dashboard(0, ["a"], { berjalan: [jalan] }), /Lanjutkan →/);
+  });
+
+  it("urutan kondisi kartu; 'sudah beli' disiapkan", () => {
+    const k = (lain: Partial<Parameters<typeof kondisiKartu>[0]>) =>
+      kondisiKartu({ tersedia: true, berjalan: false, pernah: false, sisa: 3, ...lain });
+    assert.equal(k({}), "belum_pernah");
+    assert.equal(k({ pernah: true }), "sisa_kuota");
+    assert.equal(k({ sisa: 0 }), "habis");
+    assert.equal(k({ sisa: 0, sudahBeli: true }), "sudah_beli");
+    assert.equal(k({ tersedia: false }), "belum_tersedia");
+    assert.equal(k({ tersedia: false, berjalan: true, sisa: 0 }), "lanjutkan");
+  });
+
+  const HALAMAN = "app/(protected)/(siswa)/latihan-soal";
+
+  it("/latihan-soal: kartu Lanjutkan & subtes tetap, tanpa daftar riwayat, ada tombol Riwayat", () => {
+    const html = dashboard(4, ["a"], { berjalan: [jalan] });
+    assert.doesNotMatch(html, /Riwayat/);
+    assert.ok(html.indexOf("<ul") > html.indexOf("Latihanmu belum selesai"));
+    const page = readFileSync(`${HALAMAN}/page.tsx`, "utf8");
+    assert.doesNotMatch(page, /RiwayatLatihan|muatHalamanRiwayat/);
+    assert.match(page, /className="flex justify-end">\s*<Link href="\/latihan-soal\/riwayat"[^>]*>\s*<RiwayatIcon[^>]*\/>\s*Riwayat\s*<\/Link>/);
+  });
+
+  it("halaman riwayat berdiri sendiri; detail kembali ke sana", () => {
+    const page = readFileSync(`${HALAMAN}/riwayat/page.tsx`, "utf8");
+    assert.match(page, /<BackLink href="\/latihan-soal">Latihan Soal<\/BackLink>/);
+    assert.match(page, /muatHalamanRiwayat\(kuki, kepala, hal\)/);
+    assert.match(page, /session\.role !== "student"\) redirect\("\/latihan"\)/);
+    assert.match(readFileSync(`${HALAMAN}/[sesiId]/page.tsx`, "utf8"), /<BackLink href="\/latihan-soal\/riwayat">/);
+  });
+
+  it("riwayat: subtes, tanggal WIB, skor, tautan detail, pagination", () => {
+    const item = [{ sesiId: "s1", subtesNama: "Penalaran Umum", selesaiPada: "2026-12-07T18:00:00Z", benar: 4, total: 5 }];
+    const html = render("./components/latihan/RiwayatLatihan.tsx", { item, halaman: 2, jumlahHalaman: 3 });
+    assert.match(html, /Penalaran Umum/);
+    assert.match(html, /8 Desember 2026/);
+    assert.match(html, /4\/5 benar/);
+    assert.match(html, /href="\/latihan-soal\/s1"/);
+    assert.match(html, /href="\/latihan-soal\/riwayat\?hal=1"/);
+    assert.match(html, /href="\/latihan-soal\/riwayat\?hal=3"/);
+    const kosong = render("./components/latihan/RiwayatLatihan.tsx", { item: [], halaman: 1, jumlahHalaman: 1 });
+    assert.match(kosong, /Belum ada riwayat\. Kerjakan latihan pertamamu\./);
+    assert.match(kosong, /<a[^>]*href="\/latihan-soal"/);
+  });
+
+  it("layar lebar: dua kolom, panel menempel berlebar tetap; di bawah lg terlipat di atas soal", () => {
+    const html = render(SESI, propsSesi([soal(1, true), soal(2, null)]));
+    assert.match(html, /<div data-dua-kolom="true" class="[^"]*lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
+    const panel = /<nav aria-label="Daftar soal" class="([^"]*)"/.exec(html)?.[1] ?? "";
+    for (const k of ["lg:sticky", "lg:top-6", "lg:w-[300px]", "lg:self-start"]) assert.ok(panel.split(" ").includes(k), k);
+    // Terlipat di bawah lg, selalu tampil di lg.
+    assert.match(html, /<button[^>]*aria-expanded="false"[^>]*lg:hidden/);
+    assert.match(html, /<div id="[^"]*" class="hidden [^"]*lg:block/);
+    assert.match(html, /<ol class="[^"]*lg:grid-cols-5[^"]*lg:max-h-[^"]*lg:overflow-y-auto/);
+    for (const teks of ["Benar", "Salah", "Belum dikerjakan"]) assert.match(html, new RegExp(`</span>${teks}</li>`));
+    assert.ok(html.indexOf("<nav") < html.indexOf("<form"));
+    assert.match(html, /<form class="[^"]*min-w-0/);
+    assert.match(readFileSync("app/latihan/[sesiId]/page.tsx", "utf8"), /lg:has-\[\[data-dua-kolom\]\]:max-w-\[1092px\]/);
+  });
+
+  it("ketuk nomor memanggil loncat ke soal itu", () => {
+    const kode = `
+      const { KisiNomor } = await import(process.argv[1]);
+      const dipilih = [];
+      const telusuri = (el) => {
+        if (Array.isArray(el)) return el.forEach(telusuri);
+        if (!el?.props) return;
+        if (el.type === "button") el.props.onClick();
+        telusuri(el.props.children);
+      };
+      telusuri(KisiNomor({ soal: JSON.parse(process.argv[2]), posisi: 0, terkunci: false, onPilih: (ke) => dipilih.push(ke) }));
+      process.stdout.write(JSON.stringify(dipilih));
+    `;
+    const args = ["--import", "tsx", "--input-type=module", "-e", kode, "./components/latihan/PanelNomor.tsx", JSON.stringify([soal(1, true), soal(2, null), soal(3, null)])];
+    assert.equal(execFileSync(process.execPath, args, { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } }), "[0,1,2]");
+  });
+
+  it("panel nomor soal: status tiap nomor, nomor sekarang disorot, bisa dilipat", () => {
+    const html = render(SESI, propsSesi([soal(1, true), soal(2, false), soal(3, null), soal(4, null)]));
+    assert.match(html, /aria-expanded="false"/);
+    assert.match(html, /aria-label="Soal 1, benar"/);
+    assert.match(html, /aria-label="Soal 2, salah"/);
+    assert.match(html, /<button[^>]*aria-label="Soal 3, belum dikerjakan"[^>]*aria-current="step"/);
+    assert.match(html, /aria-label="Soal 4, belum dikerjakan"/);
+    assert.equal(html.match(/aria-current/g)?.length, 1);
+  });
+
+  it("rekap: soal salah bertaut ke pembahasan; slot penawaran hanya bila bendera menyala", () => {
+    const props = propsSesi([soal(1, true), soal(2, false), soal(3, false)]);
+    const mati = render(SESI, props, { NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF: "" });
+    assert.match(mati, /href="#soal-2"/);
+    assert.match(mati, /href="#soal-3"/);
+    assert.doesNotMatch(mati, /href="#soal-1"|penawaran-paket-latihan/);
+    assert.match(mati, /id="soal-2"/);
+    const nyala = render(SESI, props, { NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF: "true" });
+    assert.equal(nyala.match(/data-slot="penawaran-paket-latihan"/g)?.length, 1);
   });
 });

@@ -7,7 +7,7 @@ export default function KartuLatihan({ kuota, berjalan }: DataKartuLatihan) {
   const tujuan = berjalan
     ? { href: `/latihan/${berjalan.sesiId}`, teks: "Lanjutkan" }
     : kuota.sisa > 0
-      ? { href: "/latihan", teks: "Mulai Latihan" }
+      ? { href: "/latihan-soal", teks: "Mulai Latihan" }
       : { href: "/latihan/paket", teks: "Lihat Pilihan Lanjut" };
   const keterangan = berjalan
     ? `Latihanmu belum selesai: ${berjalan.subtes.nama}, ${berjalan.dijawab} dari ${berjalan.jumlahSoal} dijawab`

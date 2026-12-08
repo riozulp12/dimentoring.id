@@ -62,7 +62,7 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
         { icon: "dashboard", label: "Dashboard", href: "/dashboard/siswa" },
         { icon: "assessment", label: "Assessment Prediksi PTN", href: "/assessment" },
         { icon: "kelas", label: "Kelas Saya", href: "/kelas" },
-        { icon: "assessment", label: "Latihan Soal", href: "/latihan", butuhLatihan: true },
+        { icon: "assessment", label: "Latihan Soal", href: "/latihan-soal", butuhLatihan: true },
         { icon: "tryout", label: "Try Out", href: "/tryout", fiturId: "tryout" },
       ],
     },
