@@ -77,7 +77,7 @@ export default function PilihSubtes({
       setCaptchaToken(null);
       setPutaranCaptcha((n) => n + 1);
     }
-    if (r.aksi === "buka") return router.push(`/latihan/${r.sesiId}`);
+    if (r.aksi === "buka") return router.push(`/latihan/${r.sesiId}${r.stokMenipis ? "?stok=menipis" : ""}`);
     if (r.aksi === "paket") return router.push("/latihan/paket");
     if (r.aksi === "masuk") setMintaMasuk(true);
     else if (r.aksi === "kosong") setKosong({ id: s.id, teks: r.teks });

@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
-import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
+import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KOMPOSISI_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
 import { createHmac } from "node:crypto";
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { bacaTokenAnon, buatTokenAnon, COOKIE_ANON_LATIHAN, isUuid } from "@/lib/latihan/identitas";
@@ -136,7 +136,7 @@ function bangunDb(): Db {
   };
 }
 
-/** Tiruan ringkas db/add_latihan_siswa.sql. */
+/** Tiruan ringkas db/add_latihan_siswa.sql + add_latihan_pemilihan.sql (komposisi kesulitan tidak ditiru). */
 function pasangRpc() {
   const sesi = () => db.latihan_sesi;
   const milik = (s: Row, tipe: unknown, id: unknown) => s.pemilik_tipe === tipe && s.pemilik_id === id;
@@ -155,12 +155,21 @@ function pasangRpc() {
     const jalan = sesi().find((s) => milik(s, a.p_pemilik_tipe, a.p_pemilik_id) && s.subtes_id === a.p_subtes_id && s.status === "berjalan");
     if (jalan) return ok({ status: "dilanjutkan", sesi_id: jalan.id, stok_menipis: false, terpakai });
     if (terpakai >= (a.p_batas_total as number)) return ok({ status: "kuota_habis", terpakai });
-    const soal = db.soal_bank.filter((s) => s.subtes_id === a.p_subtes_id && s.status === "terpublikasi").slice(0, a.p_jumlah as number);
+    // Hasil terakhir per soal milik pemilik (baris jawaban tersimpan urut waktu).
+    const riwayat = new Map<unknown, unknown>();
+    const punya = new Set(sesi().filter((s) => milik(s, a.p_pemilik_tipe, a.p_pemilik_id)).map((s) => s.id));
+    for (const j of db.latihan_jawaban) if (punya.has(j.sesi_id)) riwayat.set(j.soal_id, j.benar);
+    const kelompok = (s: Row) => (!riwayat.has(s.id) ? 0 : riwayat.get(s.id) === true ? 2 : 1);
+    const soal = db.soal_bank
+      .filter((s) => s.subtes_id === a.p_subtes_id && s.status === "terpublikasi")
+      .sort((x, y) => kelompok(x) - kelompok(y))
+      .slice(0, a.p_jumlah as number);
+    const baru = soal.filter((s) => kelompok(s) === 0).length;
     if (soal.length === 0) return ok({ status: "soal_belum_tersedia", terpakai });
     const id = uuid(1000 + ++nomorSesi);
     sesi().push({ id, pemilik_tipe: a.p_pemilik_tipe, pemilik_id: a.p_pemilik_id, subtes_id: a.p_subtes_id, status: "berjalan", jumlah_soal: soal.length });
     soal.forEach((s, i) => db.latihan_jawaban.push({ sesi_id: id, soal_id: s.id, urutan: i + 1, jawaban: null, benar: null }));
-    return ok({ status: "dimulai", sesi_id: id, stok_menipis: soal.length < (a.p_jumlah as number), terpakai: terpakai + 1 });
+    return ok({ status: "dimulai", sesi_id: id, stok_menipis: baru < (a.p_jumlah as number), terpakai: terpakai + 1 });
   };
   fake.rpcHandlers.latihan_baca_sesi = (a) => {
     const s = sesi().find((x) => x.id === a.p_sesi_id && milik(x, a.p_pemilik_tipe, a.p_pemilik_id));
@@ -929,7 +938,11 @@ describe("migrasi (statis)", () => {
   });
 
   it("schema.sql memuat salinan migrasi yang sama", () => {
-    assert.ok(readFileSync("db/schema.sql", "utf8").replace(/\r\n/g, "\n").includes(sql));
+    // latihan_mulai sudah diganti add_latihan_pemilihan.sql; penjaga jalankan-ulang hanya ada di file migrasi.
+    const mulaiSql = (s: string) => /CREATE OR REPLACE FUNCTION latihan_mulai\([\s\S]*?\nEND \$\$;\n/.exec(s)![0];
+    const baru = readFileSync("db/add_latihan_pemilihan.sql", "utf8").replace(/\r\n/g, "\n");
+    const harap = sql.replace(/-- Dijalankan ulang di atas[\s\S]*?END \$cek\$;\n\n/, "").replace(mulaiSql(sql), () => mulaiSql(baru));
+    assert.ok(readFileSync("db/schema.sql", "utf8").replace(/\r\n/g, "\n").includes(harap));
   });
 });
 
@@ -1574,5 +1587,21 @@ describe("subtes yang boleh dilatih", () => {
     catat.mock.restore();
     assert.equal(r.status, 500);
     assert.equal(panggilan("latihan_mulai").length, 0);
+  });
+});
+
+describe("komposisi kesulitan", () => {
+  const argumen = () => panggilan("latihan_mulai").at(-1)!.args;
+
+  it("latihan gratis: tanpa komposisi, dan p_komposisi tidak dikirim (jalan juga di database lama)", async () => {
+    assert.equal(KOMPOSISI_LATIHAN.gratis, null);
+    assert.equal((await mulai(siswa)).status, 200);
+    assert.ok(!("p_komposisi" in argumen()));
+  });
+
+  it("komposisi yang diberikan diteruskan ke latihan_mulai", async () => {
+    const { mulaiLatihan } = await import("@/lib/latihan/server");
+    await mulaiLatihan({ tipe: "siswa", id: SISWA }, SUBTES_A, { mudah: 2, sedang: 2, hots: 1 });
+    assert.deepEqual(argumen().p_komposisi, { mudah: 2, sedang: 2, hots: 1 });
   });
 });

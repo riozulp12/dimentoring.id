@@ -13,6 +13,12 @@ export const KUOTA_LATIHAN = {
 
 export const SOAL_PER_LATIHAN = 5;
 
+/** Jatah soal per tingkat dalam satu latihan; jumlahnya tidak boleh melebihi SOAL_PER_LATIHAN. */
+export type KomposisiKesulitan = Partial<Record<"mudah" | "sedang" | "hots", number>>;
+
+/** null = tanpa aturan kesulitan. */
+export const KOMPOSISI_LATIHAN: { gratis: KomposisiKesulitan | null } = { gratis: null };
+
 export type TipePemilik = "anon" | "siswa";
 
 export const batasKuota = (tipe: TipePemilik): number => (tipe === "siswa" ? KUOTA_LATIHAN.TOTAL : KUOTA_LATIHAN.ANON);

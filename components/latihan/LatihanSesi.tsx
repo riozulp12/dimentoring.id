@@ -8,14 +8,22 @@ import Button from "@/components/ui/Button";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SoalMuatan } from "@/lib/latihan/muatan";
 import type { SesiMuatan } from "@/lib/latihan/server";
-import { jawabanLengkap, kirimJson, PESAN_PUTUS, type JawabanSiswa } from "@/lib/shared/latihan/klien";
+import { jawabanLengkap, kirimJson, PESAN_PUTUS, PESAN_STOK_MENIPIS, type JawabanSiswa } from "@/lib/shared/latihan/klien";
 
 const pertamaBelumDijawab = (soal: SoalMuatan[]) => soal.findIndex((s) => !s.dijawab);
 
 const lembar = (s: SoalMuatan) => ({ tipe: s.tipe, redaksi: s.redaksi, konten: s.konten });
 
 /** Satu soal per layar; sesudah soal terakhir tampil hasil. Muat ulang = lanjut dari soal yang belum dijawab. */
-export default function LatihanSesi({ sesi, tautanKonsultasi }: { sesi: SesiMuatan; tautanKonsultasi: string }) {
+export default function LatihanSesi({
+  sesi,
+  tautanKonsultasi,
+  stokMenipis = false,
+}: {
+  sesi: SesiMuatan;
+  tautanKonsultasi: string;
+  stokMenipis?: boolean;
+}) {
   const [soal, setSoal] = useState(sesi.soal);
   // -1 = layar hasil.
   const [posisi, setPosisi] = useState(() => pertamaBelumDijawab(sesi.soal));
@@ -74,6 +82,10 @@ export default function LatihanSesi({ sesi, tautanKonsultasi }: { sesi: SesiMuat
           <p className="text-4xl font-bold text-primary">{`${benar} dari ${soal.length}`}</p>
           <p className="text-sm text-black">jawabanmu benar</p>
         </div>
+
+        {stokMenipis ? (
+          <p className="rounded-[16px] border border-primary-line bg-primary-soft p-4 text-sm text-black">{PESAN_STOK_MENIPIS}</p>
+        ) : null}
 
         <ol className="flex flex-col gap-3">
           {soal.map((s) => (

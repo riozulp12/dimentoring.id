@@ -9,7 +9,13 @@ import { nilaiJawaban } from "@/lib/shared/studio-soal/nilaiJawaban";
 import type { BlokStimulus } from "@/lib/shared/studio-soal/tipe";
 import { bersihkanJawaban } from "@/lib/shared/latihan/jawaban";
 import type { SesiBerjalan, SubtesPilihan } from "@/lib/shared/latihan/klien";
-import { batasKuota, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
+import {
+  batasKuota,
+  KOMPOSISI_LATIHAN,
+  KUOTA_LATIHAN,
+  SOAL_PER_LATIHAN,
+  type KomposisiKesulitan,
+} from "@/lib/shared/latihan/kuota";
 
 /**
  * Latihan siswa di server. Tabel latihan_* hanya DITULIS lewat RPC (satu-satunya baca
@@ -183,13 +189,19 @@ export type HasilMulai =
   | { status: "kuota_habis"; kuota: { terpakai: number; batas: number } }
   | { status: "soal_belum_tersedia" };
 
-export async function mulaiLatihan(pemilik: Pemilik, subtesId: string): Promise<HasilMulai | "gagal"> {
+export async function mulaiLatihan(
+  pemilik: Pemilik,
+  subtesId: string,
+  komposisi: KomposisiKesulitan | null = KOMPOSISI_LATIHAN.gratis,
+): Promise<HasilMulai | "gagal"> {
   const batas = batasKuota(pemilik.tipe);
   const r = await rpc<{ sesi_id: string; stok_menipis: boolean; terpakai: number }>("latihan_mulai", {
     ...argPemilik(pemilik),
     p_subtes_id: subtesId,
     p_jumlah: SOAL_PER_LATIHAN,
     p_batas_total: batas,
+    // Hanya dikirim bila ada aturan: tanpa parameter ini latihan_mulai versi lama pun tetap cocok.
+    ...(komposisi ? { p_komposisi: komposisi } : {}),
   });
   if (r === "gagal") return "gagal";
   const kuota = { terpakai: r.terpakai ?? 0, batas };
