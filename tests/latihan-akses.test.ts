@@ -10,7 +10,7 @@ import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db } from "./_fakeSupabase";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { labelAkses } from "@/lib/shared/latihan/klien";
-import { akhirTanggalWib, cekPenjagaHarga, periksaIsian, type Produk } from "@/lib/shared/latihan/paket";
+import { akhirTanggalWib, cekPenjagaHarga, isianBerubah, muatIsianKartu, nilaiDariKartu, periksaIsian, type Produk } from "@/lib/shared/latihan/paket";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [ADMIN, SISWA, SISWA_B, MENTOR] = [uuid(1), uuid(2), uuid(3), uuid(4)];
@@ -119,6 +119,19 @@ describe("aturan bersama", () => {
     assert.equal(cekPenjagaHarga([...dasar, { ...produk("s", "semua", null, 100000), hargaDiskon: 80000 }]), null);
     assert.equal(cekPenjagaHarga([...dasar, produk("s", "semua", null, 100000, false)]), null);
     assert.ok(cekPenjagaHarga([produk("s", "semua", null, 1000)]));
+  });
+
+  it("kartu produk: hanya isian yang berubah dari nilai yang dimuat yang dikirim", () => {
+    const dimuat = { ...isian, hargaDiskon: 55000 };
+    assert.deepEqual(nilaiDariKartu(muatIsianKartu(dimuat)), dimuat, "muat lalu baca kembali tidak mengubah apa pun");
+    assert.deepEqual(isianBerubah(dimuat, dimuat), {}, "tanpa perubahan: tidak ada yang dikirim");
+    const sekarang = nilaiDariKartu({ ...muatIsianKartu(dimuat), hargaNormal: "65000", dijualSampai: "2099-05-01" });
+    assert.deepEqual(isianBerubah(dimuat, sekarang), { hargaNormal: 65000, dijualSampai: "2099-05-01" });
+    // Mengosongkan isian = null yang disengaja, tetap terkirim.
+    assert.deepEqual(isianBerubah(dimuat, nilaiDariKartu({ ...muatIsianKartu(dimuat), hargaDiskon: "" })), { hargaDiskon: null });
+    // Data baru (Admin lain baru menyimpan) menjadi patokan berikutnya.
+    const baru = { ...dimuat, hargaNormal: 70000 };
+    assert.deepEqual(isianBerubah(baru, nilaiDariKartu(muatIsianKartu(baru))), {});
   });
 
   it("isian produk: diskon < normal, tanggal sah, produk aktif wajib berharga & bertanggal akhir", () => {

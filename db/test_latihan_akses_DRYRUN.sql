@@ -4,7 +4,8 @@
 -- Database yang sudah memuat migrasinya: jalankan file ini saja.
 -- Sebelum COMMIT: lihat petunjuk DRY-RUN di db/add_latihan_akses.sql.
 --
--- Harapan: NOTICE "LATIHAN AKSES DRY-RUN [v1]: SEMUA SKENARIO LULUS".
+-- Harapan: NOTICE "LATIHAN AKSES DRY-RUN [v1]: SEMUA SKENARIO LULUS", lalu satu NOTICE "[v2] <kode>: LULUS" per skenario
+-- bonus kelas (F1-F7 aturan rangkaian, A1-A9 serangan); skenario yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.la_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
@@ -345,6 +346,443 @@ BEGIN
         'beri_akses cabut_akses jumlah_soal penjualan_aktif simpan_produk', 'semua perubahan tercatat');
 
     RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v1]: SEMUA SKENARIO LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= Bonus kelas per RANGKAIAN (skenario fase 1) =======================
+-- Tiap skenario satu blok sendiri, sub-transaksinya selalu dibatalkan.
+CREATE FUNCTION pg_temp.la_atur(p_e UUID, p_daftar INT, p_keluar INT DEFAULT NULL, p_alasan TEXT DEFAULT NULL)
+RETURNS VOID LANGUAGE sql AS $$
+    UPDATE enrollments SET tanggal_daftar = now() - make_interval(days => p_daftar),
+        tanggal_keluar = CASE WHEN p_keluar IS NULL THEN NULL ELSE now() - make_interval(days => p_keluar) END,
+        alasan_keluar = p_alasan
+    WHERE id = p_e;
+$$;
+
+-- Jumlah baris akses yang SAH untuk baris bonus milik pendaftaran itu (0 atau 1).
+CREATE FUNCTION pg_temp.la_hidup(p_e UUID) RETURNS TEXT LANGUAGE sql AS $$
+    SELECT count(*)::text FROM latihan_akses_berlaku((SELECT x.user_id FROM enrollments x WHERE x.id = p_e)) a
+    JOIN latihan_akses k ON k.id = a.akses_id WHERE k.enrollment_id = p_e;
+$$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID;
+BEGIN
+  -- skenario: F1 kelas A berjalan 130 hari lalu B >=7 sesi direfund: bonus B tidak hidup lewat A
+  BEGIN
+    u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 130);
+    eb := pg_temp.la_enrollment(u, 8);  PERFORM pg_temp.la_atur(eb, 2);
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(ea)->>'status', 'ok', 'bonus A tercatat');
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(eb)->>'status', 'ok', 'bonus B tercatat');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '1', 'B berjalan: bonus hidup');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'A lewat 120 hari: bonus mati');
+    PERFORM pg_temp.la_atur(eb, 2, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '0', 'B direfund: bonus B tidak hidup lewat A yang berjalan');
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_akses_berlaku(u)), '0', 'tidak ada akses tersisa');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] F1: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ex UUID; ey UUID;
+BEGIN
+  -- skenario: F2 kelas dibeli terpisah dengan 2 sesi tidak layak bonus
+  BEGIN
+    u := pg_temp.la_akun('student');
+    ex := pg_temp.la_enrollment(u, 10);
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(ex)->>'status', 'ok', 'X layak');
+    ey := pg_temp.la_enrollment(u, 2);
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(ey)->>'status', 'tidak_memenuhi', 'Y 2 sesi ditolak');
+    -- Baris bonus Y yang terlanjur ada (salah panggil) tidak boleh hidup menumpang X.
+    INSERT INTO latihan_akses (user_id, cakupan, tingkat, sumber, enrollment_id) VALUES (u, 'semua', 'reguler', 'bonus_kelas', ey);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ey), '0', 'Y tidak hidup lewat X yang berjalan');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ex), '1', 'X tetap hidup');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] F2: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID; ec UUID;
+BEGIN
+  -- skenario: F3 kelas terpisah tidak mewarisi batas 120 hari dan refund kelas lama tidak mencabut bonusnya
+  BEGIN
+    u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 130);                     -- lewat 120 hari
+    eb := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(eb, 100, 60, 'dikeluarkan_admin'); -- bonus habis 30 hari lalu
+    ec := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ec, 5);                       -- baru, berjalan
+    PERFORM latihan_beri_akses_bonus_kelas(ea); PERFORM latihan_beri_akses_bonus_kelas(eb); PERFORM latihan_beri_akses_bonus_kelas(ec);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ec), '1', 'C baru: hidup, tidak ikut batas A');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '0', 'B sudah lewat masa +30 hari: tidak diperpanjang kelas lain');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'A lewat 120 hari tetap mati walau C berjalan');
+    PERFORM pg_temp.la_atur(ea, 130, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ec), '1', 'refund A tidak mencabut bonus C');
+    -- Kelas lama yang masih dalam masa +30 hari tidak ikut tercabut oleh refund kelas terpisah.
+    PERFORM pg_temp.la_atur(eb, 100, 10, 'dikeluarkan_admin');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '1', 'B masih dalam +30 hari');
+    PERFORM pg_temp.la_atur(ec, 5, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '1', 'refund C tidak mencabut bonus B');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] F3: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID;
+BEGIN
+  -- skenario: F4 penerus 29 hari sesudah keluar sah, 31 hari tidak sah
+  BEGIN
+    -- 29 hari: penerus sah, mewarisi batas 120 hari dari kelas pertama (A mulai 125 hari lalu) -> mati.
+    u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 125, 40, 'pindah_kelas');
+    eb := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(eb, 11);
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(ea)->>'status', 'ok', 'bonus rangkaian');
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(eb)->>'status', 'sudah_ada', '29 hari: penerus sah, satu rangkaian');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', '29 hari: penerus sah, batas 120 hari dari A');
+    -- 31 hari: bukan penerus, rangkaian sendiri (hitungan 120 hari sendiri) -> hidup.
+    PERFORM pg_temp.la_atur(eb, 9);
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(eb)->>'status', 'ok', '31 hari: rangkaian sendiri, baris bonus sendiri');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '1', '31 hari: bukan penerus');
+    -- Penerus sah (29 hari) direfund: seluruh rangkaian tercabut, termasuk A yang masih dalam +30 hari.
+    PERFORM pg_temp.la_atur(ea, 60, 29, 'pindah_kelas'); PERFORM pg_temp.la_atur(eb, 0);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '1', 'A dalam +30 hari, penerus berjalan');
+    PERFORM pg_temp.la_atur(eb, 0, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'refund penerus sah mencabut A juga');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] F4: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID;
+BEGIN
+  -- skenario: F5 kelas lama keluar bukan karena pindah lalu daftar kelas lain: bukan penerus
+  BEGIN
+    u := pg_temp.la_akun('student');
+    -- Keluar biasa 'lainnya' 45 hari lalu (bonus habis 15 hari lalu), kelas B didaftar 3 hari lalu.
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 60, 45, 'lainnya');
+    eb := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(eb, 3);
+    PERFORM latihan_beri_akses_bonus_kelas(ea); PERFORM latihan_beri_akses_bonus_kelas(eb);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'A habis masa +30 hari; B tidak memperpanjangnya');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '1', 'B rangkaian sendiri');
+    -- A keluar karena refund, B kelas lain: refund A tidak menyentuh B, refund B tidak menyentuh A.
+    PERFORM pg_temp.la_atur(ea, 60, 5, 'lainnya');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '1', 'A keluar biasa 5 hari lalu: masih +30 hari');
+    PERFORM pg_temp.la_atur(eb, 3, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '1', 'refund B tidak mencabut A (bukan penerus)');
+    PERFORM pg_temp.la_atur(eb, 3);
+    PERFORM pg_temp.la_atur(ea, 60, 5, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'A direfund: mati');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(eb), '1', 'refund A tidak mencabut B (bukan penerus)');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] F5: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID;
+BEGIN
+  -- skenario: F6 pengaturan_latihan dihapus: bonus tidak membuka akses diam-diam
+  BEGIN
+    u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10);
+    PERFORM latihan_beri_akses_bonus_kelas(ea);
+    DELETE FROM pengaturan_latihan;
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM pengaturan_latihan), '0', 'baris pengaturan terhapus');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '1', 'kelas berjalan: bonus bawaan 7 sesi / 30 hari');
+    PERFORM pg_temp.la_atur(ea, 130);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'batas 120 hari tetap berlaku');
+    PERFORM pg_temp.la_atur(ea, 60, 40, 'lainnya');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'keluar 40 hari lalu: bonus tidak abadi');
+    PERFORM pg_temp.la_atur(ea, 60, 10, 'lainnya');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '1', 'keluar 10 hari lalu: masih +30 hari');
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(pg_temp.la_enrollment(u, 6))->>'status', 'tidak_memenuhi',
+        '6 sesi tetap ditolak tanpa baris pengaturan');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] F6: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID;
+BEGIN
+  -- skenario: F7 skenario lama: pindah kelas dapat bonus, refund mencabut, batas 120 hari
+  BEGIN
+    u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 60, 40, 'pindah_kelas');
+    PERFORM latihan_beri_akses_bonus_kelas(ea);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'keluar tanpa penerus: +30 hari saja');
+    eb := pg_temp.la_enrollment(u, 4); PERFORM pg_temp.la_atur(eb, 40);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '1', 'pindah kelas tetap dapat bonus');
+    PERFORM pg_temp.la_atur(eb, 40, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'refund penerus mencabut');
+    PERFORM pg_temp.la_atur(eb, 40);
+    PERFORM pg_temp.la_atur(ea, 121, 40, 'pindah_kelas');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'batas 120 hari dari kelas asal');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] F7: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= Verifikasi serang (fase 2) =======================
+CREATE FUNCTION pg_temp.la_subtes_kosong(p_nama TEXT) RETURNS UUID LANGUAGE sql AS $$
+    INSERT INTO subtes (nama, kategori) VALUES (p_nama, 'tps') RETURNING id;
+$$;
+
+DO $$
+DECLARE u UUID; e1 UUID; e2 UUID; e3 UUID; e4 UUID;
+BEGIN
+  -- skenario: A1 pindah kelas berulang 3 kali: batas 120 hari tetap dari kelas pertama
+  BEGIN
+    u := pg_temp.la_akun('student');
+    e1 := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(e1, 125, 80, 'pindah_kelas');
+    e2 := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(e2, 80, 50, 'pindah_mode');
+    e3 := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(e3, 50, 20, 'pindah_kelas');
+    e4 := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(e4, 20);
+    PERFORM latihan_beri_akses_bonus_kelas(e4);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(e4), '0', 'rantai 4 kelas, awal 125 hari lalu: mati');
+    PERFORM pg_temp.la_atur(e1, 100, 80, 'pindah_kelas');
+    PERFORM pg_temp.la_atur(e2, 80, 50, 'pindah_mode');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(e4), '1', 'rantai mulai 100 hari lalu: hidup');
+    PERFORM pg_temp.la_cek((SELECT (berakhir_pada IS NULL)::text FROM latihan_akses_berlaku(u)), 'true', 'berjalan: tanpa tanggal akhir');
+    INSERT INTO sesi_kelas (enrollment_id, nomor_sesi, tanggal_dilaksanakan, dikonfirmasi_mentor)
+    SELECT e4, n, current_date, true FROM generate_series(1, 10) n;
+    PERFORM pg_temp.la_cek((SELECT (berakhir_pada = now() + interval '20 days')::text FROM latihan_akses_berlaku(u)),
+        'true', 'selesai: akhir dipotong 120 hari dari kelas PERTAMA');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A1: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE adm UUID; u UUID; e1 UUID; s UUID; r JSONB;
+BEGIN
+  -- skenario: A2 beli kelas >=7 sesi lalu refund: bonus dicabut, akses reguler sumber lain tetap
+  BEGIN
+    adm := pg_temp.la_akun('admin'); u := pg_temp.la_akun('student'); s := pg_temp.la_subtes_kosong('DRYRUN A2');
+    r := latihan_beri_akses_admin(adm, u, NULL, 'reguler', now() + interval '30 days', 'akses admin');
+    e1 := pg_temp.la_enrollment(u, 7);
+    PERFORM latihan_beri_akses_bonus_kelas(e1);
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_akses_berlaku(u)), '2', 'admin + bonus');
+    -- refund lewat pembayaran kelas (tanpa mengisi alasan_keluar)
+    INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status)
+    SELECT u, 'kelas', kelas_id, 1000, 1000, 'refunded' FROM enrollments WHERE id = e1;
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(e1), '0', 'bonus dicabut oleh refund pembayaran kelas');
+    PERFORM pg_temp.la_cek((SELECT string_agg(sumber, ',') FROM latihan_akses_berlaku(u)), 'admin', 'akses admin tidak ikut tercabut');
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(u, s, 'reguler')::text, 'true', 'subtes tetap terbuka lewat akses admin');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A2: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID;
+BEGIN
+  -- skenario: A3 dua kelas berjalan bersamaan, satu direfund: bonus rangkaian lain tetap
+  BEGIN
+    u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 20);
+    eb := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(eb, 10);
+    PERFORM latihan_beri_akses_bonus_kelas(ea); PERFORM latihan_beri_akses_bonus_kelas(eb);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea) || pg_temp.la_hidup(eb), '11', 'keduanya hidup');
+    PERFORM pg_temp.la_atur(ea, 20, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea) || pg_temp.la_hidup(eb), '01', 'A tercabut, B tetap');
+    PERFORM pg_temp.la_atur(ea, 20); PERFORM pg_temp.la_atur(eb, 10, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea) || pg_temp.la_hidup(eb), '10', 'sebaliknya: B tercabut, A tetap');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A3: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; e1 UUID; k UUID;
+BEGIN
+  -- skenario: A4 enrollment manual Admin tanpa pembayaran: bonus tetap diberikan
+  BEGIN
+    u := pg_temp.la_akun('student');
+    e1 := pg_temp.la_enrollment(u, 10);          -- lunas, tanpa baris payments (cara Admin mendaftarkan manual)
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM payments WHERE user_id = u), '0', 'tanpa pembayaran');
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(e1)->>'status', 'ok', 'bonus diberikan');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(e1), '1', 'bonus hidup');
+    -- Pembayaran non-kelas ber-item_id sama tidak bisa dipakai menutupi/menyulut refund.
+    SELECT kelas_id INTO k FROM enrollments WHERE id = e1;
+    INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status)
+    VALUES (u, 'lainnya', k, 1000, 1000, 'refunded');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(e1), '1', 'refund pembayaran non-kelas tidak mencabut');
+    PERFORM pg_temp.la_atur(e1, 5, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(e1), '0', 'refund manual Admin (alasan_keluar) tetap mencabut');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A4: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE adm UUID; u UUID; e1 UUID; s UUID; v_bayar UUID; ra JSONB;
+BEGIN
+  -- skenario: A5 akses bonus + akses bayar tumpang tindih: akhir masing-masing benar, pencabutan satu tidak mematikan lain
+  BEGIN
+    adm := pg_temp.la_akun('admin'); u := pg_temp.la_akun('student'); s := pg_temp.la_subtes_kosong('DRYRUN A5');
+    e1 := pg_temp.la_enrollment(u, 10); PERFORM latihan_beri_akses_bonus_kelas(e1);
+    INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status)
+    VALUES (u, 'lainnya', gen_random_uuid(), 10000, 10000, 'berhasil') RETURNING id INTO v_bayar;
+    INSERT INTO latihan_akses (user_id, cakupan, subtes_id, sumber, payment_id, berakhir_pada)
+    VALUES (u, 'subtes', s, 'bayar', v_bayar, now() + interval '10 days');
+    PERFORM pg_temp.la_cek((SELECT string_agg(sumber || ':' || coalesce(to_char(berakhir_pada, 'YYYY-MM-DD'), 'NULL'), ',' ORDER BY sumber)
+        FROM latihan_akses_berlaku(u)), 'bayar:' || to_char(now() + interval '10 days', 'YYYY-MM-DD') || ',bonus_kelas:NULL',
+        'dua baris, akhir masing-masing sendiri');
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(u, s, 'reguler')::text, 'true', 'tumpang tindih: terbuka');
+    -- bayar direfund -> bonus tetap
+    UPDATE payments SET status = 'refunded' WHERE id = v_bayar;
+    PERFORM pg_temp.la_cek((SELECT string_agg(sumber, ',') FROM latihan_akses_berlaku(u)), 'bonus_kelas', 'refund bayar tidak mematikan bonus');
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(u, s, 'reguler')::text, 'true', 'masih terbuka lewat bonus');
+    -- bayar pulih, bonus dicabut Admin -> bayar tetap
+    UPDATE payments SET status = 'berhasil' WHERE id = v_bayar;
+    ra := latihan_cabut_akses(adm, (SELECT id FROM latihan_akses WHERE enrollment_id = e1), 'uji pencabutan');
+    PERFORM pg_temp.la_cek(ra->>'status', 'ok', 'cabut bonus');
+    PERFORM pg_temp.la_cek((SELECT string_agg(sumber, ',') FROM latihan_akses_berlaku(u)), 'bayar', 'pencabutan bonus tidak mematikan bayar');
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(u, s, 'reguler')::text, 'true', 'terbuka lewat bayar');
+    UPDATE payments SET status = 'refunded' WHERE id = v_bayar;
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(u, s, 'reguler')::text, 'false', 'keduanya habis: tertutup');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A5: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; e1 UUID; v_peran TEXT; v_sql TEXT; v_ditolak BOOLEAN; v_terbuka TEXT;
+BEGIN
+  -- skenario: A6 siswa (authenticated/anon) memanggil RPC bonus/akses: ditolak
+  BEGIN
+    u := pg_temp.la_akun('student'); e1 := pg_temp.la_enrollment(u, 10);
+    FOREACH v_peran IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+        FOREACH v_sql IN ARRAY ARRAY[
+            format('SELECT latihan_beri_akses_bonus_kelas(%L)', e1),
+            format('SELECT latihan_akses_berlaku(%L)', u),
+            format('SELECT akses_latihan_aktif(%L, gen_random_uuid(), ''reguler'')', u),
+            format('SELECT latihan_akhir_bonus(%L)', e1),
+            format('SELECT latihan_enrollment_sah(%L)', e1),
+            format('SELECT latihan_enrollment_direfund(%L)', e1),
+            'SELECT latihan_ambang_sesi()', 'SELECT latihan_bonus_hari()', 'SELECT latihan_bonus_maks_hari()',
+            format('SELECT latihan_beri_akses_admin(%L, %L, NULL, ''reguler'', now() + interval ''1 day'', ''x'')', u, u),
+            format('SELECT latihan_cabut_akses(%L, gen_random_uuid(), ''x'')', u),
+            format('SELECT latihan_mulai(''siswa'', %L, gen_random_uuid(), 5, 1)', u),
+            format('SELECT latihan_klaim_anon(gen_random_uuid(), %L, 1)', u),
+            format('SELECT latihan_simpan_penjualan(%L, true)', u),
+            format('SELECT latihan_simpan_jumlah_soal(%L, gen_random_uuid(), 5)', u),
+            'INSERT INTO latihan_akses (user_id, cakupan, tingkat, sumber, berakhir_pada) SELECT id, ''semua'', ''reguler'', ''admin'', now() + interval ''1 day'' FROM users LIMIT 1',
+            'UPDATE pengaturan_latihan SET ambang_sesi_bonus = 1',
+            'DELETE FROM pengaturan_latihan'] LOOP
+            BEGIN
+                EXECUTE format('SET LOCAL ROLE %I', v_peran);
+                EXECUTE v_sql;
+                RAISE EXCEPTION USING ERRCODE = 'SIDR1';
+            EXCEPTION
+                WHEN insufficient_privilege THEN v_ditolak := true;
+                WHEN SQLSTATE 'SIDR1' THEN v_ditolak := false;
+            END;
+            RESET ROLE;
+            PERFORM pg_temp.la_cek(v_ditolak::text, 'true', v_peran || ' ditolak: ' || left(v_sql, 60));
+        END LOOP;
+    END LOOP;
+    -- Setelah semua percobaan: tidak ada akses, bonus belum tercatat.
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_akses WHERE user_id = u), '0', 'tidak ada baris akses tercipta');
+    -- Setiap fungsi latihan di skema public: anon/authenticated tidak punya EXECUTE.
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND (p.proname LIKE 'latihan\_%' OR p.proname IN ('akses_latihan_aktif', 'paket_latihan_jaga_harga', 'paket_latihan_jaga_tanggal'))
+          AND (has_function_privilege('anon', p.oid, 'EXECUTE') OR has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+          AND p.proname NOT LIKE 'latihan\_siswa\_%'), '0', 'tidak ada fungsi latihan baru yang terbuka');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A6: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE adm UUID; u UUID; s UUID; e1 UUID; r JSONB;
+BEGIN
+  -- skenario: A7 latihan_mulai pemegang bonus: komposisi reguler, HOTS tidak bocor, jatah gratis utuh
+  BEGIN
+    adm := pg_temp.la_akun('admin'); u := pg_temp.la_akun('student');
+    s := pg_temp.la_subtes(adm, 'DRYRUN A7', 10);
+    e1 := pg_temp.la_enrollment(u, 10); PERFORM latihan_beri_akses_bonus_kelas(e1);
+    r := latihan_mulai('siswa', u, s, 5, 1);
+    PERFORM pg_temp.la_cek(r->>'status', 'dimulai', 'bonus: latihan dimulai');
+    PERFORM pg_temp.la_cek(pg_temp.la_isi(r->>'sesi_id'), '10/10/0 berbayar', 'reguler: mudah+sedang, tanpa hots, bertanda berbayar');
+    PERFORM pg_temp.la_cek(r->>'terpakai', '0', 'jatah gratis tidak berkurang');
+    PERFORM pg_temp.la_selesai(u);
+    PERFORM pg_temp.la_cek(latihan_mulai('siswa', u, s, 5, 1, NULL, 'hots')->>'status', 'tanpa_akses', 'bonus tidak membuka hots');
+    -- Bonus habis: jatah gratis masih utuh.
+    PERFORM pg_temp.la_atur(e1, 60, 40, 'lainnya');
+    r := latihan_mulai('siswa', u, s, 5, 1);
+    PERFORM pg_temp.la_cek(r->>'status', 'dimulai', 'sesudah bonus habis: gratis jalan');
+    PERFORM pg_temp.la_cek(split_part(pg_temp.la_isi(r->>'sesi_id'), ' ', 2), 'gratis', 'bertanda gratis');
+    PERFORM pg_temp.la_cek(r->>'terpakai', '1', 'baru sesi gratis pertama terhitung');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A7: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE adm UUID; u UUID; ea UUID; eb UUID; ec UUID; v_akses UUID;
+BEGIN
+  -- skenario: A8 satu rangkaian dua kelas >=7 sesi: satu baris bonus, pencabutan Admin tuntas
+  BEGIN
+    adm := pg_temp.la_akun('admin'); u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 60, 40, 'pindah_kelas');
+    eb := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(eb, 40);
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(ea)->>'status', 'ok', 'bonus rangkaian tercatat sekali');
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(eb)->>'status', 'sudah_ada', 'penerus satu rangkaian tidak membuat baris kedua');
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_akses WHERE user_id = u AND sumber = 'bonus_kelas'), '1', 'satu baris bonus');
+    SELECT id INTO v_akses FROM latihan_akses WHERE user_id = u AND sumber = 'bonus_kelas';
+    PERFORM pg_temp.la_cek(latihan_cabut_akses(adm, v_akses, 'uji')->>'status', 'ok', 'Admin mencabut bonus');
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_akses_berlaku(u)), '0', 'pencabutan tuntas');
+    -- Kelas lanjutan berikutnya di rangkaian yang sama tidak menghidupkan lagi bonus yang dicabut.
+    PERFORM pg_temp.la_atur(eb, 40, 5, 'pindah_mode');
+    ec := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ec, 3);
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(ec)->>'status', 'sudah_ada', 'kelas lanjutan tidak menghidupkan bonus yang dicabut');
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_akses_berlaku(u)), '0', 'tetap tertutup');
+    -- Kelas terpisah (bukan penerus) tetap berhak atas bonusnya sendiri.
+    ec := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ec, 1);
+    PERFORM pg_temp.la_atur(eb, 40, 0, 'lainnya');
+    PERFORM pg_temp.la_atur(eb, 100, 90, 'lainnya');
+    PERFORM pg_temp.la_cek(latihan_beri_akses_bonus_kelas(ec)->>'status', 'ok', 'kelas terpisah mendapat bonus sendiri');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A8: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE u UUID; ea UUID; eb UUID; ec UUID;
+BEGIN
+  -- skenario: A9 rantai A>B>C, kelas TENGAH direfund: seluruh rangkaian tercabut
+  BEGIN
+    u := pg_temp.la_akun('student');
+    ea := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ea, 70, 50, 'pindah_kelas');
+    eb := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(eb, 50, 20, 'pindah_mode');
+    ec := pg_temp.la_enrollment(u, 10); PERFORM pg_temp.la_atur(ec, 20);
+    PERFORM latihan_beri_akses_bonus_kelas(ea);
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '1', 'rantai berjalan: hidup');
+    PERFORM pg_temp.la_atur(eb, 50, 0, 'refund');
+    PERFORM pg_temp.la_cek(pg_temp.la_hidup(ea), '0', 'kelas tengah direfund: rangkaian tercabut');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A9: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;

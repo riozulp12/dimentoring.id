@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
+import { isianBerubah, muatIsianKartu, nilaiDariKartu, type IsianProduk } from "@/lib/shared/latihan/paket";
 import { ADA_PGLITE, buatDbSkema, jalankanPatch, type Pg } from "./helpers/pgliteSkema";
 
 const PATCH = "db/add_latihan_akses";
@@ -70,6 +71,46 @@ describe("akses latihan: patch di database", { skip: ADA_PGLITE ? false : "PGLIT
 
   it("DRY-RUN latihan lama tetap lulus (pemanggil lama, tanpa akses)", async () => {
     await db.exec(`BEGIN; ${baca("db/test_latihan_siswa_DRYRUN.sql")} ROLLBACK;`);
+  });
+
+  it("dua Admin, kartu sama: kartu usang tidak menimpa kolom yang tidak ia ubah (RPC asli)", async () => {
+    const adm = (await satu<{ id: string }>(
+      "INSERT INTO users (nama, email, password_hash) VALUES ('Admin uji', 'admin-uji-kartu@example.invalid', 'x') RETURNING id",
+    ))!.id;
+    await db.exec(`INSERT INTO user_roles (user_id, role_type, status) VALUES ('${adm}', 'admin', 'active')`);
+    const baca = async (id: string) =>
+      (await satu<{ harga_normal: number | null; berlaku_sampai: string | null; durasi_minimum_hari: number | null; aktif: boolean }>(
+        `SELECT harga_normal, berlaku_sampai::text, durasi_minimum_hari, aktif FROM paket_latihan_produk WHERE id = '${id}'`,
+      ))!;
+    // Sama seperti API: camelCase -> kolom, hanya kunci yang dikirim.
+    const kolom: Record<keyof IsianProduk, string> = {
+      hargaNormal: "harga_normal", hargaDiskon: "harga_diskon", berlakuSampai: "berlaku_sampai",
+      dijualSampai: "dijual_sampai", durasiMinimumHari: "durasi_minimum_hari", aktif: "aktif",
+    };
+    const kirim = async (id: string, isian: Partial<IsianProduk>) =>
+      (await satu<{ r: { status: string } }>(
+        `SELECT latihan_simpan_produk('${adm}', '${id}', '${JSON.stringify(
+          Object.fromEntries(Object.entries(isian).map(([k, v]) => [kolom[k as keyof IsianProduk], v])),
+        )}'::jsonb) AS r`,
+      ))!.r.status;
+    const ids = (await db.query<{ id: string }>("SELECT id FROM paket_latihan_produk WHERE cakupan = 'subtes' ORDER BY nama LIMIT 2")).rows;
+
+    // Kartu Admin 1 dan kartu Admin 2 memuat nilai yang sama (produk baru: kosong, nonaktif).
+    const dimuat: IsianProduk = { hargaNormal: null, hargaDiskon: null, berlakuSampai: null, dijualSampai: null, durasiMinimumHari: null, aktif: false };
+    const kartu = (isi: Partial<ReturnType<typeof muatIsianKartu>>) => ({ ...muatIsianKartu(dimuat), ...isi });
+    const admin1 = nilaiDariKartu(kartu({ hargaNormal: "50000", berlakuSampai: "2099-12-31", aktif: true }));
+    const admin2 = nilaiDariKartu(kartu({ durasiMinimumHari: "14" })); // kartu usang: hanya mengubah durasi
+
+    // Cara lama (kirim semua isian kartu): Admin 2 menghapus harga dan menonaktifkan produk Admin 1.
+    assert.equal(await kirim(ids[1].id, admin1), "ok");
+    assert.equal(await kirim(ids[1].id, admin2), "ok");
+    assert.deepEqual(await baca(ids[1].id), { harga_normal: null, berlaku_sampai: null, durasi_minimum_hari: 14, aktif: false });
+
+    // Cara baru (hanya isian yang berubah dari nilai yang dimuat): perubahan Admin 1 selamat.
+    assert.deepEqual(isianBerubah(dimuat, admin2), { durasiMinimumHari: 14 });
+    assert.equal(await kirim(ids[0].id, isianBerubah(dimuat, admin1)), "ok");
+    assert.equal(await kirim(ids[0].id, isianBerubah(dimuat, admin2)), "ok");
+    assert.deepEqual(await baca(ids[0].id), { harga_normal: 50000, berlaku_sampai: "2099-12-31", durasi_minimum_hari: 14, aktif: true });
   });
 
   it("rollback mengembalikan versi lama; patch bisa dipasang lagi", async () => {

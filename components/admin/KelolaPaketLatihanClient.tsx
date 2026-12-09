@@ -9,7 +9,16 @@ import SelectField from "@/components/ui/SelectField";
 import Toggle from "@/components/ui/Toggle";
 import { FIELD_BASE, FIELD_SIZES, fieldTone } from "@/components/ui/inputFieldStyles";
 import type { DataPaketLatihan, PemegangAkses, SubtesPaket } from "@/lib/admin/paketLatihan";
-import { cekPenjagaHarga, JUMLAH_SOAL_BAWAAN, periksaIsian, tanggalAkhirAkses, type Produk } from "@/lib/shared/latihan/paket";
+import {
+  cekPenjagaHarga,
+  isianBerubah,
+  JUMLAH_SOAL_BAWAAN,
+  muatIsianKartu,
+  nilaiDariKartu,
+  periksaIsian,
+  tanggalAkhirAkses,
+  type Produk,
+} from "@/lib/shared/latihan/paket";
 
 const KARTU = "rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 sm:px-6";
 const LABEL_SUMBER: Record<string, string> = { bayar: "Pembelian", bonus_kelas: "Bonus kelas", admin: "Diberikan Admin" };
@@ -91,24 +100,21 @@ const angka = (v: string) => (v === "" ? null : Number(v));
 const namaProduk = (p: Produk) => (p.tingkat === "hots" ? `${p.nama} (HOTS)` : p.nama);
 
 function KartuProduk({ produk, semua }: { produk: Produk; semua: Produk[] }) {
-  const [isi, setIsi] = useState({
-    hargaNormal: teks(produk.hargaNormal),
-    hargaDiskon: teks(produk.hargaDiskon),
-    berlakuSampai: teks(produk.berlakuSampai),
-    dijualSampai: teks(produk.dijualSampai),
-    durasiMinimumHari: teks(produk.durasiMinimumHari),
-    aktif: produk.aktif,
-  });
+  // Nilai yang dimuat = patokan "berubah atau tidak". Data baru (sesudah simpan + muat ulang) menyetel ulang isian
+  // dari data itu; pesan "Tersimpan." ada di useSimpan, jadi tidak ikut hilang.
+  const dimuat = muatIsianKartu(produk);
+  const kunciDimuat = JSON.stringify(dimuat);
+  const [isi, setIsi] = useState(dimuat);
+  const [kunciIsi, setKunciIsi] = useState(kunciDimuat);
+  if (kunciIsi !== kunciDimuat) {
+    setKunciIsi(kunciDimuat);
+    setIsi(dimuat);
+  }
   const { sibuk, pesan, simpan } = useSimpan();
   const ubah = (bagian: Partial<typeof isi>) => setIsi((lama) => ({ ...lama, ...bagian }));
-  const nilai = {
-    hargaNormal: angka(isi.hargaNormal),
-    hargaDiskon: angka(isi.hargaDiskon),
-    berlakuSampai: isi.berlakuSampai || null,
-    dijualSampai: isi.dijualSampai || null,
-    durasiMinimumHari: angka(isi.durasiMinimumHari),
-    aktif: isi.aktif,
-  };
+  const nilai = nilaiDariKartu(isi);
+  const berubah = isianBerubah(nilaiDariKartu(dimuat), nilai);
+  const adaPerubahan = Object.keys(berubah).length > 0;
   const cek = periksaIsian(nilai);
   const halangan = "pesan" in cek ? cek.pesan : cekPenjagaHarga(semua.map((p) => (p.id === produk.id ? { ...p, ...nilai } : p)));
 
@@ -117,7 +123,8 @@ function KartuProduk({ produk, semua }: { produk: Produk; semua: Produk[] }) {
       className={`${KARTU} flex flex-col gap-3`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!halangan) simpan({ aksi: "simpan_produk", produkId: produk.id, ...nilai });
+        // Hanya isian yang diubah dikirim: kolom lain dipertahankan database (aman bila Admin lain baru menyimpan).
+        if (!halangan && adaPerubahan) simpan({ aksi: "simpan_produk", produkId: produk.id, ...berubah });
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -146,7 +153,7 @@ function KartuProduk({ produk, semua }: { produk: Produk; semua: Produk[] }) {
       </div>
       {halangan ? <p className="text-sm text-danger">{halangan}</p> : null}
       <Pesan pesan={pesan} />
-      <Button type="submit" size="sm" className="w-full sm:w-fit" disabled={sibuk || halangan !== null}>
+      <Button type="submit" size="sm" className="w-full sm:w-fit" disabled={sibuk || halangan !== null || !adaPerubahan}>
         {sibuk ? "Menyimpan…" : "Simpan"}
       </Button>
     </form>

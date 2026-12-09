@@ -80,6 +80,49 @@ export function periksaIsian(v: unknown, tersimpan?: IsianProduk): { data: Isian
   return { data: { hargaNormal, hargaDiskon, berlakuSampai, dijualSampai, durasiMinimumHari, aktif } as IsianProduk };
 }
 
+/** Isian kartu produk di form Admin: angka dan tanggal disimpan sebagai teks input. */
+export interface IsianKartu {
+  hargaNormal: string;
+  hargaDiskon: string;
+  berlakuSampai: string;
+  dijualSampai: string;
+  durasiMinimumHari: string;
+  aktif: boolean;
+}
+
+const teksKartu = (v: number | string | null) => (v === null ? "" : String(v));
+const angkaKartu = (v: string) => (v === "" ? null : Number(v));
+
+export const muatIsianKartu = (p: IsianProduk): IsianKartu => ({
+  hargaNormal: teksKartu(p.hargaNormal),
+  hargaDiskon: teksKartu(p.hargaDiskon),
+  berlakuSampai: teksKartu(p.berlakuSampai),
+  dijualSampai: teksKartu(p.dijualSampai),
+  durasiMinimumHari: teksKartu(p.durasiMinimumHari),
+  aktif: p.aktif,
+});
+
+export const nilaiDariKartu = (i: IsianKartu): IsianProduk => ({
+  hargaNormal: angkaKartu(i.hargaNormal),
+  hargaDiskon: angkaKartu(i.hargaDiskon),
+  berlakuSampai: i.berlakuSampai || null,
+  dijualSampai: i.dijualSampai || null,
+  durasiMinimumHari: angkaKartu(i.durasiMinimumHari),
+  aktif: i.aktif,
+});
+
+/**
+ * Hanya isian yang BERBEDA dari nilai yang dimuat kartu. Isian yang tidak dikirim dipertahankan database,
+ * jadi kartu yang sudah usang tidak menimpa perubahan Admin lain pada kolom yang tidak ia ubah.
+ */
+export function isianBerubah(dimuat: IsianProduk, sekarang: IsianProduk): Partial<IsianProduk> {
+  const beda: Partial<Record<keyof IsianProduk, IsianProduk[keyof IsianProduk]>> = {};
+  for (const kunci of Object.keys(sekarang) as (keyof IsianProduk)[]) {
+    if (sekarang[kunci] !== dimuat[kunci]) beda[kunci] = sekarang[kunci];
+  }
+  return beda as Partial<IsianProduk>;
+}
+
 /** Tanggal terakhir akses masih bisa dipakai (WIB) dari batas akhir yang eksklusif. */
 export const tanggalAkhirAkses = (iso: string): string =>
   new Date(Date.parse(iso) - 1000).toLocaleDateString("id-ID", {

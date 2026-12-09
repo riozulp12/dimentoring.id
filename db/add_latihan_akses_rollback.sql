@@ -168,9 +168,13 @@ DROP FUNCTION IF EXISTS latihan_admin_sah(UUID);
 DROP FUNCTION IF EXISTS akses_latihan_aktif(UUID, UUID, TEXT);
 DROP FUNCTION IF EXISTS latihan_akses_berlaku(UUID);
 DROP FUNCTION IF EXISTS latihan_akhir_bonus(UUID);
+DROP FUNCTION IF EXISTS latihan_rangkaian(UUID);
+DROP FUNCTION IF EXISTS latihan_sambungan(UUID);
 DROP FUNCTION IF EXISTS latihan_enrollment_sah(UUID);
 DROP FUNCTION IF EXISTS latihan_enrollment_direfund(UUID);
 DROP FUNCTION IF EXISTS latihan_bonus_maks_hari();
+DROP FUNCTION IF EXISTS latihan_bonus_hari();
+DROP FUNCTION IF EXISTS latihan_ambang_sesi();
 DROP FUNCTION IF EXISTS latihan_akhir_akses(DATE, INT, TIMESTAMPTZ);
 
 DROP TABLE IF EXISTS log_paket_latihan, pengaturan_latihan_subtes, pengaturan_latihan, latihan_akses,
