@@ -10,7 +10,16 @@ import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db } from "./_fakeSupabase";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { labelAkses } from "@/lib/shared/latihan/klien";
-import { akhirTanggalWib, cekPenjagaHarga, isianBerubah, muatIsianKartu, nilaiDariKartu, periksaIsian, type Produk } from "@/lib/shared/latihan/paket";
+import {
+  akhirTanggalWib,
+  cekPenjagaHarga,
+  isianBerubah,
+  keteranganAkhirAkses,
+  muatIsianKartu,
+  nilaiDariKartu,
+  periksaIsian,
+  type Produk,
+} from "@/lib/shared/latihan/paket";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [ADMIN, SISWA, SISWA_B, MENTOR] = [uuid(1), uuid(2), uuid(3), uuid(4)];
@@ -123,10 +132,14 @@ describe("aturan bersama", () => {
 
   it("kartu produk: hanya isian yang berubah dari nilai yang dimuat yang dikirim", () => {
     const dimuat = { ...isian, hargaDiskon: 55000 };
-    assert.deepEqual(nilaiDariKartu(muatIsianKartu(dimuat)), dimuat, "muat lalu baca kembali tidak mengubah apa pun");
+    // Tanggal berakhir akses & durasi minimum tidak ada di kartu: kuncinya tidak pernah ikut terkirim.
+    assert.deepEqual(nilaiDariKartu(muatIsianKartu(dimuat)), { hargaNormal: 60000, hargaDiskon: 55000, dijualSampai: null, aktif: true });
+    assert.deepEqual(isianBerubah(dimuat, nilaiDariKartu(muatIsianKartu(dimuat))), {}, "tanpa perubahan: tidak ada yang dikirim");
     assert.deepEqual(isianBerubah(dimuat, dimuat), {}, "tanpa perubahan: tidak ada yang dikirim");
     const sekarang = nilaiDariKartu({ ...muatIsianKartu(dimuat), hargaNormal: "65000", dijualSampai: "2099-05-01" });
     assert.deepEqual(isianBerubah(dimuat, sekarang), { hargaNormal: 65000, dijualSampai: "2099-05-01" });
+    const dikirim = Object.keys(isianBerubah({ ...dimuat, berlakuSampai: null }, nilaiDariKartu({ ...muatIsianKartu(dimuat), aktif: false })));
+    assert.deepEqual(dikirim, ["aktif"], "tanggal berakhir tersimpan (juga yang kosong) tidak pernah dikirim dari kartu");
     // Mengosongkan isian = null yang disengaja, tetap terkirim.
     assert.deepEqual(isianBerubah(dimuat, nilaiDariKartu({ ...muatIsianKartu(dimuat), hargaDiskon: "" })), { hargaDiskon: null });
     // Data baru (Admin lain baru menyimpan) menjadi patokan berikutnya.
@@ -134,14 +147,13 @@ describe("aturan bersama", () => {
     assert.deepEqual(isianBerubah(baru, nilaiDariKartu(muatIsianKartu(baru))), {});
   });
 
-  it("isian produk: diskon < normal, tanggal sah, produk aktif wajib berharga & bertanggal akhir", () => {
+  it("isian produk: diskon < normal, tanggal sah, produk aktif cukup berharga (tanggal akhir opsional)", () => {
     assert.deepEqual(periksaIsian(isian), { data: isian });
     for (const salah of [
       { hargaDiskon: 60000 },
       { hargaNormal: -1 },
       { hargaNormal: 1.5 },
       { hargaNormal: null },
-      { berlakuSampai: null },
       { berlakuSampai: "2027-02-31" },
       { dijualSampai: "besok" },
       { durasiMinimumHari: 0 },
@@ -150,13 +162,23 @@ describe("aturan bersama", () => {
       assert.ok("pesan" in periksaIsian({ ...isian, ...salah }), JSON.stringify(salah));
     }
     assert.ok("data" in periksaIsian({ ...isian, hargaNormal: null, berlakuSampai: null, aktif: false }));
+    // Tanpa tanggal berakhir: produk aktif sah (akses yang dibeli tanpa batas waktu); tanpa harga tetap ditolak.
+    assert.deepEqual(periksaIsian({ ...isian, berlakuSampai: null }), { data: { ...isian, berlakuSampai: null } });
+    assert.deepEqual(periksaIsian({ hargaNormal: 15000, aktif: true }), {
+      data: { hargaNormal: 15000, hargaDiskon: null, berlakuSampai: null, dijualSampai: null, durasiMinimumHari: null, aktif: true },
+    });
+    const tanpaHarga = periksaIsian({ aktif: true });
+    assert.ok("pesan" in tanpaHarga);
+    assert.doesNotMatch(tanpaHarga.pesan, /tanggal/i, "pesan tidak lagi meminta tanggal berakhir");
   });
 
   it("isian yang tidak dikirim memakai nilai tersimpan; null eksplisit menghapus", () => {
     const tersimpan = { ...isian, hargaDiskon: 50000, durasiMinimumHari: 14 };
     assert.deepEqual(periksaIsian({ hargaNormal: 70000 }, tersimpan), { data: { ...tersimpan, hargaNormal: 70000 } });
     assert.deepEqual(periksaIsian({ hargaDiskon: null }, tersimpan), { data: { ...tersimpan, hargaDiskon: null } });
-    assert.ok("pesan" in periksaIsian({ berlakuSampai: null }, tersimpan));
+    // null eksplisit pada tanggal berakhir menghapusnya; produk aktif tetap sah tanpa tanggal.
+    assert.deepEqual(periksaIsian({ berlakuSampai: null }, tersimpan), { data: { ...tersimpan, berlakuSampai: null } });
+    assert.ok("pesan" in periksaIsian({ hargaNormal: null }, tersimpan));
   });
 
   it("produk aktif tidak boleh bertanggal akhir lampau (WIB); nonaktif boleh", () => {
@@ -166,12 +188,27 @@ describe("aturan bersama", () => {
     assert.match(hasil.pesan, /sudah lewat/);
     assert.ok("data" in periksaIsian({ ...isian, berlakuSampai: wib(0) }));
     assert.ok("data" in periksaIsian({ ...isian, berlakuSampai: wib(-1), aktif: false }));
+    // Tanggal lampau yang SUDAH tersimpan juga menghalangi aktivasi, kecuali dikosongkan.
+    const lama = { ...isian, berlakuSampai: wib(-3), aktif: false };
+    assert.ok("pesan" in periksaIsian({ aktif: true }, lama));
+    assert.ok("data" in periksaIsian({ aktif: true, berlakuSampai: null }, lama));
   });
 
   it("tanggal akhir = akhir hari WIB; label akses", () => {
     assert.equal(akhirTanggalWib("2027-01-31"), "2027-01-31T17:00:00.000Z");
     assert.equal(labelAkses("2027-01-31T17:00:00+00:00"), "Akses sampai 31 Januari 2027");
     assert.equal(labelAkses(null), "Akses selama kelasmu berjalan");
+    assert.equal(labelAkses(null, true), "Akses tanpa batas waktu");
+    assert.equal(labelAkses("2027-01-31T17:00:00+00:00", true), "Akses tanpa batas waktu");
+  });
+
+  it("keterangan akhir akses sadar-sumber: NULL berarti lain pada bayar, bonus kelas, dan admin", () => {
+    assert.equal(keteranganAkhirAkses("bayar", null), "tanpa batas waktu");
+    assert.equal(keteranganAkhirAkses("bonus_kelas", null), "mengikuti kelas");
+    assert.equal(keteranganAkhirAkses("bayar", "2027-01-31T17:00:00+00:00"), "sampai 31 Januari 2027");
+    assert.equal(keteranganAkhirAkses("admin", "2027-01-31T17:00:00+00:00"), "sampai 31 Januari 2027");
+    assert.equal(keteranganAkhirAkses("bonus_kelas", "2027-01-31T17:00:00+00:00"), "sampai 31 Januari 2027");
+    assert.doesNotMatch(keteranganAkhirAkses("admin", null), /tanpa batas|mengikuti kelas/, "admin tidak pernah tanpa batas");
   });
 });
 
@@ -196,6 +233,10 @@ describe("API admin paket latihan", () => {
     // Hanya isian yang dikirim yang diteruskan: sisanya dipertahankan database.
     assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, hargaNormal: 65000 })).status, 200);
     assert.deepEqual(fake.rpcLog.pop()!.args.p_data, { harga_normal: 65000 });
+    // Aktif tanpa tanggal berakhir: boleh, dan yang diteruskan hanya yang dikirim (tanggal tersimpan tidak disentuh).
+    (db.paket_latihan_produk.find((p) => p.id === P_A) as Record<string, unknown>).berlaku_sampai = null;
+    assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, aktif: true, hargaNormal: 45000 })).status, 200);
+    assert.deepEqual(fake.rpcLog.pop()!.args.p_data, { harga_normal: 45000, aktif: true });
     const tolak = await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian, hargaNormal: 30000 });
     assert.equal(tolak.status, 409);
     assert.match(tolak.body.error!, /lebih murah/);
@@ -316,21 +357,62 @@ describe("akses di kartu siswa", () => {
 
   it("hanya akses milik siswa yang login; gabungan memakai tanggal paling lambat", async () => {
     db.user_roles.push({ user_id: SISWA_B, role_type: "student", status: "active" });
-    const baris = (cakupan: string, subtes_id: string | null, berakhir_pada: string | null) => ({ cakupan, subtes_id, berakhir_pada });
+    const baris = (cakupan: string, subtes_id: string | null, berakhir_pada: string | null, sumber = "admin") => ({
+      cakupan,
+      subtes_id,
+      sumber,
+      berakhir_pada,
+    });
     fake.rpcHandlers.latihan_akses_berlaku = (a) => ({
       data:
         a.p_user_id === SISWA
-          ? [baris("subtes", SUBTES_A, "2027-02-01T00:00:00Z"), baris("subtes", SUBTES_A, "2027-05-01T00:00:00Z"), baris("semua", null, null)]
+          ? [
+              baris("subtes", SUBTES_A, "2027-02-01T00:00:00Z"),
+              baris("subtes", SUBTES_A, "2027-05-01T00:00:00Z", "bayar"),
+              baris("semua", null, null, "bonus_kelas"),
+            ]
           : [],
       error: null,
     });
     assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA), SUBTES), {
-      [SUBTES_A]: { sampai: "2027-05-01T00:00:00Z" },
-      [SUBTES_B]: { sampai: null },
+      [SUBTES_A]: { sampai: "2027-05-01T00:00:00Z", tanpaBatas: false },
+      [SUBTES_B]: { sampai: null, tanpaBatas: false },
     });
     assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA_B), SUBTES), {});
     assert.deepEqual(await halaman.muatAksesKartu(kuki(MENTOR, "mentor"), SUBTES), {});
     assert.deepEqual(await halaman.muatAksesKartu(kuki(null), SUBTES), {});
+  });
+
+  it("NULL berarti lain per sumber: bayar tanpa tanggal = tanpa batas dan mengalahkan yang bertanggal; bonus = mengikuti kelas", async () => {
+    const baris = (cakupan: string, subtes_id: string | null, sumber: string, berakhir_pada: string | null) => ({
+      cakupan,
+      subtes_id,
+      sumber,
+      berakhir_pada,
+    });
+    const pakai = (data: unknown[]) => {
+      fake.rpcHandlers.latihan_akses_berlaku = () => ({ data, error: null });
+      return halaman.muatAksesKartu(kuki(SISWA), SUBTES);
+    };
+    // Tanpa batas (bayar, subtes A) + bonus kelas (semua, NULL) + admin bertanggal: A tanpa batas, B mengikuti kelas.
+    assert.deepEqual(
+      await pakai([
+        baris("subtes", SUBTES_A, "bayar", null),
+        baris("semua", null, "bonus_kelas", null),
+        baris("subtes", SUBTES_A, "admin", "2027-05-01T00:00:00Z"),
+      ]),
+      { [SUBTES_A]: { sampai: "2027-05-01T00:00:00Z", tanpaBatas: true }, [SUBTES_B]: { sampai: null, tanpaBatas: false } },
+    );
+    // Hanya bonus NULL: bukan tanpa batas.
+    assert.deepEqual(await pakai([baris("semua", null, "bonus_kelas", null)]), {
+      [SUBTES_A]: { sampai: null, tanpaBatas: false },
+      [SUBTES_B]: { sampai: null, tanpaBatas: false },
+    });
+    // Akses bayar bertanggal bukan tanpa batas.
+    assert.deepEqual(await pakai([baris("subtes", SUBTES_B, "bayar", "2027-05-01T00:00:00Z")]), {
+      [SUBTES_B]: { sampai: "2027-05-01T00:00:00Z", tanpaBatas: false },
+    });
+    assert.equal(labelAkses(null, true), "Akses tanpa batas waktu");
   });
 
   it("database belum dimigrasi atau galat: tanpa akses, halaman tetap jalan", async () => {

@@ -49,7 +49,7 @@ export interface PemegangAkses {
   cakupan: string;
   tingkat: string;
   sumber: string;
-  /** null = bonus kelas (akhirnya mengikuti kelas). */
+  /** null: sumber bayar = tanpa batas waktu; bonus_kelas = mengikuti kelas. Tampilkan lewat keteranganAkhirAkses. */
   berakhirPada: string | null;
   status: "aktif" | "berakhir" | "dicabut" | "tidak_berlaku";
   alasanCabut: string | null;

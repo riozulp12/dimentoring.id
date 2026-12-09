@@ -311,8 +311,11 @@ BEGIN
     END;
     PERFORM pg_temp.la_cek(v_ditolak::text, 'true', 'UPDATE langsung juga ditolak');
     PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"nama":"DRYRUN"}')->>'status', 'tidak_berubah', 'simpan idempoten');
-    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"berlaku_sampai":null}')->>'status',
-        'input_tidak_valid', 'aktif wajib punya tanggal berakhir');
+    -- Sejak db/add_latihan_akses_selamanya.sql tanggal berakhir opsional (sebelumnya 'input_tidak_valid').
+    -- Hasil diterima salah satunya; tanggal dipulihkan langsung supaya pemeriksaan berikutnya tidak terpengaruh.
+    PERFORM pg_temp.la_cek((latihan_simpan_produk(adm, p1, v_data || '{"berlaku_sampai":null}')->>'status') IN ('input_tidak_valid', 'ok')::text,
+        'true', 'aktif tanpa tanggal: ditolak (aturan lama) atau diterima (aturan selamanya)');
+    UPDATE paket_latihan_produk SET berlaku_sampai = current_date + 200 WHERE id = p1;
     -- Kunci yang tidak dikirim tidak menghapus nilai tersimpan.
     PERFORM latihan_simpan_produk(adm, p1, '{"durasi_minimum_hari":14}');
     PERFORM pg_temp.la_cek((SELECT format('%s %s %s %s', harga_normal, berlaku_sampai = current_date + 200, durasi_minimum_hari, aktif)

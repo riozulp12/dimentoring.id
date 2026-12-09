@@ -48,7 +48,7 @@ export function tanggalSah(v: unknown): v is string {
 }
 
 export const PESAN_TANGGAL_LAMPAU =
-  "Tanggal berakhir akses sudah lewat. Ganti tanggalnya, atau simpan produk ini dalam keadaan nonaktif.";
+  "Tanggal berakhir akses yang tersimpan sudah lewat. Jadikan produk ini tanpa batas waktu, atau simpan dalam keadaan nonaktif.";
 
 const hariIniWib = (): string => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -73,20 +73,20 @@ export function periksaIsian(v: unknown, tersimpan?: IsianProduk): { data: Isian
   if (dijualSampai !== null && !tanggalSah(dijualSampai)) return { pesan: "Tanggal penjualan ditutup tidak valid." };
   if (durasiMinimumHari !== null && !bulatAntara(durasiMinimumHari, 1, 3650)) return { pesan: "Durasi minimum diisi 1 sampai 3650 hari." };
   if (typeof aktif !== "boolean") return { pesan: "Status aktif tidak valid." };
-  if (aktif && (hargaNormal === null || berlakuSampai === null)) {
-    return { pesan: "Produk aktif wajib punya harga normal dan tanggal berakhir akses." };
-  }
-  if (aktif && (berlakuSampai as string) < hariIniWib()) return { pesan: PESAN_TANGGAL_LAMPAU };
+  // Tanggal berakhir akses OPSIONAL: tanpa tanggal = akses yang dibeli tanpa batas waktu. Aktif hanya butuh harga normal.
+  if (aktif && hargaNormal === null) return { pesan: "Produk aktif wajib punya harga normal." };
+  if (aktif && berlakuSampai !== null && (berlakuSampai as string) < hariIniWib()) return { pesan: PESAN_TANGGAL_LAMPAU };
   return { data: { hargaNormal, hargaDiskon, berlakuSampai, dijualSampai, durasiMinimumHari, aktif } as IsianProduk };
 }
 
-/** Isian kartu produk di form Admin: angka dan tanggal disimpan sebagai teks input. */
+/**
+ * Isian kartu produk di form Admin: angka dan tanggal disimpan sebagai teks input. Tanggal berakhir akses dan durasi
+ * minimum SENGAJA tidak ada di sini (dihapus dari UI): kunci itu tidak pernah dikirim, jadi nilai tersimpan tetap.
+ */
 export interface IsianKartu {
   hargaNormal: string;
   hargaDiskon: string;
-  berlakuSampai: string;
   dijualSampai: string;
-  durasiMinimumHari: string;
   aktif: boolean;
 }
 
@@ -96,18 +96,16 @@ const angkaKartu = (v: string) => (v === "" ? null : Number(v));
 export const muatIsianKartu = (p: IsianProduk): IsianKartu => ({
   hargaNormal: teksKartu(p.hargaNormal),
   hargaDiskon: teksKartu(p.hargaDiskon),
-  berlakuSampai: teksKartu(p.berlakuSampai),
   dijualSampai: teksKartu(p.dijualSampai),
-  durasiMinimumHari: teksKartu(p.durasiMinimumHari),
   aktif: p.aktif,
 });
 
-export const nilaiDariKartu = (i: IsianKartu): IsianProduk => ({
+export type IsianDiedit = Pick<IsianProduk, "hargaNormal" | "hargaDiskon" | "dijualSampai" | "aktif">;
+
+export const nilaiDariKartu = (i: IsianKartu): IsianDiedit => ({
   hargaNormal: angkaKartu(i.hargaNormal),
   hargaDiskon: angkaKartu(i.hargaDiskon),
-  berlakuSampai: i.berlakuSampai || null,
   dijualSampai: i.dijualSampai || null,
-  durasiMinimumHari: angkaKartu(i.durasiMinimumHari),
   aktif: i.aktif,
 });
 
@@ -115,10 +113,11 @@ export const nilaiDariKartu = (i: IsianKartu): IsianProduk => ({
  * Hanya isian yang BERBEDA dari nilai yang dimuat kartu. Isian yang tidak dikirim dipertahankan database,
  * jadi kartu yang sudah usang tidak menimpa perubahan Admin lain pada kolom yang tidak ia ubah.
  */
-export function isianBerubah(dimuat: IsianProduk, sekarang: IsianProduk): Partial<IsianProduk> {
+export function isianBerubah(dimuat: Partial<IsianProduk>, sekarang: Partial<IsianProduk>): Partial<IsianProduk> {
   const beda: Partial<Record<keyof IsianProduk, IsianProduk[keyof IsianProduk]>> = {};
+  // Hanya kunci yang ADA di `sekarang` yang dibandingkan: kunci yang tidak disentuh form tidak pernah ikut terkirim.
   for (const kunci of Object.keys(sekarang) as (keyof IsianProduk)[]) {
-    if (sekarang[kunci] !== dimuat[kunci]) beda[kunci] = sekarang[kunci];
+    if (sekarang[kunci] !== dimuat[kunci]) beda[kunci] = sekarang[kunci] as IsianProduk[keyof IsianProduk];
   }
   return beda as Partial<IsianProduk>;
 }
@@ -156,8 +155,8 @@ export function susunPesanSimpan(hasil: HasilLangkah[]): { teks: string; gagal: 
 export function langkahSimpanKartu(a: {
   produkId: string;
   subtesId: string | null;
-  dimuat: IsianProduk;
-  sekarang: IsianProduk;
+  dimuat: Partial<IsianProduk>;
+  sekarang: Partial<IsianProduk>;
   /** false untuk kartu semua subtes: tidak punya isian jumlah soal. */
   punyaJumlah: boolean;
   jumlahDimuat: number | null;
@@ -184,7 +183,7 @@ export async function jalankanLangkah(
   return hasil;
 }
 
-const tanggalPendek = (iso: string): string =>
+export const tanggalPendek = (iso: string): string =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** Ringkasan satu baris di judul kartu produk, mis. "Rp50.000 | akses s.d. 31 Jan 2027 | 20 soal". */
@@ -193,7 +192,7 @@ export function ringkasanProduk(p: Produk, jumlahSoal: number | null): string {
   if (harga === null && p.berlakuSampai === null) return "Belum diatur";
   const bagian = [
     harga === null ? null : formatRupiah(harga),
-    p.berlakuSampai === null ? null : `akses s.d. ${tanggalPendek(p.berlakuSampai)}`,
+    p.berlakuSampai === null ? "tanpa batas waktu" : `akses s.d. ${tanggalPendek(p.berlakuSampai)}`,
     p.cakupan === "subtes" ? `${jumlahSoal ?? JUMLAH_SOAL_BAWAAN} soal` : null,
   ];
   return bagian.filter(Boolean).join(" | ");
@@ -207,6 +206,17 @@ export const tanggalAkhirAkses = (iso: string): string =>
     year: "numeric",
     timeZone: "Asia/Jakarta",
   });
+
+/**
+ * Keterangan akhir satu baris akses (daftar Admin). NULL berarti lain menurut SUMBER (lihat add_latihan_akses_selamanya.sql):
+ * bayar = tanpa batas waktu, bonus_kelas = mengikuti kelas, admin = selalu bertanggal.
+ */
+export function keteranganAkhirAkses(sumber: string, berakhirPada: string | null): string {
+  if (berakhirPada) return `sampai ${tanggalAkhirAkses(berakhirPada)}`;
+  if (sumber === "bayar") return "tanpa batas waktu";
+  if (sumber === "bonus_kelas") return "mengikuti kelas";
+  return "tanggal tidak diketahui";
+}
 
 /** Akhir hari tanggal itu menurut WIB (batas eksklusif, sama dengan latihan_akhir_akses). */
 export const akhirTanggalWib = (tanggal: string): string =>

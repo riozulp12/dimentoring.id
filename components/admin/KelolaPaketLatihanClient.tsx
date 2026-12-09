@@ -18,7 +18,8 @@ import {
   ringkasanProduk,
   selaraskanIsian,
   susunPesanSimpan,
-  tanggalAkhirAkses,
+  keteranganAkhirAkses,
+  tanggalPendek,
   type HasilLangkah,
   type Produk,
 } from "@/lib/shared/latihan/paket";
@@ -217,13 +218,17 @@ function KartuProduk({
   }
   const { sibuk, pesan, simpanLangkah } = useSimpan();
   const ubah = (bagian: Partial<typeof isi>) => setIsi((lama) => ({ ...lama, ...bagian }));
+  // Tanggal berakhir akses tidak diisi dari kartu dan tidak ikut terkirim, sehingga nilai tersimpan tetap. Satu-satunya
+  // pengecualian: produk lama yang MASIH bertanggal boleh dijadikan tanpa batas waktu (kirim null) lewat kotak centang.
+  const [lepasTanggal, setLepasTanggal] = useState(false);
+  const lepas = lepasTanggal && produk.berlakuSampai !== null;
 
-  const nilai = nilaiDariKartu(isi);
+  const nilai = { ...nilaiDariKartu(isi), ...(lepas ? { berlakuSampai: null } : {}) };
   const jumlahBaru = angka(isi.jumlahSoal);
   const langkah = langkahSimpanKartu({
     produkId: produk.id,
     subtesId: produk.subtesId,
-    dimuat: nilaiDariKartu(dimuat),
+    dimuat: produk,
     sekarang: nilai,
     punyaJumlah,
     jumlahDimuat,
@@ -233,7 +238,7 @@ function KartuProduk({
   const jumlahBerubah = langkah.some((l) => l.isi.aksi === "jumlah_soal");
   const adaPerubahan = langkah.length > 0;
 
-  const cek = periksaIsian(nilai);
+  const cek = periksaIsian(nilai, produk);
   const halanganProduk = !produkBerubah
     ? null
     : "pesan" in cek
@@ -279,7 +284,17 @@ function KartuProduk({
         <div className="flex items-center gap-2 text-sm text-black">
           <Toggle checked={isi.aktif} onChange={() => ubah({ aktif: !isi.aktif })} label={`Aktifkan ${namaProduk(produk)}`} />
           {isi.aktif ? "Aktif" : "Nonaktif"}
+          <span className="text-xs text-muted">Aktif cukup dengan harga normal. Akses yang dibeli berlaku tanpa batas waktu.</span>
         </div>
+        {produk.berlakuSampai !== null ? (
+          <label className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <input type="checkbox" checked={lepasTanggal} onChange={(e) => setLepasTanggal(e.target.checked)} />
+            <span>
+              Produk ini masih dibatasi sampai {tanggalPendek(produk.berlakuSampai)} (pengaturan lama).{" "}
+              <span className="text-black">Jadikan tanpa batas waktu.</span>
+            </span>
+          </label>
+        ) : null}
         <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           <Angka label="Harga normal (Rp)" nilai={isi.hargaNormal} onUbah={(v) => ubah({ hargaNormal: v })} />
           <Angka
@@ -303,22 +318,10 @@ function KartuProduk({
             </div>
           )}
           <Tanggal
-            label="Akses berakhir pada"
-            bantu="Tanggal terakhir pembeli bisa berlatih (sama untuk semua pembeli)."
-            nilai={isi.berlakuSampai}
-            onUbah={(v) => ubah({ berlakuSampai: v })}
-          />
-          <Tanggal
             label="Penjualan ditutup (opsional)"
             bantu="Setelah tanggal ini paket tidak bisa dibeli. Kosong = dijual selama aktif."
             nilai={isi.dijualSampai}
             onUbah={(v) => ubah({ dijualSampai: v })}
-          />
-          <Angka
-            label="Jaminan akses minimum (hari)"
-            bantu="Pembeli minimal mendapat akses sekian hari sejak membeli, walau tanggal berakhir lebih dekat. Kosong = ikut tanggal berakhir."
-            nilai={isi.durasiMinimumHari}
-            onUbah={(v) => ubah({ durasiMinimumHari: v })}
           />
         </div>
         {halangan ? <p className="text-sm text-danger">{halangan}</p> : null}
@@ -546,7 +549,7 @@ export default function KelolaPaketLatihanClient({
                     </p>
                     <p className="text-xs text-muted">
                       {`${a.cakupan}${a.tingkat === "hots" ? " (HOTS)" : ""} · ${LABEL_SUMBER[a.sumber] ?? a.sumber} · ${LABEL_STATUS[a.status]} · ${
-                        a.berakhirPada ? `sampai ${tanggalAkhirAkses(a.berakhirPada)}` : "mengikuti kelas"
+                        keteranganAkhirAkses(a.sumber, a.berakhirPada)
                       }${a.alasanCabut ? ` · ${a.alasanCabut}` : ""}`}
                     </p>
                   </div>

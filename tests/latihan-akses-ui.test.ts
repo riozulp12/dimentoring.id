@@ -7,6 +7,7 @@
 import "./helpers/envSupabaseUji";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   jalankanLangkah,
@@ -44,11 +45,13 @@ const P_SEMUA = "33333333-3333-4333-8333-333333333333";
 const isian: IsianProduk = { hargaNormal: 50000, hargaDiskon: null, berlakuSampai: "2099-12-31", dijualSampai: null, durasiMinimumHari: null, aktif: true };
 const produkSubtes: Produk = { ...isian, id: P_SUBTES, nama: "Latihan Penalaran Umum", cakupan: "subtes", subtesId: S1, tingkat: "reguler" };
 const produkSemua: Produk = { ...isian, id: P_SEMUA, nama: "Latihan Semua Subtes", cakupan: "semua", subtesId: null, tingkat: "reguler", hargaNormal: 89000, aktif: false };
-const data = (p: Produk[] = [produkSubtes, produkSemua]) => ({
+// Produk tanpa tanggal berakhir: akses yang dibeli tanpa batas waktu.
+const tanpaTanggal = (p: Produk): Produk => ({ ...p, berlakuSampai: null });
+const data = (p: Produk[] = [produkSubtes, produkSemua], akses: unknown[] = []) => ({
   produk: p,
   penjualanAktif: false,
   subtes: [{ id: S1, nama: "Penalaran Umum", jumlahSoalPaket: 30, terbit: { mudah: 40, sedang: 40, hots: 40 } }],
-  akses: [],
+  akses,
 });
 
 /** Potongan HTML isi satu bagian dropdown. */
@@ -84,16 +87,25 @@ describe("menu paket latihan: dropdown dan isi kartu", () => {
     assert.equal(ringkasanProduk({ ...produkSubtes, hargaDiskon: 40000 }, null), "Rp40.000 | akses s.d. 31 Des 2099 | 20 soal");
   });
 
+  it("produk tanpa tanggal berakhir: ringkasan 'tanpa batas waktu' (juga di judul kartu)", () => {
+    const p = tanpaTanggal({ ...produkSubtes, hargaNormal: 15000 });
+    assert.equal(ringkasanProduk(p, 20), "Rp15.000 | tanpa batas waktu | 20 soal");
+    assert.equal(ringkasanProduk(tanpaTanggal(produkSemua), null), "Rp89.000 | tanpa batas waktu");
+    const html = render({ data: data([p, tanpaTanggal(produkSemua)]) });
+    assert.match(html, /Latihan Penalaran Umum[\s\S]{0,200}Aktif[\s\S]{0,200}Rp15\.000 \| tanpa batas waktu \| 30 soal/);
+    assert.doesNotMatch(html, /akses s\.d\./);
+  });
+
   it("kartu subtes memuat isian jumlah soal (nilai tersimpan); kartu semua subtes tidak, hanya teks bantu", () => {
     const html = render({ data: data() });
     const subtes = isiBagian(html, `produk-${P_SUBTES}`);
     const semua = isiBagian(html, `produk-${P_SEMUA}`);
     assert.match(subtes, /Jumlah soal per latihan[\s\S]*?value="30"/);
     assert.match(subtes, /Jumlah soal yang diterima pembeli tiap kali memulai latihan di subtes ini\./);
-    assert.equal(subtes.match(/inputMode="numeric"/g)?.length, 4);
+    assert.equal(subtes.match(/inputMode="numeric"/g)?.length, 3, "harga normal, harga diskon, jumlah soal");
     assert.doesNotMatch(semua, /Jumlah soal yang diterima pembeli/);
     assert.match(semua, /Memakai jumlah soal tiap subtes\./);
-    assert.equal(semua.match(/inputMode="numeric"/g)?.length, 3);
+    assert.equal(semua.match(/inputMode="numeric"/g)?.length, 2, "harga normal, harga diskon");
   });
 
   it("bagian 'Jumlah soal per paket' terpisah sudah tidak ada", () => {
@@ -102,14 +114,55 @@ describe("menu paket latihan: dropdown dan isi kartu", () => {
     assert.equal(html.match(/Jumlah soal per latihan/g)?.length, 2, "sekali di kartu subtes, sekali di kartu semua (teks bantu)");
   });
 
-  it("label dan teks bantu sesuai perilaku nyata (jaminan minimum = minimal N hari sejak beli)", () => {
+  it("isian 'Akses berakhir pada' dan 'Jaminan akses minimum' dihapus; 'Penjualan ditutup (opsional)' dipertahankan", () => {
     const html = render({ data: data() });
-    assert.match(html, /Akses berakhir pada/);
-    assert.match(html, /Tanggal terakhir pembeli bisa berlatih \(sama untuk semua pembeli\)\./);
+    // (Formulir "Beri akses" memang memakai "Akses berakhir pada": itu akses manual Admin yang tetap bertanggal.)
+    assert.doesNotMatch(html, /Jaminan akses minimum/);
+    assert.doesNotMatch(html, /minimal mendapat akses sekian hari/);
+    for (const id of [P_SUBTES, P_SEMUA]) {
+      const kartu = isiBagian(html, `produk-${id}`);
+      assert.doesNotMatch(kartu, /Akses berakhir pada|Jaminan akses minimum/);
+      assert.match(kartu, /Penjualan ditutup \(opsional\)/);
+      assert.equal(kartu.match(/type="date"/g)?.length, 1, "hanya satu isian tanggal: penjualan ditutup");
+      assert.match(kartu, /Aktif cukup dengan harga normal\. Akses yang dibeli berlaku tanpa batas waktu\./);
+    }
     assert.match(html, /Setelah tanggal ini paket tidak bisa dibeli\. Kosong = dijual selama aktif\./);
-    assert.match(html, /Jaminan akses minimum \(hari\)/);
-    assert.match(html, /minimal mendapat akses sekian hari sejak membeli, walau tanggal berakhir lebih dekat/);
     assert.match(html, /Kosong = tanpa diskon\./);
+  });
+
+  it("produk lama yang masih bertanggal: ada kotak centang 'jadikan tanpa batas waktu'; produk tanpa tanggal tidak", () => {
+    const html = render({ data: data([produkSubtes, tanpaTanggal(produkSemua)]) });
+    const bertanggal = isiBagian(html, `produk-${P_SUBTES}`);
+    assert.match(bertanggal, /masih dibatasi sampai 31 Des 2099 \(pengaturan lama\)/);
+    assert.match(bertanggal, /type="checkbox"/);
+    assert.match(bertanggal, /Jadikan tanpa batas waktu\./);
+    assert.doesNotMatch(isiBagian(html, `produk-${P_SEMUA}`), /masih dibatasi|type="checkbox"/);
+  });
+
+  it("daftar pemegang akses sadar-sumber: bayar NULL = tanpa batas waktu, bonus NULL = mengikuti kelas, admin = tanggal", () => {
+    const akses = (id: string, sumber: string, berakhirPada: string | null) => ({
+      id, nama: "Siswa Uji", email: "siswa@contoh.test", cakupan: "Penalaran Umum", tingkat: "reguler", sumber, berakhirPada,
+      status: "aktif", alasanCabut: null,
+    });
+    const html = render({
+      data: data(undefined, [
+        akses("a1", "bayar", null),
+        akses("a2", "bonus_kelas", null),
+        akses("a3", "admin", "2027-01-31T17:00:00+00:00"),
+        akses("a4", "bayar", "2027-01-31T17:00:00+00:00"),
+      ]),
+      bukaAwal: { akses: true },
+    });
+    assert.match(html, /Pembelian · Aktif · tanpa batas waktu/);
+    assert.match(html, /Bonus kelas · Aktif · mengikuti kelas/);
+    assert.match(html, /Diberikan Admin · Aktif · sampai 31 Januari 2027/);
+    assert.match(html, /Pembelian · Aktif · sampai 31 Januari 2027/);
+    assert.equal(html.match(/mengikuti kelas/g)?.length, 1, "'mengikuti kelas' hanya untuk bonus kelas");
+  });
+
+  it("kartu subtes siswa memakai teks sadar-sumber", () => {
+    const sumber = readFileSync("components/latihan/PilihSubtes.tsx", "utf8");
+    assert.match(sumber, /labelAkses\(milik\.sampai, milik\.tanpaBatas\)/);
   });
 
   it("Simpan nonaktif tanpa perubahan", () => {
@@ -136,6 +189,20 @@ describe("menu paket latihan: simpan hanya yang berubah", () => {
 
   it("tanpa perubahan: tidak ada yang dikirim", () => {
     assert.deepEqual(langkahSimpanKartu(dasar), []);
+  });
+
+  it("kartu tidak mengirim tanggal berakhir/durasi; hanya 'jadikan tanpa batas waktu' yang mengirim berlakuSampai: null", () => {
+    // Bentuk isian kartu (nilaiDariKartu) tidak memuat kunci tanggal berakhir: produk bertanggal tidak ikut berubah.
+    const dariKartu = { hargaNormal: 65000, hargaDiskon: null, dijualSampai: null, aktif: true };
+    assert.deepEqual(langkahSimpanKartu({ ...dasar, sekarang: dariKartu }).map((l) => l.isi), [
+      { aksi: "simpan_produk", produkId: P_SUBTES, hargaNormal: 65000 },
+    ]);
+    assert.deepEqual(langkahSimpanKartu({ ...dasar, sekarang: { ...dariKartu, hargaNormal: 50000, berlakuSampai: null } }).map((l) => l.isi), [
+      { aksi: "simpan_produk", produkId: P_SUBTES, berlakuSampai: null },
+    ]);
+    // Produk yang memang tanpa tanggal: tidak ada yang dikirim sama sekali.
+    const polos = { ...isian, berlakuSampai: null };
+    assert.deepEqual(langkahSimpanKartu({ ...dasar, dimuat: polos, sekarang: { ...dariKartu, hargaNormal: 50000 } }), []);
   });
 
   it("hanya produk berubah / hanya jumlah soal berubah / keduanya (produk dulu)", () => {

@@ -11,6 +11,7 @@ import { isianBerubah, muatIsianKartu, nilaiDariKartu, type IsianProduk } from "
 import { ADA_PGLITE, buatDbSkema, jalankanPatch, type Pg } from "./helpers/pgliteSkema";
 
 const PATCH = "db/add_latihan_akses";
+const SELAMANYA = "db/add_latihan_akses_selamanya";
 const baca = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 const fungsi = (sql: string, nama = "latihan_mulai") =>
   new RegExp(`CREATE OR REPLACE FUNCTION ${nama}\\([\\s\\S]*?\\nEND \\$\\$;\\n`).exec(sql)?.[0];
@@ -27,6 +28,23 @@ describe("akses latihan: statis", () => {
       assert.doesNotMatch(baca(b), /^COMMIT;/m, b);
     }
     assert.doesNotMatch(baca(`${PATCH}_verify.sql`).replace(/^--.*$/gm, ""), /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b/);
+  });
+
+  it("migrasi selamanya: aditif, selaras dengan schema.sql, tidak menyentuh migrasi lama, urutan rilis tertulis", () => {
+    const sql = (nama: string, tutup: string) =>
+      new RegExp(`CREATE OR REPLACE FUNCTION ${nama}\\([\\s\\S]*?\\n${tutup};\\n`).exec(baca("db/schema.sql"))?.[0];
+    for (const [nama, tutup] of [["paket_latihan_jaga_tanggal", "END \\$\\$"], ["latihan_akhir_akses", "\\$\\$"], ["latihan_akses_berlaku", "\\$\\$"]]) {
+      const dariMigrasi = new RegExp(`CREATE OR REPLACE FUNCTION ${nama}\\([\\s\\S]*?\\n${tutup};\\n`).exec(baca(`${SELAMANYA}.sql`))?.[0];
+      assert.ok(dariMigrasi, nama);
+      assert.equal(sql(nama, tutup), dariMigrasi, `${nama} sama di schema.sql dan migrasi`);
+    }
+    for (const b of [`${SELAMANYA}.sql`, `${SELAMANYA}_rollback.sql`]) {
+      assert.match(baca(b), /^ROLLBACK;/m, b);
+      assert.doesNotMatch(baca(b), /^COMMIT;/m, b);
+    }
+    assert.match(baca(`${SELAMANYA}.sql`), /URUTAN RILIS: \(1\) jalankan migrasi SQL ini DULU[\s\S]*\(2\) baru push kode/);
+    assert.doesNotMatch(baca(`${SELAMANYA}_verify.sql`).replace(/^--.*$/gm, ""), /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b/);
+    assert.doesNotMatch(baca("db/schema.sql"), /berlaku_sampai IS NOT NULL\)\)\n/, "schema.sql tanpa aturan wajib tanggal");
   });
 });
 
@@ -73,14 +91,41 @@ describe("akses latihan: patch di database", { skip: ADA_PGLITE ? false : "PGLIT
     await db.exec(`BEGIN; ${baca("db/test_latihan_siswa_DRYRUN.sql")} ROLLBACK;`);
   });
 
+  it("migrasi selamanya: dua kali jalan, DRY-RUN lama (A1-A9, A7b/c) tetap lulus, lalu skenario S1-S9", async () => {
+    // Skenario selamanya harus gagal di kode lama: produk aktif tanpa tanggal ditolak CHECK lama.
+    await assert.rejects(
+      db.exec(`INSERT INTO paket_latihan_produk (nama, cakupan, subtes_id, tingkat, harga_normal, aktif)
+               SELECT 'tanpa tanggal', 'subtes', id, 'hots', 1000, true FROM subtes LIMIT 1`),
+      /paket_latihan_produk_isi_valid/,
+    );
+    await jalankanPatch(db, `${SELAMANYA}.sql`);
+    await jalankanPatch(db, `${SELAMANYA}.sql`);
+    await db.exec(`BEGIN; ${baca("db/test_latihan_akses_DRYRUN.sql")} ${baca("db/test_latihan_akses_selamanya_DRYRUN.sql")} ROLLBACK;`);
+  });
+
+  it("migrasi selamanya: rollback memulihkan aturan lama dan menolak bila ada data yang melanggar", async () => {
+    await db.exec(`INSERT INTO paket_latihan_produk (nama, cakupan, subtes_id, tingkat, harga_normal, aktif)
+                   SELECT 'tanpa tanggal', 'subtes', id, 'hots', 1000, true FROM subtes LIMIT 1`);
+    await assert.rejects(jalankanPatch(db, `${SELAMANYA}_rollback.sql`), /produk AKTIF tanpa berlaku_sampai/);
+    await db.exec("DELETE FROM paket_latihan_produk WHERE nama = 'tanpa tanggal'");
+    await jalankanPatch(db, `${SELAMANYA}_rollback.sql`);
+    await assert.rejects(
+      db.exec(`INSERT INTO paket_latihan_produk (nama, cakupan, subtes_id, tingkat, harga_normal, aktif) SELECT 'x', 'subtes', id, 'hots', 1000, true FROM subtes LIMIT 1`),
+      /paket_latihan_produk_isi_valid/,
+    );
+    await jalankanPatch(db, `${SELAMANYA}.sql`);
+    await db.exec(`INSERT INTO paket_latihan_produk (nama, cakupan, subtes_id, tingkat, harga_normal, aktif) SELECT 'ok', 'subtes', id, 'hots', 1000, true FROM subtes LIMIT 1`);
+    await db.exec("DELETE FROM paket_latihan_produk WHERE nama = 'ok'");
+  });
+
   it("dua Admin, kartu sama: kartu usang tidak menimpa kolom yang tidak ia ubah (RPC asli)", async () => {
     const adm = (await satu<{ id: string }>(
       "INSERT INTO users (nama, email, password_hash) VALUES ('Admin uji', 'admin-uji-kartu@example.invalid', 'x') RETURNING id",
     ))!.id;
     await db.exec(`INSERT INTO user_roles (user_id, role_type, status) VALUES ('${adm}', 'admin', 'active')`);
     const baca = async (id: string) =>
-      (await satu<{ harga_normal: number | null; berlaku_sampai: string | null; durasi_minimum_hari: number | null; aktif: boolean }>(
-        `SELECT harga_normal, berlaku_sampai::text, durasi_minimum_hari, aktif FROM paket_latihan_produk WHERE id = '${id}'`,
+      (await satu<{ harga_normal: number | null; berlaku_sampai: string | null; dijual_sampai: string | null; aktif: boolean }>(
+        `SELECT harga_normal, berlaku_sampai::text, dijual_sampai::text, aktif FROM paket_latihan_produk WHERE id = '${id}'`,
       ))!;
     // Sama seperti API: camelCase -> kolom, hanya kunci yang dikirim.
     const kolom: Record<keyof IsianProduk, string> = {
@@ -95,22 +140,32 @@ describe("akses latihan: patch di database", { skip: ADA_PGLITE ? false : "PGLIT
       ))!.r.status;
     const ids = (await db.query<{ id: string }>("SELECT id FROM paket_latihan_produk WHERE cakupan = 'subtes' ORDER BY nama LIMIT 2")).rows;
 
-    // Kartu Admin 1 dan kartu Admin 2 memuat nilai yang sama (produk baru: kosong, nonaktif).
+    // Kartu Admin 1 dan kartu Admin 2 memuat nilai yang sama (produk baru: kosong, nonaktif, tanpa tanggal berakhir).
     const dimuat: IsianProduk = { hargaNormal: null, hargaDiskon: null, berlakuSampai: null, dijualSampai: null, durasiMinimumHari: null, aktif: false };
     const kartu = (isi: Partial<ReturnType<typeof muatIsianKartu>>) => ({ ...muatIsianKartu(dimuat), ...isi });
-    const admin1 = nilaiDariKartu(kartu({ hargaNormal: "50000", berlakuSampai: "2099-12-31", aktif: true }));
-    const admin2 = nilaiDariKartu(kartu({ durasiMinimumHari: "14" })); // kartu usang: hanya mengubah durasi
+    // Admin 1: harga + aktif TANPA tanggal berakhir. Admin 2 (kartu usang): hanya mengubah "penjualan ditutup".
+    const admin1 = nilaiDariKartu(kartu({ hargaNormal: "50000", aktif: true }));
+    const admin2 = nilaiDariKartu(kartu({ dijualSampai: "2099-12-31" }));
 
     // Cara lama (kirim semua isian kartu): Admin 2 menghapus harga dan menonaktifkan produk Admin 1.
     assert.equal(await kirim(ids[1].id, admin1), "ok");
     assert.equal(await kirim(ids[1].id, admin2), "ok");
-    assert.deepEqual(await baca(ids[1].id), { harga_normal: null, berlaku_sampai: null, durasi_minimum_hari: 14, aktif: false });
+    assert.deepEqual(await baca(ids[1].id), { harga_normal: null, berlaku_sampai: null, dijual_sampai: "2099-12-31", aktif: false });
 
     // Cara baru (hanya isian yang berubah dari nilai yang dimuat): perubahan Admin 1 selamat.
-    assert.deepEqual(isianBerubah(dimuat, admin2), { durasiMinimumHari: 14 });
+    assert.deepEqual(isianBerubah(dimuat, admin2), { dijualSampai: "2099-12-31" });
     assert.equal(await kirim(ids[0].id, isianBerubah(dimuat, admin1)), "ok");
     assert.equal(await kirim(ids[0].id, isianBerubah(dimuat, admin2)), "ok");
-    assert.deepEqual(await baca(ids[0].id), { harga_normal: 50000, berlaku_sampai: "2099-12-31", durasi_minimum_hari: 14, aktif: true });
+    assert.deepEqual(await baca(ids[0].id), { harga_normal: 50000, berlaku_sampai: null, dijual_sampai: "2099-12-31", aktif: true });
+
+    // Produk lama yang masih bertanggal: simpan dari kartu TIDAK menyentuh tanggalnya; hanya null eksplisit yang menghapus.
+    await db.exec(`UPDATE paket_latihan_produk SET berlaku_sampai = '2099-12-31' WHERE id = '${ids[0].id}'`);
+    const bertanggal: IsianProduk = { ...dimuat, hargaNormal: 50000, dijualSampai: "2099-12-31", berlakuSampai: "2099-12-31", aktif: true };
+    const ubahHarga = nilaiDariKartu({ ...muatIsianKartu(bertanggal), hargaNormal: "55000" });
+    assert.equal(await kirim(ids[0].id, isianBerubah(bertanggal, ubahHarga)), "ok");
+    assert.deepEqual(await baca(ids[0].id), { harga_normal: 55000, berlaku_sampai: "2099-12-31", dijual_sampai: "2099-12-31", aktif: true });
+    assert.equal(await kirim(ids[0].id, isianBerubah(bertanggal, { ...ubahHarga, berlakuSampai: null })), "ok");
+    assert.equal((await baca(ids[0].id)).berlaku_sampai, null);
   });
 
   it("rollback mengembalikan versi lama; patch bisa dipasang lagi", async () => {

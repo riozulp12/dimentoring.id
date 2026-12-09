@@ -5702,7 +5702,7 @@ CREATE TABLE IF NOT EXISTS paket_latihan_produk (
     tingkat TEXT NOT NULL DEFAULT 'reguler',      -- 'reguler' | 'hots'
     harga_normal INTEGER,                         -- rupiah; NULL = belum diisi
     harga_diskon INTEGER,
-    berlaku_sampai DATE,                          -- akses berakhir di akhir tanggal ini (WIB)
+    berlaku_sampai DATE,                          -- OPSIONAL; NULL = akses yang dibeli tanpa batas waktu; terisi = berakhir di akhir tanggal ini (WIB)
     dijual_sampai DATE,
     durasi_minimum_hari INTEGER,                  -- jaminan minimal N hari sejak beli
     aktif BOOLEAN NOT NULL DEFAULT false,
@@ -5715,7 +5715,7 @@ CREATE TABLE IF NOT EXISTS paket_latihan_produk (
         AND (harga_normal IS NULL OR harga_normal > 0)
         AND (harga_diskon IS NULL OR (harga_normal IS NOT NULL AND harga_diskon > 0 AND harga_diskon < harga_normal))
         AND (durasi_minimum_hari IS NULL OR durasi_minimum_hari BETWEEN 1 AND 3650)
-        AND (NOT aktif OR (harga_normal IS NOT NULL AND berlaku_sampai IS NOT NULL))
+        AND (NOT aktif OR harga_normal IS NOT NULL)
     )
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_paket_latihan_aktif_subtes
@@ -5734,7 +5734,7 @@ CREATE TABLE IF NOT EXISTS latihan_akses (
     payment_id UUID UNIQUE REFERENCES payments(id),
     enrollment_id UUID REFERENCES enrollments(id) ON DELETE CASCADE,
     mulai_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
-    berakhir_pada TIMESTAMPTZ,                    -- NULL hanya untuk bonus kelas (mengikuti kelasnya)
+    berakhir_pada TIMESTAMPTZ,                    -- NULL: bayar = tanpa batas waktu; bonus_kelas = mengikuti kelas; admin tidak boleh NULL
     dicabut_pada TIMESTAMPTZ,
     dicabut_alasan TEXT,
     dibuat_oleh UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -5746,7 +5746,7 @@ CREATE TABLE IF NOT EXISTS latihan_akses (
         AND sumber IN ('bayar', 'bonus_kelas', 'admin')
         AND (sumber = 'bayar') = (payment_id IS NOT NULL)
         AND (sumber = 'bonus_kelas') = (enrollment_id IS NOT NULL)
-        AND (sumber = 'bonus_kelas' OR berakhir_pada IS NOT NULL)
+        AND (sumber IN ('bayar', 'bonus_kelas') OR berakhir_pada IS NOT NULL)
         AND (dicabut_pada IS NULL) = (dicabut_alasan IS NULL)
     )
 );
@@ -5825,8 +5825,9 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
-    IF NEW.aktif AND NEW.berlaku_sampai < (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date THEN
-        RAISE EXCEPTION 'Tanggal berakhir akses sudah lewat. Ganti tanggalnya, atau simpan produk ini dalam keadaan nonaktif.'
+    IF NEW.aktif AND NEW.berlaku_sampai IS NOT NULL
+       AND NEW.berlaku_sampai < (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date THEN
+        RAISE EXCEPTION 'Tanggal berakhir akses sudah lewat. Ganti tanggalnya, kosongkan, atau simpan produk ini dalam keadaan nonaktif.'
             USING ERRCODE = 'LP002';
     END IF;
     RETURN NEW;
@@ -5839,14 +5840,18 @@ CREATE TRIGGER trg_paket_latihan_jaga_tanggal
 
 -- ---------------------------------------------------------------- hak akses
 -- Akhir akses pembelian: yang lebih lambat dari akhir tanggal produk (WIB) dan beli + durasi minimum.
+-- NULL (produk tanpa berlaku_sampai) = tanpa batas waktu.
 CREATE OR REPLACE FUNCTION latihan_akhir_akses(p_berlaku_sampai DATE, p_durasi_minimum_hari INT, p_dibeli_pada TIMESTAMPTZ)
 RETURNS TIMESTAMPTZ
 LANGUAGE sql
 STABLE
 SET search_path = public, pg_temp
 AS $$
-    SELECT greatest((p_berlaku_sampai + 1)::timestamp AT TIME ZONE 'Asia/Jakarta',
-                    p_dibeli_pada + make_interval(days => p_durasi_minimum_hari));
+    SELECT CASE
+        WHEN p_berlaku_sampai IS NULL THEN NULL
+        ELSE greatest((p_berlaku_sampai + 1)::timestamp AT TIME ZONE 'Asia/Jakarta',
+                      p_dibeli_pada + make_interval(days => p_durasi_minimum_hari))
+    END;
 $$;
 
 -- Batas keras bonus kelas (konstanta): tidak pernah lewat sekian hari sejak pendaftaran pertama
@@ -6004,7 +6009,8 @@ AS $$
     CROSS JOIN LATERAL (SELECT s.mulai + make_interval(days => latihan_bonus_maks_hari()) AS pada) b;
 $$;
 
--- Semua akses yang SAH saat ini milik satu siswa. berakhir_pada NULL = selama kelas berjalan.
+-- Semua akses yang SAH saat ini milik satu siswa. berakhir_pada NULL menurut SUMBER: bayar = tanpa batas waktu,
+-- bonus_kelas = mengikuti kelas, admin = tidak pernah berlaku.
 CREATE OR REPLACE FUNCTION latihan_akses_berlaku(p_user_id UUID)
 RETURNS TABLE (akses_id UUID, cakupan TEXT, subtes_id UUID, tingkat TEXT, sumber TEXT, berakhir_pada TIMESTAMPTZ)
 LANGUAGE sql
@@ -6018,7 +6024,7 @@ AS $$
         SELECT CASE WHEN a.sumber = 'bonus_kelas' THEN latihan_akhir_bonus(a.enrollment_id) ELSE a.berakhir_pada END AS akhir
     ) h
     WHERE a.user_id = p_user_id AND a.dicabut_pada IS NULL AND a.mulai_pada <= clock_timestamp()
-      AND (h.akhir IS NULL OR h.akhir > clock_timestamp())
+      AND ((h.akhir IS NULL AND a.sumber IN ('bayar', 'bonus_kelas')) OR h.akhir > clock_timestamp())
       -- bonus_kelas: refund/batal sudah tercermin di latihan_akhir_bonus (-infinity).
       AND (a.sumber <> 'bayar' OR EXISTS (
             SELECT 1 FROM payments p WHERE p.id = a.payment_id AND p.user_id = a.user_id AND p.status = 'berhasil'))
