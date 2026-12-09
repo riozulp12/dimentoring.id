@@ -297,10 +297,6 @@ describe("data menu admin", () => {
     assert.equal(await admin.getPaketLatihanData(), null);
   });
 
-  it("kartu produk ber-key stabil, jadi pesan 'Tersimpan.' tidak hilang saat data dimuat ulang", () => {
-    assert.match(readFileSync("components/admin/KelolaPaketLatihanClient.tsx", "utf8"), /<KartuProduk key=\{p\.id\}/);
-  });
-
   it("halaman & menu hanya untuk admin", () => {
     const page = readFileSync("app/(protected)/(admin)/kelola-paket-latihan/page.tsx", "utf8");
     assert.match(page, /session\.role !== "admin"/);

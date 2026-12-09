@@ -123,6 +123,82 @@ export function isianBerubah(dimuat: IsianProduk, sekarang: IsianProduk): Partia
   return beda as Partial<IsianProduk>;
 }
 
+/** Jumlah soal per latihan berbayar: kosong (null) = bawaan, selain itu bilangan bulat 1-50 (sama dengan API). */
+export function periksaJumlahSoal(n: number | null): string | null {
+  return n === null || bulatAntara(n, 1, 50) ? null : "Jumlah soal diisi 1 sampai 50.";
+}
+
+/**
+ * Sesudah data dimuat ulang: isian yang belum disentuh (masih sama dengan nilai lama yang dimuat) mengikuti data baru;
+ * isian yang sedang diedit dan berbeda dari keduanya dipertahankan (mis. simpan sebagian gagal).
+ */
+export function selaraskanIsian<T extends Record<string, string | boolean>>(isi: T, lama: T, baru: T): T {
+  const hasil = { ...isi };
+  for (const k of Object.keys(baru) as (keyof T)[]) if (isi[k] === lama[k]) hasil[k] = baru[k];
+  return hasil;
+}
+
+export interface HasilLangkah {
+  nama: string;
+  galat: string | null;
+}
+
+/** Satu pesan jujur untuk satu atau beberapa langkah simpan: mana yang tersimpan, mana yang gagal. */
+export function susunPesanSimpan(hasil: HasilLangkah[]): { teks: string; gagal: boolean } {
+  if (hasil.length === 1) return { teks: hasil[0].galat ?? "Tersimpan.", gagal: hasil[0].galat !== null };
+  const gagal = hasil.filter((h) => h.galat !== null);
+  if (gagal.length === 0) return { teks: "Tersimpan.", gagal: false };
+  const baik = hasil.filter((h) => h.galat === null).map((h) => `${h.nama} tersimpan.`);
+  return { teks: [...baik, ...gagal.map((h) => `${h.nama} GAGAL: ${h.galat}`)].join(" "), gagal: true };
+}
+
+/** Langkah simpan satu kartu: hanya yang BERUBAH; isian produk dulu (simpan_produk), lalu jumlah soal (jumlah_soal). */
+export function langkahSimpanKartu(a: {
+  produkId: string;
+  subtesId: string | null;
+  dimuat: IsianProduk;
+  sekarang: IsianProduk;
+  /** false untuk kartu semua subtes: tidak punya isian jumlah soal. */
+  punyaJumlah: boolean;
+  jumlahDimuat: number | null;
+  jumlahBaru: number | null;
+}): { nama: string; isi: Record<string, unknown> }[] {
+  const berubah = isianBerubah(a.dimuat, a.sekarang);
+  return [
+    ...(Object.keys(berubah).length > 0
+      ? [{ nama: "Isian produk", isi: { aksi: "simpan_produk", produkId: a.produkId, ...berubah } }]
+      : []),
+    ...(a.punyaJumlah && a.jumlahBaru !== a.jumlahDimuat
+      ? [{ nama: "Jumlah soal", isi: { aksi: "jumlah_soal", subtesId: a.subtesId, jumlah: a.jumlahBaru } }]
+      : []),
+  ];
+}
+
+/** Jalankan langkah satu per satu (semua dicoba, urutan tetap); `kirim` mengembalikan teks galat atau null. */
+export async function jalankanLangkah(
+  langkah: { nama: string; isi: Record<string, unknown> }[],
+  kirim: (isi: Record<string, unknown>) => Promise<string | null>,
+): Promise<HasilLangkah[]> {
+  const hasil: HasilLangkah[] = [];
+  for (const l of langkah) hasil.push({ nama: l.nama, galat: await kirim(l.isi) });
+  return hasil;
+}
+
+const tanggalPendek = (iso: string): string =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** Ringkasan satu baris di judul kartu produk, mis. "Rp50.000 | akses s.d. 31 Jan 2027 | 20 soal". */
+export function ringkasanProduk(p: Produk, jumlahSoal: number | null): string {
+  const harga = p.hargaDiskon ?? p.hargaNormal;
+  if (harga === null && p.berlakuSampai === null) return "Belum diatur";
+  const bagian = [
+    harga === null ? null : formatRupiah(harga),
+    p.berlakuSampai === null ? null : `akses s.d. ${tanggalPendek(p.berlakuSampai)}`,
+    p.cakupan === "subtes" ? `${jumlahSoal ?? JUMLAH_SOAL_BAWAAN} soal` : null,
+  ];
+  return bagian.filter(Boolean).join(" | ");
+}
+
 /** Tanggal terakhir akses masih bisa dipakai (WIB) dari batas akhir yang eksklusif. */
 export const tanggalAkhirAkses = (iso: string): string =>
   new Date(Date.parse(iso) - 1000).toLocaleDateString("id-ID", {

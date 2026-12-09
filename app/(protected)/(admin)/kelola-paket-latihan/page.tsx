@@ -18,7 +18,7 @@ export default async function KelolaPaketLatihanPage() {
   return (
     <>
       <PageTitle value="Kelola Paket Latihan" />
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:p-10">
+      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-3 p-4 sm:gap-4 sm:p-6 lg:p-8">
         {data ? (
           <KelolaPaketLatihanClient data={data} />
         ) : (
