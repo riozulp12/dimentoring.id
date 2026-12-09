@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { ADA_PGLITE, buatDbSkema, jalankanPatch, type Pg } from "./helpers/pgliteSkema";
+import { ADA_PGLITE, buatDbSkema, jalankanPatch, lepasDaftarPaket, type Pg } from "./helpers/pgliteSkema";
 
 const PATCH = "db/add_latihan_pemilihan";
 const baca = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
@@ -46,6 +46,7 @@ describe("pemilihan soal: patch di database", { skip: ADA_PGLITE ? false : "PGLI
 
   before(async () => {
     db = await buatDbSkema();
+    await lepasDaftarPaket(db);
     await jalankanPatch(db, "db/add_latihan_akses_rollback.sql");
   });
   after(async () => db?.close());
