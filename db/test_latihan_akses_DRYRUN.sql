@@ -787,3 +787,121 @@ BEGIN
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
 END $$;
+
+-- Subtes tiruan dengan stok terbit per tingkat yang diatur (mudah / sedang / hots).
+CREATE FUNCTION pg_temp.la_subtes_stok(p_admin UUID, p_nama TEXT, p_mudah INT, p_sedang INT, p_hots INT) RETURNS UUID LANGUAGE plpgsql AS $$
+DECLARE
+    v_subtes UUID;
+    r JSONB;
+BEGIN
+    INSERT INTO subtes (nama, kategori) VALUES (p_nama, 'tps') RETURNING id INTO v_subtes;
+    r := studio_soal_impor_admin(p_admin, jsonb_build_object('soal', (
+        SELECT jsonb_agg(jsonb_build_object(
+            'subtes_id', v_subtes, 'tipe', 'pilihan_ganda', 'redaksi', p_nama || ' ' || v.tk || ' ' || n,
+            'konten', '{"v":1,"opsi":[{"label":"A","teks":"1"},{"label":"B","teks":"2"},{"label":"C","teks":"3"},{"label":"D","teks":"4"},{"label":"E","teks":"5"}]}'::jsonb,
+            'kunci', '{"v":1,"opsi":"C"}'::jsonb, 'pembahasan', 'Dua ditambah satu sama dengan tiga.',
+            'sumber_rujukan', 'Buatan sendiri', 'tingkat_kesulitan', v.tk))
+        FROM (VALUES ('mudah', p_mudah), ('sedang', p_sedang), ('hots', p_hots)) v(tk, c), generate_series(1, v.c) n)));
+    PERFORM pg_temp.la_cek(r->>'status', 'disimpan', 'siapkan soal ' || p_nama);
+    PERFORM studio_soal_terbitkan_admin(p_admin, (SELECT array_agg(id) FROM soal_bank WHERE subtes_id = v_subtes), NULL);
+    RETURN v_subtes;
+END $$;
+
+DO $$
+DECLARE adm UUID; ub UUID; ua UUID; uh UUID; s UUID; t UUID; z UUID; e1 UUID; r JSONB;
+BEGIN
+  -- skenario: A7b stok kurang: ditambal dari SEDANG, tanpa HOTS; reguler+hots menurut p_tingkat
+  BEGIN
+    adm := pg_temp.la_akun('admin');
+    ub := pg_temp.la_akun('student'); ua := pg_temp.la_akun('student'); uh := pg_temp.la_akun('student');
+    s := pg_temp.la_subtes_stok(adm, 'DRYRUN A7b S', 5, 15, 30);   -- mudah kurang dari 10, reguler total 20 cukup
+    t := pg_temp.la_subtes_stok(adm, 'DRYRUN A7b T', 3, 4, 30);    -- reguler total 7 < 20
+    z := pg_temp.la_subtes_stok(adm, 'DRYRUN A7b Z', 0, 0, 10);    -- tanpa soal reguler sama sekali
+    e1 := pg_temp.la_enrollment(ub, 10); PERFORM latihan_beri_akses_bonus_kelas(e1);
+    PERFORM latihan_beri_akses_admin(adm, ua, NULL, 'reguler', now() + interval '30 days', 'uji A7b');
+
+    -- bonus kelas dan akses admin: mudah 5 + sedang 15, jumlah 20, hots 0.
+    r := latihan_mulai('siswa', ub, s, 5, 1);
+    PERFORM pg_temp.la_cek(r->>'status', 'dimulai', 'bonus: dimulai');
+    PERFORM pg_temp.la_cek(pg_temp.la_isi(r->>'sesi_id'), '5/15/0 berbayar', 'bonus: kekurangan mudah ditambal sedang, hots 0');
+    PERFORM pg_temp.la_cek((SELECT jumlah_soal::text FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), '20', 'bonus: jumlah_soal sesi 20');
+    RAISE NOTICE 'A7b bonus S: % jumlah_soal=%', pg_temp.la_isi(r->>'sesi_id'), (SELECT jumlah_soal FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid);
+    r := latihan_mulai('siswa', ua, s, 5, 1);
+    PERFORM pg_temp.la_cek(pg_temp.la_isi(r->>'sesi_id'), '5/15/0 berbayar', 'admin: kekurangan mudah ditambal sedang, hots 0');
+    PERFORM pg_temp.la_cek((SELECT jumlah_soal::text FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), '20', 'admin: jumlah_soal sesi 20');
+
+    -- stok reguler TOTAL kurang: tetap dimulai dengan soal reguler yang ada, tanpa HOTS.
+    PERFORM pg_temp.la_selesai(ub);
+    r := latihan_mulai('siswa', ub, t, 5, 1);
+    PERFORM pg_temp.la_cek(r->>'status', 'dimulai', 'stok total kurang: tetap dimulai');
+    PERFORM pg_temp.la_cek(pg_temp.la_isi(r->>'sesi_id'), '3/4/0 berbayar', 'stok total kurang: hanya reguler yang ada, hots 0');
+    PERFORM pg_temp.la_cek((SELECT jumlah_soal::text FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), '7', 'jumlah_soal sesi = soal yang ada');
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_jawaban WHERE sesi_id = (r->>'sesi_id')::uuid), '7', 'baris jawaban = 7');
+    PERFORM pg_temp.la_cek(r->>'stok_menipis', 'true', 'stok_menipis menyala');
+    RAISE NOTICE 'A7b stok total kurang T: % jumlah_soal=%', pg_temp.la_isi(r->>'sesi_id'), (SELECT jumlah_soal FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid);
+
+    -- tanpa satu pun soal reguler (hanya hots ada): ditolak, tidak ada sesi, hots tidak dipakai menambal.
+    PERFORM pg_temp.la_selesai(ub);
+    r := latihan_mulai('siswa', ub, z, 5, 1);
+    PERFORM pg_temp.la_cek(r->>'status', 'soal_belum_tersedia', 'tanpa soal reguler: status stok jelas');
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = ub AND subtes_id = z), '0', 'tidak ada sesi dibuat');
+    RAISE NOTICE 'A7b tanpa reguler Z: status=% sesi=%', r->>'status', (SELECT count(*) FROM latihan_sesi WHERE pemilik_id = ub AND subtes_id = z);
+
+    -- pemegang reguler + hots: komposisi mengikuti p_tingkat; NULL memakai reguler dulu.
+    PERFORM latihan_beri_akses_admin(adm, uh, NULL, 'reguler', now() + interval '30 days', 'uji A7b');
+    PERFORM latihan_beri_akses_admin(adm, uh, NULL, 'hots', now() + interval '30 days', 'uji A7b');
+    r := latihan_mulai('siswa', uh, s, 5, 1);
+    PERFORM pg_temp.la_cek(pg_temp.la_isi(r->>'sesi_id'), '5/15/0 berbayar', 'reguler+hots, p_tingkat NULL: reguler');
+    PERFORM pg_temp.la_selesai(uh);
+    r := latihan_mulai('siswa', uh, s, 5, 1, NULL, 'hots');
+    PERFORM pg_temp.la_cek(pg_temp.la_isi(r->>'sesi_id'), '0/0/20 berbayar', 'p_tingkat hots: hanya hots, 20 soal');
+    PERFORM pg_temp.la_selesai(uh);
+    r := latihan_mulai('siswa', uh, s, 5, 1, NULL, 'reguler');
+    PERFORM pg_temp.la_cek(pg_temp.la_isi(r->>'sesi_id'), '5/15/0 berbayar', 'p_tingkat reguler: tanpa hots');
+    RAISE NOTICE 'A7b reguler+hots: NULL/hots/reguler sesuai';
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A7b: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+DO $$
+DECLARE adm UUID; u UUID; s UUID; e1 UUID; r JSONB; sebelum INT; sesudah INT; v_berbayar INT;
+BEGIN
+  -- skenario: A7c hitung langsung latihan_sesi: sesi berbayar tidak menambah jatah gratis, sesi gratis menambah tepat 1
+  BEGIN
+    adm := pg_temp.la_akun('admin'); u := pg_temp.la_akun('student');
+    s := pg_temp.la_subtes(adm, 'DRYRUN A7c', 10);
+    -- satu sesi gratis sebelum punya akses
+    r := latihan_mulai('siswa', u, s, 5, 3);
+    PERFORM pg_temp.la_cek(split_part(pg_temp.la_isi(r->>'sesi_id'), ' ', 2), 'gratis', 'sesi awal gratis');
+    PERFORM pg_temp.la_selesai(u);
+    e1 := pg_temp.la_enrollment(u, 10); PERFORM latihan_beri_akses_bonus_kelas(e1);
+    SELECT count(*) INTO sebelum FROM latihan_sesi WHERE pemilik_id = u AND sumber_akses = 'gratis';
+    r := latihan_mulai('siswa', u, s, 5, 3);
+    PERFORM pg_temp.la_cek(split_part(pg_temp.la_isi(r->>'sesi_id'), ' ', 2), 'berbayar', 'sesi bonus berbayar');
+    SELECT count(*) INTO sesudah FROM latihan_sesi WHERE pemilik_id = u AND sumber_akses = 'gratis';
+    SELECT count(*) INTO v_berbayar FROM latihan_sesi WHERE pemilik_id = u AND sumber_akses = 'berbayar';
+    RAISE NOTICE 'A7c gratis sebelum=% sesudah=% berbayar=%', sebelum, sesudah, v_berbayar;
+    PERFORM pg_temp.la_cek(sebelum::text, '1', 'gratis sebelum = 1');
+    PERFORM pg_temp.la_cek(sesudah::text, sebelum::text, 'sesi berbayar tidak mengubah hitungan gratis');
+    PERFORM pg_temp.la_cek(v_berbayar::text, '1', 'tepat satu sesi berbayar');
+    -- melanjutkan sesi berbayar juga tidak mengubah apa pun
+    PERFORM pg_temp.la_cek(latihan_mulai('siswa', u, s, 5, 3)->>'status', 'dilanjutkan', 'lanjutkan sesi berbayar');
+    PERFORM pg_temp.la_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = u), '2', 'tidak ada sesi baru saat dilanjutkan');
+    PERFORM pg_temp.la_selesai(u);
+    -- bonus habis -> latihan gratis dimulai, hitungan gratis naik tepat 1
+    PERFORM pg_temp.la_atur(e1, 60, 40, 'lainnya');
+    PERFORM pg_temp.la_cek(akses_latihan_aktif(u, s, 'reguler')::text, 'false', 'bonus habis');
+    SELECT count(*) INTO sebelum FROM latihan_sesi WHERE pemilik_id = u AND sumber_akses = 'gratis';
+    r := latihan_mulai('siswa', u, s, 5, 3);
+    PERFORM pg_temp.la_cek(r->>'status', 'dimulai', 'gratis dimulai sesudah bonus habis');
+    SELECT count(*) INTO sesudah FROM latihan_sesi WHERE pemilik_id = u AND sumber_akses = 'gratis';
+    RAISE NOTICE 'A7c setelah bonus habis: gratis sebelum=% sesudah=% (selisih %)', sebelum, sesudah, sesudah - sebelum;
+    PERFORM pg_temp.la_cek((sesudah - sebelum)::text, '1', 'gratis bertambah tepat 1');
+    PERFORM pg_temp.la_cek(sesudah::text, '2', 'total gratis = 2');
+    RAISE NOTICE 'LATIHAN AKSES DRY-RUN [v2] A7c: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
