@@ -105,6 +105,7 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
         { icon: "tryout", label: "Manajemen Mentor", href: "/approval-mentor" },
         { icon: "ai-mentor", label: "Manajemen Siswa", href: "/manajemen-siswa" },
         { icon: "kelas", label: "Kelola Kelas", href: "/kelola-kelas" },
+        { icon: "tryout", label: "Kelola Paket Latihan", href: "/kelola-paket-latihan" },
         { icon: "kelas", label: "Sesi Perlu Ditinjau", href: "/sesi-review" },
         { icon: "referral", label: "Referral Perlu Ditinjau", href: "/referral-tinjauan" },
         { icon: "assessment", label: "Kelola Assessment", href: "/kelola-assessment" },

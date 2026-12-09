@@ -9,12 +9,20 @@ import Turnstile from "@/components/auth/Turnstile";
 import KartuMasuk from "@/components/latihan/KartuMasuk";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SisaKuota } from "@/lib/latihan/server";
-import { buatAlurLatihan, kondisiKartu, type KondisiKartu, type SesiBerjalan, type SubtesPilihan } from "@/lib/shared/latihan/klien";
+import {
+  buatAlurLatihan,
+  kondisiKartu,
+  labelAkses,
+  type AksesKartu,
+  type KondisiKartu,
+  type SesiBerjalan,
+  type SubtesPilihan,
+} from "@/lib/shared/latihan/klien";
 import { SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
 
 function labelKartu(kondisi: KondisiKartu, sisa: number): string {
   if (kondisi === "lanjutkan") return "Lanjutkan →";
-  if (kondisi === "sudah_beli") return "Latihan sekarang →";
+  if (kondisi === "sudah_beli") return "Mulai latihan →";
   if (kondisi === "habis") return "Buka semua soal →";
   if (kondisi === "sisa_kuota") return `Latihan gratis lagi (sisa ${sisa}) →`;
   return `Coba gratis (${SOAL_PER_LATIHAN} soal) →`;
@@ -43,7 +51,7 @@ export default function PilihSubtes({
   /** Pengunjung tanpa cookie anon sah: Turnstile dulu sebelum latihan pertama. */
   perluCaptcha: boolean;
   /** Versi bersidebar: kartu mengikuti kondisi siswa dan latihan berjalan tampil di atas. */
-  dashboard?: { subtesPernah: string[] };
+  dashboard?: { subtesPernah: string[]; akses?: AksesKartu };
 }) {
   const router = useRouter();
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
@@ -76,6 +84,10 @@ export default function PilihSubtes({
   }, [alur, perluKlaim, router]);
 
   const adaBerjalan = berjalan.length > 0;
+  const akses = dashboard?.akses ?? {};
+  const punyaAkses = Object.keys(akses).length > 0;
+  /** Semua subtes yang bisa dikerjakan sudah terbuka: jatah gratis tidak relevan lagi. */
+  const semuaTerbuka = punyaAkses && subtes.every((s) => !s.tersedia || akses[s.id]);
   const tampilMasuk = !siswa && !adaBerjalan && (mintaMasuk || kuota.sisa === 0);
 
   useEffect(() => {
@@ -101,7 +113,7 @@ export default function PilihSubtes({
     setMemuatId(null);
   }
 
-  const sisaJatah = (
+  const sisaJatah = semuaTerbuka ? null : (
       <p className="w-fit rounded-full bg-primary-soft px-4 py-2 text-sm font-semibold text-primary" aria-live="polite">
         {`Sisa ${kuota.sisa} dari ${kuota.batas} latihan${adaBerjalan ? `, ${berjalan.length} sedang berjalan` : ""}`}
       </p>
@@ -129,7 +141,7 @@ export default function PilihSubtes({
         {tampilMasuk ? <KartuMasuk adaJawaban={adaJawaban} /> : null}
       </div>
 
-      {siswa && !adaBerjalan && kuota.sisa === 0 ? (
+      {siswa && !punyaAkses && !adaBerjalan && kuota.sisa === 0 ? (
         <p className="rounded-[16px] border border-primary-line bg-primary-soft p-4 text-sm text-black">
           Jatah latihan gratismu sudah habis.{" "}
           <Link href="/latihan/paket" className="font-semibold text-primary underline">
@@ -160,14 +172,18 @@ export default function PilihSubtes({
     <>
       <ul className="grid gap-3 sm:grid-cols-2">
         {subtes.map((s) => {
-          const lanjutan = berjalan.some((b) => b.subtes.id === s.id);
+          const sesi = berjalan.find((b) => b.subtes.id === s.id);
+          const lanjutan = sesi !== undefined;
+          const milik = akses[s.id];
           const kondisi = kondisiKartu({
             tersedia: s.tersedia,
             berjalan: lanjutan,
             // Halaman publik tidak membedakan kondisi kartu: selalu "Mulai".
             pernah: dashboard?.subtesPernah.includes(s.id) ?? false,
             sisa: dashboard ? kuota.sisa : 1,
+            sudahBeli: milik !== undefined,
           });
+          const label = milik && sesi ? `Lanjutkan di soal ke-${sesi.dijawab + 1} →` : labelKartu(kondisi, kuota.sisa);
           const belumAda = kondisi === "belum_tersedia";
           const susunan = dashboard ? "flex-col items-start justify-between" : "items-center justify-between";
           const nama = <span className={`text-base font-semibold ${belumAda ? "text-muted" : "text-black"}`}>{s.nama}</span>;
@@ -193,9 +209,10 @@ export default function PilihSubtes({
                     </span>
                   ) : (
                     <span className="shrink-0 text-sm font-medium text-primary">
-                      {memuatId === s.id ? "Menyiapkan…" : dashboard ? labelKartu(kondisi, kuota.sisa) : lanjutan ? "Lanjutkan →" : "Mulai →"}
+                      {memuatId === s.id ? "Menyiapkan…" : dashboard ? label : lanjutan ? "Lanjutkan →" : "Mulai →"}
                     </span>
                   )}
+                  {milik && !belumAda ? <span className="text-xs text-muted">{labelAkses(milik.sampai)}</span> : null}
                 </button>
               )}
               {/* Wadah selalu ada supaya pesannya dibacakan pembaca layar. */}
@@ -228,7 +245,9 @@ export default function PilihSubtes({
           <h2 id="pilih-subtes" className="text-lg font-semibold text-black">
             Pilih subtes
           </h2>
-          <p className="text-sm text-muted">{`Tiap latihan berisi ${SOAL_PER_LATIHAN} soal, lengkap dengan pembahasan.`}</p>
+          <p className="text-sm text-muted">
+            {punyaAkses ? "Tiap latihan dilengkapi pembahasan." : `Tiap latihan berisi ${SOAL_PER_LATIHAN} soal, lengkap dengan pembahasan.`}
+          </p>
         </div>
         {sisaJatah}
         {pemberitahuan}

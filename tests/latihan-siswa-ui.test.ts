@@ -518,6 +518,19 @@ describe("latihan di dashboard", () => {
     assert.match(dashboard(0, ["a"], { berjalan: [jalan] }), /Lanjutkan →/);
   });
 
+  it("kartu pemegang akses: Mulai latihan / Lanjutkan di soal ke-N, dengan tanggal akhir akses", () => {
+    const punya = (sampai: string | null, lain: Record<string, unknown> = {}) =>
+      render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai } } }, ...lain }));
+    const mulai = punya("2027-01-31T17:00:00Z");
+    assert.match(mulai, /Mulai latihan →/);
+    assert.match(mulai, /Akses sampai 31 Januari 2027/);
+    assert.doesNotMatch(mulai, /Buka semua soal|href="\/latihan\/paket"/);
+    const lanjut = punya(null, { berjalan: [{ ...jalan, dijawab: 3 }] });
+    assert.match(lanjut, /Lanjutkan di soal ke-4 →/);
+    assert.match(lanjut, /Akses selama kelasmu berjalan/);
+    assert.doesNotMatch(dashboard(4, ["a"]), /Akses sampai|Akses selama|Mulai latihan/);
+  });
+
   it("urutan kondisi kartu; 'sudah beli' disiapkan", () => {
     const k = (lain: Partial<Parameters<typeof kondisiKartu>[0]>) =>
       kondisiKartu({ tersedia: true, berjalan: false, pernah: false, sisa: 3, ...lain });

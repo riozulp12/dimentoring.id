@@ -14,6 +14,7 @@
 -- ============================== ROLLBACK ==============================
 DROP FUNCTION IF EXISTS latihan_mulai(TEXT, UUID, UUID, INT, INT);
 DROP FUNCTION IF EXISTS latihan_mulai(TEXT, UUID, UUID, INT, INT, JSONB);
+DROP FUNCTION IF EXISTS latihan_mulai(TEXT, UUID, UUID, INT, INT, JSONB, TEXT);
 DROP FUNCTION IF EXISTS latihan_catat_jawaban(UUID, TEXT, UUID, UUID, JSONB, BOOLEAN);
 DROP FUNCTION IF EXISTS latihan_klaim_anon(UUID, UUID, INT);
 DROP FUNCTION IF EXISTS latihan_baca_sesi(UUID, TEXT, UUID);

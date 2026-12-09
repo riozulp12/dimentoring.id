@@ -938,10 +938,13 @@ describe("migrasi (statis)", () => {
   });
 
   it("schema.sql memuat salinan migrasi yang sama", () => {
-    // latihan_mulai sudah diganti add_latihan_pemilihan.sql; penjaga jalankan-ulang hanya ada di file migrasi.
-    const mulaiSql = (s: string) => /CREATE OR REPLACE FUNCTION latihan_mulai\([\s\S]*?\nEND \$\$;\n/.exec(s)![0];
-    const baru = readFileSync("db/add_latihan_pemilihan.sql", "utf8").replace(/\r\n/g, "\n");
-    const harap = sql.replace(/-- Dijalankan ulang di atas[\s\S]*?END \$cek\$;\n\n/, "").replace(mulaiSql(sql), () => mulaiSql(baru));
+    // latihan_mulai & latihan_klaim_anon sudah diganti add_latihan_akses.sql; penjaga jalankan-ulang hanya ada di file migrasi.
+    const fungsi = (s: string, n: string) => new RegExp(`CREATE OR REPLACE FUNCTION ${n}\\([\\s\\S]*?\\nEND \\$\\$;\\n`).exec(s)![0];
+    const baru = readFileSync("db/add_latihan_akses.sql", "utf8").replace(/\r\n/g, "\n");
+    const harap = ["latihan_mulai", "latihan_klaim_anon"].reduce(
+      (s, n) => s.replace(fungsi(sql, n), () => fungsi(baru, n)),
+      sql.replace(/-- Dijalankan ulang di atas[\s\S]*?END \$cek\$;\n\n/, ""),
+    );
     assert.ok(readFileSync("db/schema.sql", "utf8").replace(/\r\n/g, "\n").includes(harap));
   });
 });
@@ -1587,6 +1590,22 @@ describe("subtes yang boleh dilatih", () => {
     catat.mock.restore();
     assert.equal(r.status, 500);
     assert.equal(panggilan("latihan_mulai").length, 0);
+  });
+});
+
+describe("pemegang akses berbayar", () => {
+  const penghitungAkunBaru = () => [...laju.keys()].filter((k) => k.startsWith("latihan-akun-baru"));
+
+  it("tidak dihitung pada batas akun baru per IP; subtes tanpa akses tetap dihitung", async () => {
+    fake.rpcHandlers.latihan_akses_berlaku = () => ({
+      data: [{ cakupan: "subtes", subtes_id: SUBTES_A, berakhir_pada: null }],
+      error: null,
+    });
+    assert.equal((await mulai(siswa)).status, 200);
+    assert.deepEqual(penghitungAkunBaru(), []);
+    db.latihan_sesi.length = 0;
+    await mulai(siswa, SUBTES_B);
+    assert.equal(penghitungAkunBaru().length, 2);
   });
 });
 

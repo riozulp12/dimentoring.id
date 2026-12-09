@@ -9,7 +9,7 @@ import Terhalang from "@/components/latihan/Terhalang";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
-import { muatHalamanPilih } from "@/lib/latihan/halaman";
+import { muatAksesKartu, muatHalamanPilih } from "@/lib/latihan/halaman";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id" };
@@ -23,6 +23,7 @@ export default async function LatihanSoalPage() {
   if (!session) return null;
   if (session.role !== "student") redirect("/latihan");
   const data = await muatHalamanPilih(kuki, kepala);
+  const akses = data.status === "ok" ? await muatAksesKartu(kuki, data.subtes) : {};
 
   return (
     <>
@@ -45,7 +46,7 @@ export default async function LatihanSoalPage() {
             adaJawaban={data.adaJawaban}
             perluVerifikasi={data.perluVerifikasi}
             perluCaptcha={data.perluCaptcha}
-            dashboard={{ subtesPernah: data.subtesPernah }}
+            dashboard={{ subtesPernah: data.subtesPernah, akses }}
           />
         ) : (
           <Terhalang status={data.status} />
