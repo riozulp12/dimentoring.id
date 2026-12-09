@@ -212,7 +212,7 @@ export default function PilihSubtes({
                       {memuatId === s.id ? "Menyiapkan…" : dashboard ? label : lanjutan ? "Lanjutkan →" : "Mulai →"}
                     </span>
                   )}
-                  {milik && !belumAda ? <span className="text-xs text-muted">{labelAkses(milik.sampai)}</span> : null}
+                  {milik && !belumAda ? <span className="text-xs text-muted">{labelAkses(milik.sampai, milik.tanpaBatas)}</span> : null}
                 </button>
               )}
               {/* Wadah selalu ada supaya pesannya dibacakan pembaca layar. */}

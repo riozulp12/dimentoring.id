@@ -55,7 +55,8 @@ export interface AksesBerlaku {
   cakupan: "subtes" | "semua";
   subtes_id: string | null;
   tingkat: "reguler" | "hots";
-  /** null = bonus selama kelas berjalan. */
+  sumber: "bayar" | "bonus_kelas" | "admin";
+  /** NULL menurut sumber: bayar = tanpa batas waktu; bonus_kelas = mengikuti kelas (admin tidak pernah NULL). */
   berakhir_pada: string | null;
 }
 

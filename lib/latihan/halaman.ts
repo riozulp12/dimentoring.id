@@ -81,9 +81,11 @@ export async function muatAksesKartu(kuki: Kuki, subtes: SubtesPilihan[]): Promi
   for (const s of subtes) {
     const punya = aksesUntukSubtes(akses, s.id);
     if (punya.length === 0) continue;
-    // Tanggal paling lambat yang pasti; null hanya bila satu-satunya akses mengikuti kelas.
+    // NULL berarti lain per sumber: akses BAYAR tanpa tanggal = tanpa batas waktu (mengalahkan semua yang lain);
+    // bonus kelas tanpa tanggal = mengikuti kelas. Selain itu tanggal paling lambat yang pasti.
+    const tanpaBatas = punya.some((a) => a.sumber === "bayar" && a.berakhir_pada === null);
     const akhir = punya.flatMap((a) => (a.berakhir_pada ? [a.berakhir_pada] : []));
-    hasil[s.id] = { sampai: akhir.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null };
+    hasil[s.id] = { sampai: akhir.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null, tanpaBatas };
   }
   return hasil;
 }

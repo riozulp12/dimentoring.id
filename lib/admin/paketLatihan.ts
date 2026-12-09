@@ -4,7 +4,7 @@ import { aksesSiswa, daftarSubtesLatihan } from "@/lib/latihan/server";
 import type { Produk } from "@/lib/shared/latihan/paket";
 
 export const KOLOM_PRODUK =
-  "id, nama, cakupan, subtes_id, tingkat, harga_normal, harga_diskon, berlaku_sampai, dijual_sampai, durasi_minimum_hari, aktif";
+  "id, nama, cakupan, subtes_id, tingkat, harga_normal, harga_diskon, berlaku_sampai, dijual_mulai, dijual_sampai, durasi_minimum_hari, aktif";
 
 export interface BarisProduk {
   id: string;
@@ -15,24 +15,45 @@ export interface BarisProduk {
   harga_normal: number | null;
   harga_diskon: number | null;
   berlaku_sampai: string | null;
+  dijual_mulai: string | null;
   dijual_sampai: string | null;
   durasi_minimum_hari: number | null;
   aktif: boolean;
 }
 
-export const keProduk = (b: BarisProduk): Produk => ({
+/** `subtesIds`: himpunan subtes paket 'pilihan' (tabel paket_latihan_produk_subtes); kosong untuk cakupan lain. */
+export const keProduk = (b: BarisProduk, subtesIds: string[] = []): Produk => ({
   id: b.id,
   nama: b.nama,
   cakupan: b.cakupan,
   subtesId: b.subtes_id,
+  subtesIds,
   tingkat: b.tingkat,
   hargaNormal: b.harga_normal,
   hargaDiskon: b.harga_diskon,
   berlakuSampai: b.berlaku_sampai,
+  dijualMulai: b.dijual_mulai,
   dijualSampai: b.dijual_sampai,
   durasiMinimumHari: b.durasi_minimum_hari,
   aktif: b.aktif,
 });
+
+/** Semua paket yang tampil di daftar (tidak diarsipkan) dengan himpunan subtesnya; null = gagal dibaca. */
+export async function bacaProduk(): Promise<Produk[] | null> {
+  const [produk, himpunan] = await Promise.all([
+    supabaseServer.from("paket_latihan_produk").select(KOLOM_PRODUK).is("diarsipkan_pada", null),
+    supabaseServer.from("paket_latihan_produk_subtes").select("produk_id, subtes_id"),
+  ]);
+  if (produk.error || himpunan.error) {
+    console.error("[bacaProduk] gagal:", produk.error ?? himpunan.error);
+    return null;
+  }
+  const perProduk = new Map<string, string[]>();
+  for (const h of (himpunan.data ?? []) as { produk_id: string; subtes_id: string }[]) {
+    perProduk.set(h.produk_id, [...(perProduk.get(h.produk_id) ?? []), h.subtes_id]);
+  }
+  return ((produk.data ?? []) as unknown as BarisProduk[]).map((b) => keProduk(b, perProduk.get(b.id) ?? []));
+}
 
 export interface SubtesPaket {
   id: string;
@@ -46,10 +67,13 @@ export interface PemegangAkses {
   id: string;
   nama: string;
   email: string;
+  /** Satu subtes, "Semua subtes", atau "Gabungan: A, B, C" (satu entri untuk satu grup akses paket gabungan). */
   cakupan: string;
+  /** Nama subtes dalam entri ini (satu untuk akses tunggal, beberapa untuk grup). */
+  subtesNama: string[];
   tingkat: string;
   sumber: string;
-  /** null = bonus kelas (akhirnya mengikuti kelas). */
+  /** null: sumber bayar = tanpa batas waktu; bonus_kelas = mengikuti kelas. Tampilkan lewat keteranganAkhirAkses. */
   berakhirPada: string | null;
   status: "aktif" | "berakhir" | "dicabut" | "tidak_berlaku";
   alasanCabut: string | null;
@@ -59,7 +83,7 @@ export interface DataPaketLatihan {
   produk: Produk[];
   penjualanAktif: boolean;
   subtes: SubtesPaket[];
-  /** 200 akses terbaru. */
+  /** 200 entri akses terbaru (baris bergrup digabung jadi satu entri). */
   akses: PemegangAkses[];
 }
 
@@ -73,6 +97,7 @@ interface BarisAksesAdmin {
   berakhir_pada: string | null;
   dicabut_pada: string | null;
   dicabut_alasan: string | null;
+  grup_id: string | null;
 }
 
 const TINGKAT_KESULITAN = ["mudah", "sedang", "hots"] as const;
@@ -84,18 +109,18 @@ export async function getPaketLatihanData(): Promise<DataPaketLatihan | null> {
     return null;
   };
   const [produk, pengaturan, jumlah, akses, daftar] = await Promise.all([
-    supabaseServer.from("paket_latihan_produk").select(KOLOM_PRODUK),
+    bacaProduk(),
     supabaseServer.from("pengaturan_latihan").select("penjualan_aktif").maybeSingle(),
     supabaseServer.from("pengaturan_latihan_subtes").select("subtes_id, jumlah_soal_paket"),
     supabaseServer
       .from("latihan_akses")
-      .select("id, user_id, cakupan, subtes_id, tingkat, sumber, berakhir_pada, dicabut_pada, dicabut_alasan")
+      .select("id, user_id, cakupan, subtes_id, tingkat, sumber, berakhir_pada, dicabut_pada, dicabut_alasan, grup_id")
       .order("dibuat_pada", { ascending: false })
-      .limit(200),
+      .limit(500),
     daftarSubtesLatihan(),
   ]);
-  const galat = produk.error ?? pengaturan.error ?? jumlah.error ?? akses.error;
-  if (galat || daftar === "gagal") return gagal(galat ?? "subtes");
+  const galat = pengaturan.error ?? jumlah.error ?? akses.error;
+  if (galat || produk === null || daftar === "gagal") return gagal(galat ?? "produk atau subtes");
 
   const hitung = await Promise.all(
     daftar.flatMap((s) =>
@@ -133,28 +158,52 @@ export async function getPaketLatihanData(): Promise<DataPaketLatihan | null> {
     return a.berakhir_pada && Date.parse(a.berakhir_pada) <= Date.now() ? "berakhir" : "tidak_berlaku";
   };
 
+  // Baris yang diberikan bersama (grup_id sama, paket gabungan) tampil sebagai SATU entri berisi subtes-subtesnya.
+  const entri: { induk: BarisAksesAdmin; anggota: BarisAksesAdmin[] }[] = [];
+  const grup = new Map<string, { induk: BarisAksesAdmin; anggota: BarisAksesAdmin[] }>();
+  for (const a of baris) {
+    const ada = a.grup_id ? grup.get(a.grup_id) : undefined;
+    if (ada) ada.anggota.push(a);
+    else {
+      const baru = { induk: a, anggota: [a] };
+      entri.push(baru);
+      if (a.grup_id) grup.set(a.grup_id, baru);
+    }
+  }
+  const namaCakupan = (a: BarisAksesAdmin) => (a.cakupan === "semua" ? "Semua subtes" : (namaSubtes.get(a.subtes_id ?? "") ?? "Subtes"));
+  const statusGrup = (anggota: BarisAksesAdmin[]): PemegangAkses["status"] => {
+    const semua = anggota.map(status);
+    if (semua.every((x) => x === "dicabut")) return "dicabut";
+    return semua.find((x) => x === "aktif") ?? semua.find((x) => x !== "dicabut") ?? "tidak_berlaku";
+  };
+
   return {
     penjualanAktif: (pengaturan.data as { penjualan_aktif?: boolean } | null)?.penjualan_aktif === true,
-    // Per subtes dulu (urutan SNBT), "semua" terakhir.
-    produk: ((produk.data ?? []) as unknown as BarisProduk[])
-      .map(keProduk)
-      .sort((a, b) => (urutan.get(a.subtesId ?? "") ?? 99) - (urutan.get(b.subtesId ?? "") ?? 99)),
+    // Per subtes dulu (urutan SNBT), gabungan, lalu "semua" terakhir.
+    produk: [...produk].sort((a, b) => {
+      const kunci = (p: Produk) => (p.cakupan === "subtes" ? (urutan.get(p.subtesId ?? "") ?? 98) : p.cakupan === "pilihan" ? 99 : 100);
+      return kunci(a) - kunci(b);
+    }),
     subtes: daftar.map((s, i) => ({
       id: s.id,
       nama: s.nama,
       jumlahSoalPaket: isian.get(s.id) ?? null,
       terbit: { mudah: hitung[i * 3].count ?? 0, sedang: hitung[i * 3 + 1].count ?? 0, hots: hitung[i * 3 + 2].count ?? 0 },
     })),
-    akses: baris.map((a) => ({
-      id: a.id,
-      nama: orang.get(a.user_id)?.nama ?? "-",
-      email: orang.get(a.user_id)?.email ?? "-",
-      cakupan: a.cakupan === "semua" ? "Semua subtes" : (namaSubtes.get(a.subtes_id ?? "") ?? "Subtes"),
-      tingkat: a.tingkat,
-      sumber: a.sumber,
-      berakhirPada: a.berakhir_pada,
-      status: status(a),
-      alasanCabut: a.dicabut_alasan,
-    })),
+    akses: entri.slice(0, 200).map(({ induk: a, anggota }) => {
+      const nama = anggota.map(namaCakupan);
+      return {
+        id: a.id,
+        nama: orang.get(a.user_id)?.nama ?? "-",
+        email: orang.get(a.user_id)?.email ?? "-",
+        cakupan: anggota.length > 1 ? `Gabungan: ${nama.join(", ")}` : nama[0],
+        subtesNama: nama,
+        tingkat: a.tingkat,
+        sumber: a.sumber,
+        berakhirPada: a.berakhir_pada,
+        status: anggota.length > 1 ? statusGrup(anggota) : status(a),
+        alasanCabut: a.dicabut_alasan,
+      };
+    }),
   };
 }

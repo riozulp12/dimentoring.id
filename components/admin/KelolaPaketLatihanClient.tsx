@@ -7,19 +7,28 @@ import Modal from "@/components/ui/Modal";
 import Toggle from "@/components/ui/Toggle";
 import type { DataPaketLatihan, PemegangAkses, SubtesPaket } from "@/lib/admin/paketLatihan";
 import {
-  cekPenjagaHarga,
+  cekGabungan,
   JUMLAH_SOAL_BAWAAN,
   jalankanLangkah,
+  keteranganAkhirAkses,
+  LABEL_CAKUPAN,
+  langkahBuatPaket,
   langkahSimpanKartu,
+  MAKS_GABUNGAN,
+  MAKS_NAMA,
+  MIN_GABUNGAN,
   muatIsianKartu,
   nilaiDariKartu,
   periksaIsian,
   periksaJumlahSoal,
+  periksaPaketBaru,
   ringkasanProduk,
   selaraskanIsian,
   susunPesanSimpan,
-  tanggalAkhirAkses,
+  tanggalPendek,
+  type Cakupan,
   type HasilLangkah,
+  type IsianKartu,
   type Produk,
 } from "@/lib/shared/latihan/paket";
 
@@ -38,7 +47,7 @@ const LABEL_STATUS: Record<PemegangAkses["status"], string> = {
 
 type StatusPesan = { teks: string; gagal: boolean } | null;
 
-async function kirimKeServer(isi: Record<string, unknown>): Promise<string | null> {
+async function kirimDetail(isi: Record<string, unknown>): Promise<{ galat: string | null; hasil?: string }> {
   try {
     const r = await fetch("/api/admin/paket-latihan", {
       method: "POST",
@@ -46,21 +55,26 @@ async function kirimKeServer(isi: Record<string, unknown>): Promise<string | nul
       body: JSON.stringify(isi),
     });
     const json = await r.json();
-    return r.ok && json.success ? null : (json.error ?? "Gagal menyimpan.");
+    return r.ok && json.success ? { galat: null, hasil: json.hasil } : { galat: json.error ?? "Gagal menyimpan." };
   } catch {
-    return "Gagal terhubung ke server.";
+    return { galat: "Gagal terhubung ke server." };
   }
 }
+
+const kirimKeServer = async (isi: Record<string, unknown>): Promise<string | null> => (await kirimDetail(isi)).galat;
 
 function useSimpan() {
   const router = useRouter();
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<StatusPesan>(null);
   /** Satu atau beberapa langkah berurutan; muat ulang bila ada yang tersimpan. */
-  async function simpanLangkah(langkah: { nama: string; isi: Record<string, unknown> }[]): Promise<HasilLangkah[]> {
+  async function simpanLangkah(
+    langkah: { nama: string; isi: Record<string, unknown> }[],
+    berhentiBilaGagal = false,
+  ): Promise<HasilLangkah[]> {
     setSibuk(true);
     setPesan(null);
-    const hasil = await jalankanLangkah(langkah, kirimKeServer);
+    const hasil = await jalankanLangkah(langkah, kirimKeServer, berhentiBilaGagal);
     setSibuk(false);
     setPesan(susunPesanSimpan(hasil));
     if (hasil.some((h) => h.galat === null)) router.refresh();
@@ -178,6 +192,9 @@ const Angka = ({
 const teks = (v: number | string | null) => (v === null ? "" : String(v));
 const angka = (v: string) => (v === "" ? null : Number(v));
 const namaProduk = (p: Produk) => (p.tingkat === "hots" ? `${p.nama} (HOTS)` : p.nama);
+const namaPilihan = (p: Produk) => (p.cakupan === "pilihan" ? `${namaProduk(p)} · gabungan` : namaProduk(p));
+const LABEL_TINGKAT = { reguler: "Reguler", hots: "HOTS" } as const;
+const URUTAN_CAKUPAN: Cakupan[] = ["subtes", "pilihan", "semua"];
 
 function Lencana({ aktif }: { aktif: boolean }) {
   return (
@@ -189,109 +206,246 @@ function Lencana({ aktif }: { aktif: boolean }) {
   );
 }
 
-function KartuProduk({
+function LencanaNetral({ children }: { children: ReactNode }) {
+  return <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-muted">{children}</span>;
+}
+
+// Alias objek (bukan interface) supaya cocok dengan selaraskanIsian<Record<string, string | boolean>>.
+type IsiForm = { [K in keyof IsianKartu]: IsianKartu[K] } & { jumlahSoal: string };
+const FORM_BARU: IsiForm = { nama: "", hargaNormal: "", hargaDiskon: "", dijualMulai: "", dijualSampai: "", aktif: false, jumlahSoal: "" };
+
+/**
+ * Formulir tambah (produk NULL) dan ubah paket, di dalam Modal. Mengubah: hanya isian yang BERUBAH dikirim, isian yang
+ * belum disentuh mengikuti data baru sesudah muat ulang (kartu usang tidak menimpa perubahan Admin lain). Cakupan,
+ * subtes, dan tingkat paket yang sudah ada tidak bisa diubah.
+ */
+export function FormPaket({
   produk,
   semua,
   subtes,
   adaHots,
-  terbuka,
-  onBuka,
+  onSelesai,
+  onTutup,
 }: {
-  produk: Produk;
+  produk: Produk | null;
   semua: Produk[];
-  subtes: SubtesPaket | null;
+  subtes: SubtesPaket[];
   adaHots: boolean;
-  terbuka: boolean;
-  onBuka: (v: boolean) => void;
+  onSelesai: (pesan: string) => void;
+  onTutup: () => void;
 }) {
-  const punyaJumlah = produk.cakupan === "subtes" && subtes !== null;
-  const jumlahDimuat = subtes?.jumlahSoalPaket ?? null;
-  const dimuat = { ...muatIsianKartu(produk), jumlahSoal: teks(jumlahDimuat) };
+  const edit = produk !== null;
+  const namaSubtes = new Map(subtes.map((s) => [s.id, s.nama]));
+  const [cakupanBaru, setCakupanBaru] = useState<Cakupan>("subtes");
+  const [tingkatBaru, setTingkatBaru] = useState<"reguler" | "hots">("reguler");
+  const [subtesBaru, setSubtesBaru] = useState("");
+  const [subtesPilihan, setSubtesPilihan] = useState<string[]>([]);
+  const cakupan = produk?.cakupan ?? cakupanBaru;
+  const tingkat = produk?.tingkat ?? tingkatBaru;
+  const subtesId = produk?.subtesId ?? (subtesBaru || null);
+  const terpilih = subtes.find((s) => s.id === subtesId) ?? null;
+  const punyaJumlah = cakupan === "subtes" && terpilih !== null;
+  const jumlahDimuat = terpilih?.jumlahSoalPaket ?? null;
+
+  const dimuat: IsiForm = produk ? { ...muatIsianKartu(produk), jumlahSoal: teks(jumlahDimuat) } : FORM_BARU;
   const kunciDimuat = JSON.stringify(dimuat);
   const [isi, setIsi] = useState(dimuat);
   const [dimuatTerakhir, setDimuatTerakhir] = useState(dimuat);
-  // Data baru (sesudah simpan + muat ulang): isian yang belum disentuh mengikuti data itu; pesan ada di useSimpan.
+  // Data baru (sesudah simpan + muat ulang): isian yang belum disentuh mengikuti data itu.
   if (kunciDimuat !== JSON.stringify(dimuatTerakhir)) {
     setDimuatTerakhir(dimuat);
     setIsi(selaraskanIsian(isi, dimuatTerakhir, dimuat));
   }
+  const [disentuh, setDisentuh] = useState(false);
   const { sibuk, pesan, simpanLangkah } = useSimpan();
-  const ubah = (bagian: Partial<typeof isi>) => setIsi((lama) => ({ ...lama, ...bagian }));
+  const ubah = (bagian: Partial<IsiForm>) => {
+    setDisentuh(true);
+    setIsi((lama) => ({ ...lama, ...bagian }));
+  };
+  // Tanggal berakhir akses tidak diisi dari form dan tidak ikut terkirim, sehingga nilai tersimpan tetap. Satu-satunya
+  // pengecualian: produk lama yang MASIH bertanggal boleh dijadikan tanpa batas waktu (kirim null) lewat kotak centang.
+  const [lepasTanggal, setLepasTanggal] = useState(false);
+  const lepas = lepasTanggal && produk !== null && produk.berlakuSampai !== null;
 
-  const nilai = nilaiDariKartu(isi);
+  const nilai = { ...nilaiDariKartu(isi), ...(lepas ? { berlakuSampai: null } : {}) };
   const jumlahBaru = angka(isi.jumlahSoal);
-  const langkah = langkahSimpanKartu({
-    produkId: produk.id,
-    subtesId: produk.subtesId,
-    dimuat: nilaiDariKartu(dimuat),
-    sekarang: nilai,
-    punyaJumlah,
-    jumlahDimuat,
-    jumlahBaru,
-  });
-  const produkBerubah = langkah.some((l) => l.isi.aksi === "simpan_produk");
-  const jumlahBerubah = langkah.some((l) => l.isi.aksi === "jumlah_soal");
-  const adaPerubahan = langkah.length > 0;
+  const calon = periksaPaketBaru(
+    { ...nilai, cakupan, tingkat, subtesId: cakupan === "subtes" ? subtesId : null, subtesIds: cakupan === "pilihan" ? subtesPilihan : [] },
+    new Set(subtes.map((s) => s.id)),
+  );
 
-  const cek = periksaIsian(nilai);
-  const halanganProduk = !produkBerubah
-    ? null
-    : "pesan" in cek
-      ? cek.pesan
-      : cekPenjagaHarga(semua.map((p) => (p.id === produk.id ? { ...p, ...nilai } : p)));
-  const halanganJumlah = jumlahBerubah ? periksaJumlahSoal(jumlahBaru) : null;
-  const halangan = halanganProduk ?? halanganJumlah;
+  let langkah: { nama: string; isi: Record<string, unknown> }[] = [];
+  let halangan: string | null;
+  if (produk) {
+    langkah = langkahSimpanKartu({ produkId: produk.id, subtesId: produk.subtesId, dimuat: produk, sekarang: nilai, punyaJumlah, jumlahDimuat, jumlahBaru });
+    const produkBerubah = langkah.some((l) => l.isi.aksi === "simpan_produk");
+    const jumlahBerubah = langkah.some((l) => l.isi.aksi === "jumlah_soal");
+    const cek = periksaIsian(nilai, produk);
+    const halanganProduk = !produkBerubah
+      ? null
+      : "pesan" in cek
+        ? cek.pesan
+        : cekGabungan(semua.map((p) => (p.id === produk.id ? { ...p, ...nilai } : p)), namaSubtes);
+    halangan = halanganProduk ?? (jumlahBerubah ? periksaJumlahSoal(jumlahBaru) : null);
+  } else if ("pesan" in calon) {
+    halangan = disentuh ? calon.pesan : null;
+    langkah = [];
+  } else {
+    halangan = cekGabungan([...semua, { ...calon.data, id: "baru" }], namaSubtes) ?? periksaJumlahSoal(jumlahBaru);
+    langkah = langkahBuatPaket({ paket: calon.data, punyaJumlah, jumlahDimuat, jumlahBaru });
+  }
+  const dapatDisimpan = produk ? langkah.length > 0 && halangan === null : !("pesan" in calon) && halangan === null;
 
   const minimal = 2 * (jumlahBaru ?? JUMLAH_SOAL_BAWAAN);
-  const reguler = subtes ? subtes.terbit.mudah + subtes.terbit.sedang : 0;
+  const reguler = terpilih ? terpilih.terbit.mudah + terpilih.terbit.sedang : 0;
   const kurang = !punyaJumlah
     ? []
     : [
         reguler < minimal ? `Soal mudah + sedang baru ${reguler}, sebaiknya minimal ${minimal}.` : "",
-        adaHots && subtes && subtes.terbit.hots < minimal ? `Soal HOTS baru ${subtes.terbit.hots}, sebaiknya minimal ${minimal}.` : "",
+        adaHots && terpilih && terpilih.terbit.hots < minimal ? `Soal HOTS baru ${terpilih.terbit.hots}, sebaiknya minimal ${minimal}.` : "",
       ].filter(Boolean);
 
   return (
-    <Lipat
-      id={`produk-${produk.id}`}
-      terbuka={terbuka}
-      onUbah={onBuka}
-      kelas="rounded-xl border border-line bg-white"
-      judul={
-        <span className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
-          <span className="flex items-center gap-2">
-            <span className="truncate font-semibold text-black">{namaProduk(produk)}</span>
-            <Lencana aktif={produk.aktif} />
-          </span>
-          <span className="truncate text-xs text-muted sm:text-sm">{ringkasanProduk(produk, jumlahDimuat)}</span>
-        </span>
-      }
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!dapatDisimpan) return;
+        // Hanya yang berubah dikirim; paket baru dulu (langkah berikutnya bergantung padanya).
+        const hasil = await simpanLangkah(langkah, !edit);
+        if (hasil.every((h) => h.galat === null)) onSelesai(edit ? "Tersimpan." : "Paket ditambahkan.");
+      }}
     >
-      <form
-        className="flex flex-col gap-3 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (halangan || !adaPerubahan) return;
-          // Hanya yang berubah dikirim; hasil tiap langkah dilaporkan terpisah.
-          simpanLangkah(langkah);
-        }}
-      >
-        <div className="flex items-center gap-2 text-sm text-black">
-          <Toggle checked={isi.aktif} onChange={() => ubah({ aktif: !isi.aktif })} label={`Aktifkan ${namaProduk(produk)}`} />
-          {isi.aktif ? "Aktif" : "Nonaktif"}
+      <h2 id="judul-paket" className="text-lg font-semibold text-black">
+        {edit ? "Edit paket" : "Tambah paket"}
+      </h2>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <Kolom label="Nama paket" bantu="Bebas, mis. Early Bird Penalaran Umum.">
+            <input
+              type="text"
+              value={isi.nama}
+              maxLength={MAKS_NAMA}
+              onChange={(e) => ubah({ nama: e.target.value })}
+              aria-label="Nama paket"
+              className={ISIAN}
+            />
+          </Kolom>
         </div>
-        <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Angka label="Harga normal (Rp)" nilai={isi.hargaNormal} onUbah={(v) => ubah({ hargaNormal: v })} />
-          <Angka
-            label="Harga setelah diskon (Rp)"
-            bantu="Kosong = tanpa diskon."
-            nilai={isi.hargaDiskon}
-            onUbah={(v) => ubah({ hargaDiskon: v })}
-          />
-          {punyaJumlah ? (
+        {edit ? (
+          <div className="flex flex-col gap-1 sm:col-span-2">
+            <span className="text-xs font-medium text-muted">Cakupan</span>
+            <span className="text-sm text-black">
+              {`${LABEL_CAKUPAN[produk.cakupan]} · ${LABEL_TINGKAT[produk.tingkat]}`}
+              {produk.cakupan === "subtes" ? ` · ${namaSubtes.get(produk.subtesId ?? "") ?? "Subtes"}` : ""}
+              {produk.cakupan === "pilihan" ? ` · ${produk.subtesIds.map((id) => namaSubtes.get(id) ?? "Subtes").join(", ")}` : ""}
+            </span>
+            <span className="text-xs text-muted">Jenis, subtes, dan tingkat paket tidak bisa diubah. Buat paket baru bila perlu.</span>
+          </div>
+        ) : (
+          <>
+            <Kolom label="Jenis cakupan">
+              <select value={cakupanBaru} onChange={(e) => { setDisentuh(true); setCakupanBaru(e.target.value as Cakupan); }} aria-label="Jenis cakupan" className={ISIAN}>
+                {URUTAN_CAKUPAN.map((c) => (
+                  <option key={c} value={c}>
+                    {c === "pilihan" ? "Gabungan beberapa subtes" : LABEL_CAKUPAN[c]}
+                  </option>
+                ))}
+              </select>
+            </Kolom>
+            <Kolom label="Tingkat">
+              <select value={tingkatBaru} onChange={(e) => { setDisentuh(true); setTingkatBaru(e.target.value as "reguler" | "hots"); }} aria-label="Tingkat" className={ISIAN}>
+                <option value="reguler">Reguler</option>
+                <option value="hots">HOTS</option>
+              </select>
+            </Kolom>
+            {cakupanBaru === "subtes" ? (
+              <Kolom label="Subtes">
+                <select
+                  value={subtesBaru}
+                  onChange={(e) => {
+                    setSubtesBaru(e.target.value);
+                    ubah({ jumlahSoal: teks(subtes.find((s) => s.id === e.target.value)?.jumlahSoalPaket ?? null) });
+                  }}
+                  aria-label="Subtes"
+                  className={ISIAN}
+                >
+                  <option value="">Pilih subtes</option>
+                  {subtes.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nama}
+                    </option>
+                  ))}
+                </select>
+              </Kolom>
+            ) : null}
+            {cakupanBaru === "pilihan" ? (
+              <fieldset className="flex flex-col gap-1 sm:col-span-2">
+                <legend className="text-xs font-medium text-muted">{`Subtes dalam paket (pilih ${MIN_GABUNGAN} sampai ${MAKS_GABUNGAN})`}</legend>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+                  {subtes.map((s) => (
+                    <label key={s.id} className="flex items-center gap-2 text-sm text-black">
+                      <input
+                        type="checkbox"
+                        checked={subtesPilihan.includes(s.id)}
+                        onChange={(e) => {
+                          setDisentuh(true);
+                          setSubtesPilihan((lama) => (e.target.checked ? [...lama, s.id] : lama.filter((x) => x !== s.id)));
+                        }}
+                      />
+                      {s.nama}
+                    </label>
+                  ))}
+                </div>
+                <span className="text-xs text-muted">{`Dipilih ${subtesPilihan.length} subtes.`}</span>
+              </fieldset>
+            ) : null}
+            {cakupanBaru === "semua" ? (
+              <span className="text-xs text-muted sm:col-span-2">Paket ini mencakup semua subtes latihan.</span>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm text-black">
+        <Toggle checked={isi.aktif} onChange={() => ubah({ aktif: !isi.aktif })} label="Aktifkan paket" />
+        {isi.aktif ? "Aktif" : "Nonaktif"}
+        <span className="text-xs text-muted">Aktif cukup dengan harga normal. Akses yang dibeli berlaku tanpa batas waktu.</span>
+      </div>
+      {produk && produk.berlakuSampai !== null ? (
+        <label className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <input type="checkbox" checked={lepasTanggal} onChange={(e) => setLepasTanggal(e.target.checked)} />
+          <span>
+            Produk ini masih dibatasi sampai {tanggalPendek(produk.berlakuSampai)} (pengaturan lama).{" "}
+            <span className="text-black">Jadikan tanpa batas waktu.</span>
+          </span>
+        </label>
+      ) : null}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        <Angka label="Harga normal (Rp)" nilai={isi.hargaNormal} onUbah={(v) => ubah({ hargaNormal: v })} />
+        <Angka
+          label="Harga setelah diskon (Rp)"
+          bantu="Kosong = tanpa diskon."
+          nilai={isi.hargaDiskon}
+          onUbah={(v) => ubah({ hargaDiskon: v })}
+        />
+        <Tanggal
+          label="Penjualan dibuka (opsional)"
+          bantu="Paket baru bisa dibeli mulai tanggal ini. Kosong = langsung dijual selama aktif."
+          nilai={isi.dijualMulai}
+          onUbah={(v) => ubah({ dijualMulai: v })}
+        />
+        <Tanggal
+          label="Penjualan ditutup (opsional)"
+          bantu="Setelah tanggal ini paket tidak bisa dibeli. Kosong = dijual selama aktif."
+          nilai={isi.dijualSampai}
+          onUbah={(v) => ubah({ dijualSampai: v })}
+        />
+        {cakupan === "subtes" ? (
+          punyaJumlah ? (
             <Angka
               label="Jumlah soal per latihan"
-              bantu="Jumlah soal yang diterima pembeli tiap kali memulai latihan di subtes ini."
+              bantu="Berlaku untuk semua paket subtes ini."
               nilai={isi.jumlahSoal}
               onUbah={(v) => ubah({ jumlahSoal: v })}
               contoh={`Bawaan ${JUMLAH_SOAL_BAWAAN}`}
@@ -299,42 +453,169 @@ function KartuProduk({
           ) : (
             <div className="flex flex-col gap-1">
               <span className="text-xs font-medium text-muted">Jumlah soal per latihan</span>
-              <span className="text-xs text-muted">Memakai jumlah soal tiap subtes.</span>
+              <span className="text-xs text-muted">Pilih subtes dulu.</span>
             </div>
-          )}
-          <Tanggal
-            label="Akses berakhir pada"
-            bantu="Tanggal terakhir pembeli bisa berlatih (sama untuk semua pembeli)."
-            nilai={isi.berlakuSampai}
-            onUbah={(v) => ubah({ berlakuSampai: v })}
-          />
-          <Tanggal
-            label="Penjualan ditutup (opsional)"
-            bantu="Setelah tanggal ini paket tidak bisa dibeli. Kosong = dijual selama aktif."
-            nilai={isi.dijualSampai}
-            onUbah={(v) => ubah({ dijualSampai: v })}
-          />
-          <Angka
-            label="Jaminan akses minimum (hari)"
-            bantu="Pembeli minimal mendapat akses sekian hari sejak membeli, walau tanggal berakhir lebih dekat. Kosong = ikut tanggal berakhir."
-            nilai={isi.durasiMinimumHari}
-            onUbah={(v) => ubah({ durasiMinimumHari: v })}
-          />
+          )
+        ) : (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted">Jumlah soal per latihan</span>
+            <span className="text-xs text-muted">Memakai jumlah soal tiap subtes.</span>
+          </div>
+        )}
+      </div>
+      <p className="text-xs text-muted">
+        Paket aktif dengan cakupan, subtes, dan tingkat yang sama boleh lebih dari satu (mis. Early Bird, Reguler, Last Chance),
+        asal jendela penjualannya tidak tumpang tindih.
+      </p>
+      {halangan ? <p className="text-sm text-danger">{halangan}</p> : null}
+      {kurang.map((k) => (
+        <p key={k} className="text-sm text-danger">
+          {k}
+        </p>
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="sm" className={TOMBOL} disabled={sibuk || !dapatDisimpan}>
+          {sibuk ? "Menyimpan…" : "Simpan"}
+        </Button>
+        <Button type="button" size="sm" variant="secondary" className={TOMBOL} onClick={onTutup}>
+          Tutup
+        </Button>
+        <Pesan pesan={pesan} />
+      </div>
+    </form>
+  );
+}
+
+function KonfirmasiHapus({
+  produk,
+  onSelesai,
+  onBatal,
+}: {
+  produk: Produk;
+  onSelesai: (pesan: string) => void;
+  onBatal: () => void;
+}) {
+  const router = useRouter();
+  const [sibuk, setSibuk] = useState(false);
+  const [galat, setGalat] = useState<string | null>(null);
+  async function hapus() {
+    setSibuk(true);
+    setGalat(null);
+    const hasil = await kirimDetail({ aksi: "hapus_produk", produkId: produk.id });
+    setSibuk(false);
+    if (hasil.galat !== null) {
+      setGalat(hasil.galat);
+      return;
+    }
+    router.refresh();
+    onSelesai(hasil.hasil === "diarsipkan" ? "Diarsipkan karena sudah pernah dipakai." : "Dihapus.");
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <p id="judul-hapus" className="text-lg font-semibold text-black">
+        Yakin hapus paket &quot;{produk.nama}&quot;?
+      </p>
+      <p className="text-sm text-muted">
+        Paket yang belum pernah dipakai dihapus permanen. Paket yang sudah punya akses, pembayaran, atau riwayat penggunaan
+        diarsipkan: hilang dari daftar dan tidak dijual lagi, riwayatnya tetap utuh dan akses siswa tidak berubah.
+      </p>
+      {galat ? <p className="text-sm text-danger">{galat}</p> : null}
+      <div className="flex gap-3">
+        <Button type="button" variant="secondary" size="sm" className={`${TOMBOL} flex-1`} onClick={onBatal}>
+          Batal
+        </Button>
+        <Button type="button" size="sm" className={`${TOMBOL} flex-1`} disabled={sibuk} onClick={hapus}>
+          {sibuk ? "Menghapus…" : "Hapus Paket"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DaftarProduk({
+  data,
+  onTambah,
+  onEdit,
+  onHapus,
+  pesan,
+}: {
+  data: DataPaketLatihan;
+  onTambah: () => void;
+  onEdit: (p: Produk) => void;
+  onHapus: (p: Produk) => void;
+  pesan: StatusPesan;
+}) {
+  const [saring, setSaring] = useState<"semua" | Cakupan>("semua");
+  const jumlahDi = (c: Cakupan) => data.produk.filter((p) => p.cakupan === c).length;
+  const kelompok = URUTAN_CAKUPAN.filter((c) => (saring === "semua" || saring === c) && jumlahDi(c) > 0);
+  const filter: { nilai: "semua" | Cakupan; label: string; n: number }[] = [
+    { nilai: "semua", label: "Semua", n: data.produk.length },
+    ...URUTAN_CAKUPAN.map((c) => ({ nilai: c, label: LABEL_CAKUPAN[c], n: jumlahDi(c) })),
+  ];
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Saring jenis paket">
+          {filter.map((f) => (
+            <button
+              key={f.nilai}
+              type="button"
+              aria-pressed={saring === f.nilai}
+              onClick={() => setSaring(f.nilai)}
+              className={`h-9 rounded-md border px-3 text-sm transition-colors ${
+                saring === f.nilai ? "border-black bg-black text-white" : "border-[#AFAFAF] bg-white text-black hover:border-[#081EEA]"
+              }`}
+            >
+              {`${f.label} (${f.n})`}
+            </button>
+          ))}
         </div>
-        {halangan ? <p className="text-sm text-danger">{halangan}</p> : null}
-        {kurang.map((k) => (
-          <p key={k} className="text-sm text-danger">
-            {k}
-          </p>
-        ))}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" size="sm" className={TOMBOL} disabled={sibuk || halangan !== null || !adaPerubahan}>
-            {sibuk ? "Menyimpan…" : "Simpan"}
-          </Button>
-          <Pesan pesan={pesan} />
-        </div>
-      </form>
-    </Lipat>
+        <Button type="button" size="sm" className={TOMBOL} onClick={onTambah}>
+          + Tambah paket
+        </Button>
+      </div>
+      <p className="text-xs text-muted">
+        Aktifkan paket satuan per subtes dulu, baru paket gabungan dan semua subtes. Harga paket gabungan harus lebih murah
+        daripada total harga satuan yang berlaku bersamaan.
+      </p>
+      <Pesan pesan={pesan} />
+      {data.produk.length === 0 ? (
+        <p className="py-2 text-center text-sm text-muted">Belum ada paket. Klik &quot;Tambah paket&quot; untuk mulai.</p>
+      ) : (
+        kelompok.map((c) => (
+          <section key={c} className="flex flex-col gap-1">
+            <h3 className="text-xs font-medium text-muted">{`${LABEL_CAKUPAN[c]} (${jumlahDi(c)})`}</h3>
+            <ul className="divide-y divide-line rounded-xl border border-line">
+              {data.produk
+                .filter((p) => p.cakupan === c)
+                .map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 text-black">
+                        <span className="truncate font-semibold">{p.nama}</span>
+                        <LencanaNetral>{LABEL_CAKUPAN[p.cakupan]}</LencanaNetral>
+                        <LencanaNetral>{LABEL_TINGKAT[p.tingkat]}</LencanaNetral>
+                        <Lencana aktif={p.aktif} />
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {ringkasanProduk(p, data.subtes.find((s) => s.id === p.subtesId)?.jumlahSoalPaket ?? null)}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="button" size="sm" variant="secondary" className={TOMBOL} aria-label={`Edit ${p.nama}`} onClick={() => onEdit(p)}>
+                        Edit
+                      </Button>
+                      <Button type="button" size="sm" variant="secondary" className={TOMBOL} aria-label={`Hapus ${p.nama}`} onClick={() => onHapus(p)}>
+                        Hapus
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </div>
   );
 }
 
@@ -396,7 +677,7 @@ function FormBeriAkses({ produk, selesai }: { produk: Produk[]; selesai: () => v
             <option value="">Pilih produk</option>
             {produk.map((p) => (
               <option key={p.id} value={p.id}>
-                {namaProduk(p)}
+                {namaPilihan(p)}
               </option>
             ))}
           </select>
@@ -445,6 +726,9 @@ function FormCabut({ akses, selesai }: { akses: PemegangAkses; selesai: () => vo
         Cabut akses
       </h2>
       <p className="text-sm text-black">{`${akses.nama}: ${akses.cakupan}`}</p>
+      {akses.subtesNama.length > 1 ? (
+        <p className="text-xs text-muted">{`Diberikan bersama: seluruh ${akses.subtesNama.length} subtes dicabut sekaligus.`}</p>
+      ) : null}
       <input
         type="text"
         value={alasan}
@@ -461,7 +745,7 @@ function FormCabut({ akses, selesai }: { akses: PemegangAkses; selesai: () => vo
   );
 }
 
-/** `bukaAwal`: keadaan buka/tutup awal (bawaan: Produk dan harga terbuka, sisanya tertutup). Keadaannya disimpan di sini, bukan di kartu. */
+/** `bukaAwal`: keadaan buka/tutup awal bagian (bawaan: Produk dan harga terbuka, sisanya tertutup). Keadaannya disimpan di sini. */
 export default function KelolaPaketLatihanClient({
   data,
   bukaAwal,
@@ -472,9 +756,15 @@ export default function KelolaPaketLatihanClient({
   const penjualan = useSimpan();
   const [buka, setBuka] = useState<Record<string, boolean>>(bukaAwal ?? { produk: true });
   const [cabut, setCabut] = useState<PemegangAkses | null>(null);
+  // Formulir: id = paket yang diedit (dicari dari data terbaru, jadi tidak usang); null = paket baru; undefined = tertutup.
+  const [form, setForm] = useState<{ id: string | null } | undefined>(undefined);
+  const [hapus, setHapus] = useState<Produk | null>(null);
+  const [pesanDaftar, setPesanDaftar] = useState<StatusPesan>(null);
   const adaHots = data.produk.some((p) => p.tingkat === "hots" && p.aktif);
   const dibuka = (k: string) => buka[k] ?? false;
   const atur = (k: string) => (v: boolean) => setBuka((l) => ({ ...l, [k]: v }));
+  const diedit = form?.id ? (data.produk.find((p) => p.id === form.id) ?? null) : null;
+  const formTerbuka = form !== undefined && (form.id === null || diedit !== null);
 
   return (
     <>
@@ -499,22 +789,22 @@ export default function KelolaPaketLatihanClient({
         kelas={BUNGKUS}
         judul={<h2 className="text-base font-semibold text-black">Produk dan harga</h2>}
       >
-        <div className="flex flex-col gap-2 p-4">
-          <p className="text-xs text-muted">
-            Aktifkan paket per subtes dulu, baru paket semua subtes. Harganya harus lebih murah daripada totalnya.
-          </p>
-          {data.produk.map((p) => (
-            <KartuProduk
-              key={p.id}
-              produk={p}
-              semua={data.produk}
-              subtes={data.subtes.find((s) => s.id === p.subtesId) ?? null}
-              adaHots={adaHots}
-              terbuka={dibuka(`produk-${p.id}`)}
-              onBuka={atur(`produk-${p.id}`)}
-            />
-          ))}
-        </div>
+        <DaftarProduk
+          data={data}
+          pesan={pesanDaftar}
+          onTambah={() => {
+            setPesanDaftar(null);
+            setForm({ id: null });
+          }}
+          onEdit={(p) => {
+            setPesanDaftar(null);
+            setForm({ id: p.id });
+          }}
+          onHapus={(p) => {
+            setPesanDaftar(null);
+            setHapus(p);
+          }}
+        />
       </Lipat>
 
       <Lipat
@@ -546,7 +836,7 @@ export default function KelolaPaketLatihanClient({
                     </p>
                     <p className="text-xs text-muted">
                       {`${a.cakupan}${a.tingkat === "hots" ? " (HOTS)" : ""} · ${LABEL_SUMBER[a.sumber] ?? a.sumber} · ${LABEL_STATUS[a.status]} · ${
-                        a.berakhirPada ? `sampai ${tanggalAkhirAkses(a.berakhirPada)}` : "mengikuti kelas"
+                        keteranganAkhirAkses(a.sumber, a.berakhirPada)
                       }${a.alasanCabut ? ` · ${a.alasanCabut}` : ""}`}
                     </p>
                   </div>
@@ -564,6 +854,36 @@ export default function KelolaPaketLatihanClient({
 
       <Modal open={cabut !== null} onClose={() => setCabut(null)} labelledBy="judul-cabut">
         {cabut ? <FormCabut akses={cabut} selesai={() => setCabut(null)} /> : null}
+      </Modal>
+
+      <Modal open={formTerbuka} onClose={() => setForm(undefined)} labelledBy="judul-paket">
+        {formTerbuka ? (
+          <FormPaket
+            key={form?.id ?? "baru"}
+            produk={diedit}
+            semua={data.produk}
+            subtes={data.subtes}
+            adaHots={adaHots}
+            onSelesai={(teks) => {
+              setForm(undefined);
+              setPesanDaftar({ teks, gagal: false });
+            }}
+            onTutup={() => setForm(undefined)}
+          />
+        ) : null}
+      </Modal>
+
+      <Modal open={hapus !== null} onClose={() => setHapus(null)} labelledBy="judul-hapus">
+        {hapus ? (
+          <KonfirmasiHapus
+            produk={hapus}
+            onBatal={() => setHapus(null)}
+            onSelesai={(teks) => {
+              setHapus(null);
+              setPesanDaftar({ teks, gagal: false });
+            }}
+          />
+        ) : null}
       </Modal>
     </>
   );

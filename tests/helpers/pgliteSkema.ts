@@ -51,6 +51,15 @@ export async function buatDbSkema(): Promise<Pg> {
   return db;
 }
 
+/**
+ * Lepaskan db/add_latihan_paket_daftar.sql (rollback-nya, lalu tabel himpunan yang sengaja dipertahankan rollback itu)
+ * sebelum menjalankan rollback PR 2 (db/add_latihan_akses_rollback.sql), yang tidak mengenal tabel himpunan.
+ */
+export async function lepasDaftarPaket(db: Pg): Promise<void> {
+  await jalankanPatch(db, "db/add_latihan_paket_daftar_rollback.sql");
+  await db.exec("DROP TABLE IF EXISTS paket_latihan_produk_subtes");
+}
+
 /** Jalankan patch seperti di SQL Editor sesudah baris akhirnya diganti COMMIT. */
 export async function jalankanPatch(db: Pg, berkas: string): Promise<void> {
   const sql = readFileSync(berkas, "utf8").replace(/^ROLLBACK;.*$/m, "COMMIT;");

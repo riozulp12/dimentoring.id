@@ -1,20 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { requireAdminAktif, SESSION_COOKIE_NAME } from "@/lib/admin/enrollmentManual";
-import { KOLOM_PRODUK, keProduk, type BarisProduk } from "@/lib/admin/paketLatihan";
+import { bacaProduk } from "@/lib/admin/paketLatihan";
 import {
   akhirTanggalWib,
-  cekPenjagaHarga,
+  cekGabungan,
   PESAN_PENJAGA_HARGA,
   PESAN_TANGGAL_LAMPAU,
   periksaIsian,
+  periksaPaketBaru,
   tanggalSah,
 } from "@/lib/shared/latihan/paket";
 
 const KOLOM_ISIAN = [
+  ["nama", "nama"],
   ["hargaNormal", "harga_normal"],
   ["hargaDiskon", "harga_diskon"],
   ["berlakuSampai", "berlaku_sampai"],
+  ["dijualMulai", "dijual_mulai"],
   ["dijualSampai", "dijual_sampai"],
   ["durasiMinimumHari", "durasi_minimum_hari"],
   ["aktif", "aktif"],
@@ -22,7 +25,8 @@ const KOLOM_ISIAN = [
 
 /**
  * POST /api/admin/paket-latihan { aksi, ... } — semua perubahan Paket Latihan lewat RPC
- * (db/add_latihan_akses.sql), yang mencatat log_paket_latihan dalam transaksi yang sama.
+ * (db/add_latihan_akses.sql, db/add_latihan_paket_daftar.sql), yang mencatat log_paket_latihan dalam transaksi yang sama.
+ * Aksi: penjualan, jumlah_soal, buat_produk, simpan_produk, hapus_produk, beri_akses, cabut_akses.
  */
 const POLA_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isId = (v: unknown): v is string => typeof v === "string" && POLA_ID.test(v);
@@ -34,7 +38,7 @@ const PESAN_STATUS: Record<string, [string, number]> = {
   bukan_admin: ["Cuma Admin yang bisa melakukan ini.", 403],
   harga_melanggar: [PESAN_PENJAGA_HARGA, 409],
   tanggal_lampau: [PESAN_TANGGAL_LAMPAU, 409],
-  bentrok: ["Sudah ada produk aktif untuk cakupan dan tingkat ini.", 409],
+  bentrok: ["Sudah ada paket aktif untuk cakupan dan tingkat ini pada jendela penjualan yang sama.", 409],
   input_tidak_valid: ["Isian tidak valid.", 400],
   tidak_ditemukan: ["Data tidak ditemukan.", 404],
   alasan_wajib: ["Alasan wajib diisi.", 400],
@@ -47,9 +51,14 @@ const BERHASIL = ["ok", "tidak_berubah", "sudah_ada", "sudah_dicabut"];
 async function jalankan(nama: string, args: Record<string, unknown>) {
   const { data, error } = await supabaseServer.rpc(nama, args);
   const status = (data as { status?: string } | null)?.status ?? "";
-  if (!error && BERHASIL.includes(status)) return NextResponse.json({ success: true, status });
-  const pesan = error ? undefined : PESAN_STATUS[status];
-  if (pesan) return galat(...pesan);
+  if (!error && BERHASIL.includes(status)) {
+    const hasil = (data as { hasil?: unknown } | null)?.hasil;
+    return NextResponse.json({ success: true, status, ...(typeof hasil === "string" ? { hasil } : {}) });
+  }
+  const baku = error ? undefined : PESAN_STATUS[status];
+  // Pesan spesifik dari database (mis. nama paket yang bentrok) menggantikan pesan baku bila ada.
+  const khusus = (data as { pesan?: unknown } | null)?.pesan;
+  if (baku) return galat(typeof khusus === "string" && khusus ? khusus : baku[0], baku[1]);
   console.error(`[admin/paket-latihan] ${nama} gagal:`, error ?? data);
   return galat(GAGAL, 500);
 }
@@ -57,6 +66,12 @@ async function jalankan(nama: string, args: Record<string, unknown>) {
 function gagalBaca(error: unknown) {
   console.error("[admin/paket-latihan] baca produk gagal:", error);
   return galat(GAGAL, 500);
+}
+
+async function namaSubtesLatihan(): Promise<Map<string, string> | null> {
+  const { data, error } = await supabaseServer.from("subtes").select("id, nama").in("kategori", ["tps", "literasi"]);
+  if (error) return null;
+  return new Map(((data ?? []) as { id: string; nama: string }[]).map((s) => [s.id, s.nama]));
 }
 
 export async function POST(request: NextRequest) {
@@ -83,25 +98,62 @@ export async function POST(request: NextRequest) {
     return jalankan("latihan_simpan_jumlah_soal", { p_admin_id, p_subtes_id: subtesId, p_jumlah: jumlah });
   }
 
+  if (body.aksi === "buat_produk") {
+    const nama = await namaSubtesLatihan();
+    if (nama === null) return gagalBaca("subtes");
+    const baru = periksaPaketBaru(body, new Set(nama.keys()));
+    if ("pesan" in baru) return galat(baru.pesan, 400);
+    const semua = await bacaProduk();
+    if (semua === null) return gagalBaca("produk");
+    const { cakupan, subtesId, subtesIds, tingkat, ...isian } = baru.data;
+    const melanggar = cekGabungan([...semua, { ...isian, id: "baru", cakupan, subtesId, subtesIds, tingkat }], nama);
+    if (melanggar) return galat(melanggar, 409);
+    return jalankan("latihan_simpan_produk", {
+      p_admin_id,
+      p_produk_id: null,
+      p_data: {
+        nama: isian.nama,
+        cakupan,
+        tingkat,
+        ...(cakupan === "subtes" ? { subtes_id: subtesId } : {}),
+        ...(cakupan === "pilihan" ? { subtes_ids: subtesIds } : {}),
+        harga_normal: isian.hargaNormal,
+        harga_diskon: isian.hargaDiskon,
+        dijual_mulai: isian.dijualMulai,
+        dijual_sampai: isian.dijualSampai,
+        aktif: isian.aktif,
+      },
+    });
+  }
+
   if (body.aksi === "simpan_produk") {
     if (!isId(body.produkId)) return galat("Produk tidak valid.", 400);
-    const { data, error } = await supabaseServer.from("paket_latihan_produk").select(KOLOM_PRODUK);
-    if (error) return gagalBaca(error);
-    const semua = ((data ?? []) as unknown as BarisProduk[]).map(keProduk);
+    const semua = await bacaProduk();
+    if (semua === null) return gagalBaca("produk");
     const lama = semua.find((p) => p.id === body.produkId);
     if (!lama) return galat("Produk tidak ditemukan.", 404);
     // Diperiksa sebagai gabungan nilai tersimpan + kiriman; yang diteruskan hanya kiriman.
     const isian = periksaIsian(body, lama);
     if ("pesan" in isian) return galat(isian.pesan, 400);
-    const melanggar = cekPenjagaHarga(semua.map((p) => (p.id === lama.id ? { ...p, ...isian.data } : p)));
+    const nama = await namaSubtesLatihan();
+    if (nama === null) return gagalBaca("subtes");
+    const melanggar = cekGabungan(semua.map((p) => (p.id === lama.id ? { ...p, ...isian.data } : p)), nama);
     if (melanggar) return galat(melanggar, 409);
     return jalankan("latihan_simpan_produk", {
       p_admin_id,
       p_produk_id: lama.id,
       p_data: Object.fromEntries(
-        KOLOM_ISIAN.filter(([kunci]) => body[kunci] !== undefined).map(([kunci, kolom]) => [kolom, body[kunci]]),
+        KOLOM_ISIAN.filter(([kunci]) => body[kunci] !== undefined).map(([kunci, kolom]) => [
+          kolom,
+          kunci === "nama" && typeof body.nama === "string" ? body.nama.trim() : body[kunci],
+        ]),
       ),
     });
+  }
+
+  if (body.aksi === "hapus_produk") {
+    if (!isId(body.produkId)) return galat("Produk tidak valid.", 400);
+    return jalankan("latihan_hapus_produk", { p_admin_id, p_produk_id: body.produkId });
   }
 
   const alasan = typeof body.alasan === "string" ? body.alasan.trim().slice(0, 500) : "";
@@ -116,6 +168,7 @@ export async function POST(request: NextRequest) {
       .from("paket_latihan_produk")
       .select("subtes_id, tingkat")
       .eq("id", produkId)
+      .is("diarsipkan_pada", null)
       .maybeSingle();
     if (error) return gagalBaca(error);
     const produk = data as { subtes_id: string | null; tingkat: string } | null;

@@ -158,11 +158,18 @@ export function barisIsi(tipe: string, konten: unknown, sumber: unknown): BarisI
 
 export type KondisiKartu = "lanjutkan" | "belum_tersedia" | "sudah_beli" | "habis" | "sisa_kuota" | "belum_pernah";
 
-/** Akses Paket Latihan per id subtes. `sampai` null = bonus selama kelas berjalan. */
-export type AksesKartu = Record<string, { sampai: string | null }>;
+/**
+ * Akses Paket Latihan per id subtes. `tanpaBatas` = ada akses yang DIBELI tanpa batas waktu (mengalahkan yang lain).
+ * Selain itu `sampai` = tanggal paling lambat; null = hanya bonus yang mengikuti kelas.
+ */
+export type AksesKartu = Record<string, { sampai: string | null; tanpaBatas: boolean }>;
 
-export const labelAkses = (sampai: string | null): string =>
-  sampai === null ? "Akses selama kelasmu berjalan" : `Akses sampai ${tanggalAkhirAkses(sampai)}`;
+export const labelAkses = (sampai: string | null, tanpaBatas = false): string =>
+  tanpaBatas
+    ? "Akses tanpa batas waktu"
+    : sampai === null
+      ? "Akses selama kelasmu berjalan"
+      : `Akses sampai ${tanggalAkhirAkses(sampai)}`;
 
 /** Kondisi kartu subtes di dashboard. `sudahBeli` = punya akses Paket Latihan. */
 export function kondisiKartu(k: { tersedia: boolean; berjalan: boolean; pernah: boolean; sisa: number; sudahBeli?: boolean }): KondisiKartu {
