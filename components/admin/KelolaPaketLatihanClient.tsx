@@ -317,7 +317,8 @@ export function FormPaket({
           subtes.map((s) => ({ id: s.id, nama: s.nama, terbit: s.terbit, jumlahSoalPaket: s.id === subtesId && jumlahBaru !== null ? jumlahBaru : s.jumlahSoalPaket })),
         )
       : [];
-  const kurang = [...kurangReguler, ...kurangHots, ...(lebihMahal ? [lebihMahal] : [])];
+  // Stok reguler tetap merah seperti semula; peringatan baru (stok HOTS, harga di atas saran) berwarna amber dan tidak memblokir.
+  const saranan = [...kurangHots, ...(lebihMahal ? [lebihMahal] : [])];
 
   return (
     <form
@@ -490,7 +491,12 @@ export function FormPaket({
         asal jendela penjualannya tidak tumpang tindih.
       </p>
       {halangan ? <p className="text-sm text-danger">{halangan}</p> : null}
-      {kurang.map((k) => (
+      {kurangReguler.map((k) => (
+        <p key={k} className="text-sm text-danger">
+          {k}
+        </p>
+      ))}
+      {saranan.map((k) => (
         <p key={k} className="text-sm text-amber-700">
           {k}
         </p>

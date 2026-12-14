@@ -4919,7 +4919,9 @@ BEGIN
         v_komposisi := CASE v_akses
             WHEN 'reguler' THEN jsonb_build_object('mudah', (v_jumlah + 1) / 2, 'sedang', v_jumlah / 2)
         END;
-    ELSIF v_bonus_ada THEN
+    ELSIF v_bonus_ada AND (p_tingkat IS NOT NULL OR v_terpakai >= p_batas_total) THEN
+        -- Bonus kelas habis, tanpa akses bayar/admin: tingkat diminta eksplisit atau jatah gratis habis = kuota_bonus_habis.
+        -- Selain itu (jatah gratis 7 latihan masih ada) jatuh ke latihan gratis seperti siswa tanpa kelas.
         RETURN jsonb_build_object('status', 'kuota_bonus_habis', 'terpakai', v_terpakai,
                                   'bonus_kuota', latihan_bonus_kuota(), 'bonus_sisa', 0);
     ELSIF p_tingkat IS NOT NULL THEN
@@ -6827,7 +6829,70 @@ SET search_path = public, pg_temp
 AS $$ SELECT coalesce((SELECT g.bonus_kuota_soal FROM pengaturan_latihan g LIMIT 1), 30) $$;
 
 -- ---------------------------------------------------------------- 4. fungsi bonus
--- Awal masa bonus berjalan = mulai_pada paling awal di antara bonus kelas yang SAH sekarang. NULL = tidak punya bonus sah.
+-- Akhir bonus ASLI (eksklusif) rangkaian kelas p_enrollment_id: persis latihan_akhir_bonus() KECUALI refund/pembatalan DIABAIKAN
+-- (jendela yang pernah berlaku sebelum dibatalkan). Hanya untuk menghitung MASA BONUS; keabsahan akses tetap latihan_akhir_bonus().
+--   NULL = rangkaian masih berjalan (belum lewat batas keras); -infinity = tidak pernah punya dasar bonus.
+CREATE OR REPLACE FUNCTION latihan_akhir_bonus_asli(p_enrollment_id UUID)
+RETURNS TIMESTAMPTZ
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    WITH milik AS (
+        SELECT e.id, e.tanggal_daftar, e.tanggal_keluar, e.status_pembayaran,
+               coalesce(e.jumlah_sesi_total, k.jumlah_sesi) AS total
+        FROM enrollments e
+        JOIN kelas k ON k.id = e.kelas_id
+        WHERE e.user_id = (SELECT x.user_id FROM enrollments x WHERE x.id = p_enrollment_id)
+    ), sambungan AS (
+        SELECT s.lama, s.baru FROM latihan_sambungan((SELECT x.user_id FROM enrollments x WHERE x.id = p_enrollment_id)) s
+    ), rangkaian AS (
+        SELECT r.enrollment_id AS id FROM latihan_rangkaian(p_enrollment_id) r
+    ), anggota AS (
+        SELECT m.* FROM milik m JOIN rangkaian r ON r.id = m.id
+    ), seri AS (
+        SELECT min(a.tanggal_daftar) AS mulai,
+               bool_or(a.total >= latihan_ambang_sesi()) AS layak
+        FROM anggota a
+    ), dasar AS (
+        SELECT CASE
+                   WHEN m.tanggal_keluar IS NOT NULL THEN m.tanggal_keluar + make_interval(days => latihan_bonus_hari())
+                   WHEN t.terlaksana >= m.total THEN
+                       (coalesce(t.terakhir, (m.tanggal_daftar AT TIME ZONE 'Asia/Jakarta')::date) + latihan_bonus_hari() + 1)
+                           ::timestamp AT TIME ZONE 'Asia/Jakarta'
+               END AS akhir
+        FROM anggota m
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS terlaksana,
+                   max(coalesce(x.tanggal_dilaksanakan, (x.dikonfirmasi_mentor_pada AT TIME ZONE 'Asia/Jakarta')::date)) AS terakhir
+            FROM sesi_kelas x
+            WHERE x.enrollment_id = m.id AND x.dikonfirmasi_mentor AND x.status_siswa <> 'disangkal'
+        ) t
+        WHERE m.status_pembayaran = 'lunas'
+          AND NOT EXISTS (SELECT 1 FROM sambungan n JOIN milik b ON b.id = n.baru
+                          WHERE n.lama = m.id AND b.status_pembayaran = 'lunas')
+    )
+    SELECT CASE
+               WHEN s.mulai IS NULL OR NOT s.layak OR NOT EXISTS (SELECT 1 FROM dasar) THEN '-infinity'::timestamptz
+               WHEN EXISTS (SELECT 1 FROM dasar d WHERE d.akhir IS NULL) THEN
+                   CASE WHEN b.pada > clock_timestamp() THEN NULL ELSE b.pada END
+               ELSE least((SELECT max(d.akhir) FROM dasar d), b.pada)
+           END
+    FROM seri s
+    CROSS JOIN LATERAL (SELECT s.mulai + make_interval(days => latihan_bonus_maks_hari()) AS pada) b;
+$$;
+
+-- MASA BONUS (per siswa, berlaku untuk semua subtes). Jendela bonus = [mulai_pada, akhir ASLI] tiap baris latihan_akses
+-- bonus_kelas milik siswa, TERMASUK baris yang kini sudah dicabut Admin, di-refund, atau kedaluwarsa. Jendela yang bertumpuk
+-- ATAU bersinggungan (mulai <= akhir jendela sebelumnya) digabung menjadi satu masa. Awal masa = mulai_pada paling awal dalam
+-- gabungan TERAKHIR (yang berisi saat ini; bila tidak ada yang berjalan, masa terakhir). Masa baru HANYA terbentuk bila ada JEDA
+-- tanpa satu pun jendela bonus. Penafsiran konservatif: refund/pencabutan tidak memperpendek jendela (jadi beli-refund-beli atau
+-- kelas B yang menyambung kelas A tidak mengembalikan kuota); akhir jendela memakai latihan_akhir_bonus_asli (refund diabaikan,
+-- batas 120 hari tetap); rangkaian yang masih berjalan dihitung sampai sekarang; baris yang kini tanpa dasar sama sekali
+-- (mis. status pembayaran pendaftaran berubah) dihitung selama sisa jendela maksimum (mulai_pada + latihan_bonus_maks_hari(), paling
+-- lama sampai sekarang) supaya tidak pernah lebih pendek dari yang mungkin dipakai. NULL = TIDAK punya bonus sah sekarang
+-- (latihan_akses_berlaku): kuota hanya berlaku bagi pemegang bonus sah, pencabutan Admin/refund tunggal tetap mencabut bonus.
 CREATE OR REPLACE FUNCTION latihan_masa_bonus(p_user_id UUID)
 RETURNS TIMESTAMPTZ
 LANGUAGE sql
@@ -6835,14 +6900,28 @@ STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-    SELECT min(a.mulai_pada)
-    FROM latihan_akses_berlaku(p_user_id) v
-    JOIN latihan_akses a ON a.id = v.akses_id
-    WHERE v.sumber = 'bonus_kelas';
+    WITH w AS (
+        SELECT a.mulai_pada AS m,
+               greatest(a.mulai_pada, CASE
+                   WHEN h.akhir IS NULL THEN clock_timestamp()
+                   WHEN h.akhir = '-infinity'::timestamptz THEN
+                       least(clock_timestamp(), a.mulai_pada + make_interval(days => latihan_bonus_maks_hari()))
+                   ELSE h.akhir END) AS e
+        FROM latihan_akses a
+        CROSS JOIN LATERAL (SELECT latihan_akhir_bonus_asli(a.enrollment_id) AS akhir) h
+        WHERE a.user_id = p_user_id AND a.sumber = 'bonus_kelas' AND a.mulai_pada <= clock_timestamp()
+    ), x AS (
+        SELECT m, e, max(e) OVER (ORDER BY m, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS pe FROM w
+    ), y AS (
+        SELECT m, sum(CASE WHEN pe IS NULL OR m > pe THEN 1 ELSE 0 END) OVER (ORDER BY m, e) AS g FROM x
+    )
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM latihan_akses_berlaku(p_user_id) v WHERE v.sumber = 'bonus_kelas')
+                THEN (SELECT min(y.m) FROM y GROUP BY y.g ORDER BY y.g DESC LIMIT 1)
+           END;
 $$;
 
--- Soal BERBEDA (per keluarga soal) yang sudah ditetapkan ke sesi bonus siswa pada subtes ini sejak awal masa bonus.
-CREATE OR REPLACE FUNCTION latihan_bonus_terpakai(p_user_id UUID, p_subtes_id UUID)
+-- Soal BERBEDA (per keluarga soal) yang ditetapkan ke sesi bonus siswa pada subtes ini sejak p_sejak (awal masa bonus).
+CREATE OR REPLACE FUNCTION latihan_bonus_terpakai_sejak(p_user_id UUID, p_subtes_id UUID, p_sejak TIMESTAMPTZ)
 RETURNS INT
 LANGUAGE sql
 STABLE
@@ -6854,7 +6933,18 @@ AS $$
     JOIN latihan_jawaban j ON j.sesi_id = s.id
     JOIN soal_bank b ON b.id = j.soal_id
     WHERE s.pemilik_tipe = 'siswa' AND s.pemilik_id = p_user_id AND s.subtes_id = p_subtes_id
-      AND s.memakai_bonus_kelas AND s.dibuat_pada >= latihan_masa_bonus(p_user_id);
+      AND s.memakai_bonus_kelas AND s.dibuat_pada >= p_sejak;
+$$;
+
+-- Soal BERBEDA yang sudah ditetapkan ke sesi bonus siswa pada subtes ini sejak awal masa bonus.
+CREATE OR REPLACE FUNCTION latihan_bonus_terpakai(p_user_id UUID, p_subtes_id UUID)
+RETURNS INT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT latihan_bonus_terpakai_sejak(p_user_id, p_subtes_id, latihan_masa_bonus(p_user_id));
 $$;
 
 -- Sisa kuota bonus (>= 0). NULL = tidak punya bonus sah.
@@ -6878,9 +6968,10 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
     SELECT s.id, t.terpakai, latihan_bonus_kuota(), greatest(latihan_bonus_kuota() - t.terpakai, 0)
-    FROM subtes s
-    CROSS JOIN LATERAL (SELECT latihan_bonus_terpakai(p_user_id, s.id) AS terpakai) t
-    WHERE s.kategori::text IN ('tps', 'literasi') AND latihan_masa_bonus(p_user_id) IS NOT NULL;
+    FROM (SELECT latihan_masa_bonus(p_user_id) AS awal) m
+    CROSS JOIN subtes s
+    CROSS JOIN LATERAL (SELECT latihan_bonus_terpakai_sejak(p_user_id, s.id, m.awal) AS terpakai) t
+    WHERE s.kategori::text IN ('tps', 'literasi') AND m.awal IS NOT NULL;
 $$;
 
 -- Sumber akses terbaik siswa untuk subtes + tingkat: 'berbayar' (bayar/admin, tanpa kuota) mengalahkan 'bonus_kelas'.
@@ -6931,7 +7022,8 @@ BEGIN
         SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.proname IN (
             'paket_latihan_jaga_bentrok', 'latihan_simpan_produk', 'latihan_hapus_produk', 'latihan_bonus_kuota',
-            'latihan_masa_bonus', 'latihan_bonus_terpakai', 'latihan_bonus_sisa', 'latihan_bonus_ringkas',
+            'latihan_akhir_bonus_asli', 'latihan_masa_bonus', 'latihan_bonus_terpakai_sejak', 'latihan_bonus_terpakai',
+            'latihan_bonus_sisa', 'latihan_bonus_ringkas',
             'latihan_sumber_akses', 'latihan_mulai', 'latihan_log_anonim', 'latihan_anonimkan_akun')
     LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f.sig);

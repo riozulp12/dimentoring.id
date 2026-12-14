@@ -3,7 +3,7 @@
 -- sub-transaksi yang SELALU dibatalkan. Berdiri sendiri (fungsi bantu berawalan tg_). Tanggal uji paket memakai 2099.
 --
 -- Jalankan SESUDAH migrasi baru, DAN SESUDAH db/test_latihan_akses_DRYRUN.sql, db/test_latihan_akses_selamanya_DRYRUN.sql,
--- db/test_latihan_paket_daftar_DRYRUN.sql (semuanya harus tetap lulus). Tanpa migrasi baru, SETIAP skenario H1-H8 yang
+-- db/test_latihan_paket_daftar_DRYRUN.sql (semuanya harus tetap lulus). Tanpa migrasi baru, SETIAP skenario H1-H10 yang
 -- menyangkut perilaku baru harus GAGAL (itulah buktinya skenario ini bermakna).
 --
 -- Peta skenario:  H1 (a) harga bebas: gabungan/semua >= jumlah satuan boleh disimpan dan diaktifkan; penjaga lain tetap
@@ -15,6 +15,11 @@
 --                 H6 (f) latihan gratis / anonim / klaim identik; HOTS tidak bocor; komposisi benar
 --                 H7 (g) EXECUTE anon/authenticated false untuk fungsi baru/berubah
 --                 H8 (h) hapus akun menganonimkan user_id dan alasan di log; log administratif lain utuh
+--                 H9 (i) MASA BONUS: (a) kelas B dibeli bersamaan lalu refund A = sisa tetap; (b) A berakhir, B berjalan = sisa tetap;
+--                        (c) jeda lalu kelas C = kuota baru; (d) satu bonus tanpa riwayat; (e) refund tunggal mencabut bonus;
+--                        (f) per subtes terpisah; pencabutan Admin tidak menghidupkan kembali
+--                 H10 (j) bonus habis dan tanpa akses bayar: jatah gratis dipakai; jatah gratis habis / tingkat eksplisit =
+--                        kuota_bonus_habis; akses bayar menang; siswa tanpa kelas identik
 -- Harapan: satu NOTICE "PAKET 3A DRY-RUN [v5] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.tg_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
@@ -230,8 +235,8 @@ BEGIN
 
     -- Sesi 3: sisa 0 -> kuota_bonus_habis, tanpa sesi baru, tanpa memakai jatah gratis.
     sebelum := (SELECT count(*) FROM latihan_sesi WHERE pemilik_id = u);
-    r := latihan_mulai('siswa', u, s, 5, 7);
-    PERFORM pg_temp.tg_cek(r->>'status', 'kuota_bonus_habis', 'sisa 0: kuota bonus habis');
+    r := latihan_mulai('siswa', u, s, 5, 0);
+    PERFORM pg_temp.tg_cek(r->>'status', 'kuota_bonus_habis', 'sisa 0 dan jatah gratis habis: kuota bonus habis');
     PERFORM pg_temp.tg_cek(r->>'bonus_sisa', '0', 'respons memuat sisa 0');
     PERFORM pg_temp.tg_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = u), sebelum::text, 'tanpa membuat sesi');
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0)->>'status', 'kuota_bonus_habis', 'tetap habis walau batas gratis 0');
@@ -263,7 +268,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s2)::text, '10', 'sisa subtes lain 10');
     UPDATE pengaturan_latihan SET bonus_kuota_soal = 12;
     PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s2)::text, '0', 'kuota diturunkan Admin: sisa 0');
-    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s2, 5, 7)->>'status', 'kuota_bonus_habis', 'kuota 12 sudah terlewati');
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s2, 5, 0)->>'status', 'kuota_bonus_habis', 'kuota 12 sudah terlewati');
     UPDATE pengaturan_latihan SET bonus_kuota_soal = 40;
     r := latihan_mulai('siswa', u, s2, 5, 7);
     PERFORM pg_temp.tg_cek(pg_temp.tg_isi(r->>'sesi_id'), '10/10/0 berbayar', 'kuota 40: sisa 20, ukuran 20 (paket 25 dipotong sisa)');
@@ -288,7 +293,7 @@ BEGIN
     SELECT p_user, p_enrollment INTO u, e FROM pg_temp.tg_siswa_bonus();
     PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
     PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
-    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 7)->>'status', 'kuota_bonus_habis', 'bonus habis');
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0)->>'status', 'kuota_bonus_habis', 'bonus habis');
     PERFORM pg_temp.tg_cek(latihan_beri_akses_admin(adm, u, s, 'reguler', now() + interval '30 days', 'uji')->>'status', 'ok', 'Admin memberi akses');
     r := latihan_mulai('siswa', u, s, 5, 7);
     PERFORM pg_temp.tg_cek(r->>'status', 'dimulai', 'akses admin: tidak dibatasi kuota bonus');
@@ -332,7 +337,7 @@ BEGIN
     SELECT p_user, p_enrollment INTO u, e_lama FROM pg_temp.tg_siswa_bonus();
     PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
     PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
-    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 7)->>'status', 'kuota_bonus_habis', 'kuota bonus lama habis');
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0)->>'status', 'kuota_bonus_habis', 'kuota bonus lama habis');
     -- Waktu berjalan: kelas lama lewat 120 hari; sesi dan baris bonus lama dimundurkan.
     PERFORM pg_temp.tg_atur(e_lama, 200);
     UPDATE latihan_akses SET mulai_pada = now() - interval '200 days' WHERE enrollment_id = e_lama;
@@ -422,7 +427,8 @@ BEGIN
   BEGIN
     FOREACH f IN ARRAY ARRAY[
         'paket_latihan_jaga_bentrok()', 'latihan_simpan_produk(uuid,uuid,jsonb)', 'latihan_hapus_produk(uuid,uuid)',
-        'latihan_bonus_kuota()', 'latihan_masa_bonus(uuid)', 'latihan_bonus_terpakai(uuid,uuid)', 'latihan_bonus_sisa(uuid,uuid)',
+        'latihan_bonus_kuota()', 'latihan_akhir_bonus_asli(uuid)', 'latihan_masa_bonus(uuid)', 'latihan_bonus_terpakai_sejak(uuid,uuid,timestamptz)',
+        'latihan_bonus_terpakai(uuid,uuid)', 'latihan_bonus_sisa(uuid,uuid)',
         'latihan_bonus_ringkas(uuid)', 'latihan_sumber_akses(uuid,uuid,text)',
         'latihan_mulai(text,uuid,uuid,integer,integer,jsonb,text)', 'latihan_log_anonim(jsonb,uuid)', 'latihan_anonimkan_akun(uuid)']
     LOOP
@@ -487,6 +493,126 @@ BEGIN
     -- Idempoten: menjalankan lagi tidak mengubah apa pun dan tidak galat.
     PERFORM pg_temp.tg_cek(latihan_anonimkan_akun(u)::text, '0', 'anonimkan ulang aman');
     RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H8: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= H9 (i): masa bonus tidak bisa di-reset =======================
+DO $$
+DECLARE adm UUID; u UUID; e_a UUID; e_b UUID; e_c UUID; s UUID; s2 UUID; r JSONB; v_a UUID;
+BEGIN
+  -- skenario: H9 a-f masa bonus (gabungan jendela bertumpuk/bersinggungan termasuk yang sudah di-refund/berakhir)
+  BEGIN
+    adm := pg_temp.tg_akun('admin');
+    s := pg_temp.tg_ss(adm, 'DRYRUN H9', 20);
+    s2 := pg_temp.tg_ss(adm, 'DRYRUN H9b', 20);
+
+    -- (a) 30 soal habis di bonus kelas A; kelas B dibeli bersamaan; A di-refund -> sisa tetap 0.
+    SELECT p_user, p_enrollment INTO u, e_a FROM pg_temp.tg_siswa_bonus();
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM pg_temp.tg_atur(e_a, 10);
+    UPDATE latihan_akses SET mulai_pada = now() - interval '10 days' WHERE enrollment_id = e_a;
+    UPDATE latihan_sesi SET dibuat_pada = now() - interval '9 days', selesai_pada = now() - interval '9 days' WHERE pemilik_id = u;
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, '0', 'a: 30 soal terpakai di kelas A');
+    e_b := pg_temp.tg_enrollment(u, 10);
+    PERFORM pg_temp.tg_cek(latihan_beri_akses_bonus_kelas(e_b)->>'status', 'ok', 'a: bonus kelas B tercatat');
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, '0', 'a: B bertumpuk dengan A: sisa tetap 0');
+    PERFORM pg_temp.tg_atur(e_a, 10, 0, 'refund');
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, '0', 'a: A di-refund, B berjalan: sisa TETAP 0');
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0)->>'status', 'kuota_bonus_habis', 'a: mulai ditolak');
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s2)::text, '30', 'f: subtes lain tetap terpisah, kuota penuh');
+    -- Pencabutan Admin tidak menghidupkan kembali bonus: cabut baris B, tidak ada bonus sah, sisa NULL; masa tidak mundur.
+    SELECT id INTO v_a FROM latihan_akses WHERE enrollment_id = e_b;
+    PERFORM latihan_cabut_akses(adm, v_a, 'uji pencabutan');
+    PERFORM pg_temp.tg_cek(latihan_masa_bonus(u)::text, NULL, 'a: semua bonus dicabut/refund: tidak punya bonus sah');
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, NULL, 'a: tanpa bonus sah tidak ada kuota bonus');
+
+    -- (b) A berakhir (lewat 120 hari) tetapi B masih berjalan -> sisa tetap 0.
+    SELECT p_user, p_enrollment INTO u, e_a FROM pg_temp.tg_siswa_bonus();
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM pg_temp.tg_atur(e_a, 125);
+    UPDATE latihan_akses SET mulai_pada = now() - interval '125 days' WHERE enrollment_id = e_a;
+    UPDATE latihan_sesi SET dibuat_pada = now() - interval '124 days', selesai_pada = now() - interval '124 days' WHERE pemilik_id = u;
+    e_b := pg_temp.tg_enrollment(u, 10);
+    PERFORM pg_temp.tg_atur(e_b, 20);
+    PERFORM pg_temp.tg_cek(latihan_beri_akses_bonus_kelas(e_b)->>'status', 'ok', 'b: bonus kelas B tercatat');
+    UPDATE latihan_akses SET mulai_pada = now() - interval '20 days' WHERE enrollment_id = e_b;
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, '0', 'b: A berakhir, B masih berjalan: sisa TETAP 0');
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0)->>'status', 'kuota_bonus_habis', 'b: mulai ditolak');
+
+    -- (c) A berakhir, ada JEDA, lalu bonus baru dari kelas C -> kuota baru 30.
+    SELECT p_user, p_enrollment INTO u, e_a FROM pg_temp.tg_siswa_bonus();
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM pg_temp.tg_atur(e_a, 130);
+    UPDATE latihan_akses SET mulai_pada = now() - interval '130 days' WHERE enrollment_id = e_a;
+    UPDATE latihan_sesi SET dibuat_pada = now() - interval '129 days', selesai_pada = now() - interval '129 days' WHERE pemilik_id = u;
+    PERFORM pg_temp.tg_cek(latihan_masa_bonus(u)::text, NULL, 'c: A sudah berakhir');
+    e_c := pg_temp.tg_enrollment(u, 10);
+    PERFORM pg_temp.tg_cek(latihan_beri_akses_bonus_kelas(e_c)->>'status', 'ok', 'c: bonus kelas C tercatat');
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, '30', 'c: ada jeda: masa baru, kuota baru 30');
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0)->>'status', 'dimulai', 'c: latihan bonus baru dimulai');
+
+    -- (d) satu bonus saja tanpa riwayat: awal masa = mulai_pada bonus itu (perilaku lama persis).
+    SELECT p_user, p_enrollment INTO u, e_a FROM pg_temp.tg_siswa_bonus();
+    PERFORM pg_temp.tg_cek(latihan_masa_bonus(u)::text, (SELECT mulai_pada::text FROM latihan_akses WHERE enrollment_id = e_a), 'd: masa = mulai_pada satu-satunya bonus');
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, '30', 'd: kuota penuh');
+
+    -- (e) refund tunggal: bonus dicabut, siswa jatuh ke jatah gratis.
+    SELECT p_user, p_enrollment INTO u, e_a FROM pg_temp.tg_siswa_bonus();
+    PERFORM pg_temp.tg_atur(e_a, 5, 0, 'refund');
+    PERFORM pg_temp.tg_cek(latihan_masa_bonus(u)::text, NULL, 'e: refund tunggal: tidak ada bonus sah');
+    r := latihan_mulai('siswa', u, s, 5, 7);
+    PERFORM pg_temp.tg_cek((SELECT sumber_akses || ':' || jumlah_soal FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), 'gratis:5', 'e: jatuh ke latihan gratis');
+
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H9: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= H10 (j): bonus habis -> jatah gratis =======================
+DO $$
+DECLARE adm UUID; u UUID; u2 UUID; e UUID; s UUID; r JSONB; n_bonus INT;
+BEGIN
+  -- skenario: H10 bonus habis tanpa akses bayar/admin memakai jatah gratis 7 latihan; habis = kuota_bonus_habis
+  BEGIN
+    adm := pg_temp.tg_akun('admin');
+    s := pg_temp.tg_ss(adm, 'DRYRUN H10', 20);
+    SELECT p_user, p_enrollment INTO u, e FROM pg_temp.tg_siswa_bonus();
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM latihan_mulai('siswa', u, s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, '0', 'bonus habis');
+    n_bonus := latihan_bonus_terpakai(u, s);
+    -- (a) bonus habis + jatah gratis belum dipakai -> sesi gratis, terpakai gratis bertambah.
+    r := latihan_mulai('siswa', u, s, 5, 7);
+    PERFORM pg_temp.tg_cek(r->>'status', 'dimulai', 'a: sesi gratis dimulai');
+    PERFORM pg_temp.tg_cek(r->>'terpakai', '1', 'a: terpakai gratis 1');
+    PERFORM pg_temp.tg_cek((SELECT sumber_akses || ':' || jumlah_soal FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), 'gratis:5', 'a: komposisi gratis seperti siswa tanpa kelas');
+    PERFORM pg_temp.tg_cek((SELECT memakai_bonus_kelas::text FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), 'false', 'a: tidak bertanda bonus');
+    PERFORM pg_temp.tg_cek(latihan_bonus_terpakai(u, s)::text, n_bonus::text, 'a: hitungan bonus tidak berubah');
+    PERFORM pg_temp.tg_selesai(u);
+    -- (b) jatah gratis habis (batas 1) -> kuota_bonus_habis tanpa sesi baru.
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 1)->>'status', 'kuota_bonus_habis', 'b: jatah gratis habis');
+    -- Tingkat diminta eksplisit tidak pernah jatuh ke gratis.
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 7, NULL, 'reguler')->>'status', 'kuota_bonus_habis', 'tingkat eksplisit: bukan gratis');
+    -- (c) bonus habis + akses bayar/admin -> jalur bayar, tanpa kuota.
+    PERFORM pg_temp.tg_cek(latihan_beri_akses_admin(adm, u, s, 'reguler', now() + interval '30 days', 'uji')->>'status', 'ok', 'c: Admin memberi akses');
+    r := latihan_mulai('siswa', u, s, 5, 1);
+    PERFORM pg_temp.tg_cek(r->>'status', 'dimulai', 'c: jalur bayar');
+    PERFORM pg_temp.tg_cek(pg_temp.tg_isi(r->>'sesi_id'), '10/10/0 berbayar', 'c: ukuran penuh, berbayar');
+    -- (d) siswa tanpa kelas: identik dengan sebelumnya (gratis, lalu kuota_habis).
+    u2 := pg_temp.tg_akun('student');
+    r := latihan_mulai('siswa', u2, s, 5, 1);
+    PERFORM pg_temp.tg_cek(r->>'status', 'dimulai', 'd: tanpa kelas: gratis');
+    PERFORM pg_temp.tg_cek((SELECT sumber_akses || ':' || jumlah_soal FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), 'gratis:5', 'd: komposisi gratis');
+    PERFORM pg_temp.tg_selesai(u2);
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u2, s, 5, 1)->>'status', 'kuota_habis', 'd: tanpa kelas: kuota_habis');
+    PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u2, s, 5, 1, NULL, 'reguler')->>'status', 'tanpa_akses', 'd: tingkat eksplisit tanpa akses');
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H10: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;

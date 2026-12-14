@@ -159,7 +159,15 @@ export function barisIsi(tipe: string, konten: unknown, sumber: unknown): BarisI
   });
 }
 
-export type KondisiKartu = "lanjutkan" | "belum_tersedia" | "sudah_beli" | "bonus_habis" | "habis" | "sisa_kuota" | "belum_pernah";
+export type KondisiKartu =
+  | "lanjutkan"
+  | "belum_tersedia"
+  | "sudah_beli"
+  | "bonus_habis"
+  | "jatah_gratis"
+  | "habis"
+  | "sisa_kuota"
+  | "belum_pernah";
 
 /**
  * Akses Paket Latihan per id subtes. `tanpaBatas` = ada akses yang DIBELI tanpa batas waktu (mengalahkan yang lain).
@@ -170,14 +178,21 @@ export type AksesKartu = Record<
   {
     sampai: string | null;
     tanpaBatas: boolean;
-    /** Hanya bila akses reguler subtes ini SEMATA-MATA bonus kelas (pembeli/admin tidak dibatasi). */
-    bonus?: { sisa: number; kuota: number };
+    /**
+     * Hanya bila akses reguler subtes ini SEMATA-MATA bonus kelas (pembeli/admin tidak dibatasi).
+     * `aksesLain` = siswa juga punya akses bayar/admin pada tingkat lain (mis. HOTS): kuota bonus hanya soal reguler.
+     */
+    bonus?: { sisa: number; kuota: number; aksesLain?: boolean };
   }
 >;
 
 /** Teks kuota bonus pada kartu subtes. */
-export const teksBonus = (b: { sisa: number; kuota: number }): string =>
-  b.sisa <= 0 ? "Kuota bonus subtes ini sudah terpakai" : `Bonus kelas: sisa ${b.sisa} dari ${b.kuota} soal`;
+export const teksBonus = (b: { sisa: number; kuota: number; aksesLain?: boolean }): string =>
+  b.sisa <= 0
+    ? b.aksesLain
+      ? "Kuota bonus soal reguler sudah terpakai"
+      : "Kuota bonus subtes ini sudah terpakai"
+    : `Bonus kelas: sisa ${b.sisa} dari ${b.kuota} soal`;
 
 export const labelAkses = (sampai: string | null, tanpaBatas = false): string =>
   tanpaBatas
@@ -187,10 +202,21 @@ export const labelAkses = (sampai: string | null, tanpaBatas = false): string =>
       : `Akses sampai ${tanggalAkhirAkses(sampai)}`;
 
 /** Kondisi kartu subtes di dashboard. `sudahBeli` = punya akses Paket Latihan. */
-export function kondisiKartu(k: { tersedia: boolean; berjalan: boolean; pernah: boolean; sisa: number; sudahBeli?: boolean; bonusHabis?: boolean }): KondisiKartu {
+export function kondisiKartu(k: {
+  tersedia: boolean;
+  berjalan: boolean;
+  pernah: boolean;
+  /** Sisa jatah latihan GRATIS. */
+  sisa: number;
+  sudahBeli?: boolean;
+  bonusHabis?: boolean;
+  /** Ada akses bayar/admin pada tingkat lain: kuota bonus reguler yang habis tidak menutup kartu. */
+  aksesLain?: boolean;
+}): KondisiKartu {
   if (k.berjalan) return "lanjutkan";
   if (!k.tersedia) return "belum_tersedia";
-  if (k.sudahBeli && k.bonusHabis) return "bonus_habis";
+  // Bonus reguler habis tanpa akses bayar/admin: jatah gratis (bila masih ada) tetap bisa dipakai; selain itu tawarkan paket.
+  if (k.sudahBeli && k.bonusHabis && !k.aksesLain) return k.sisa > 0 ? "jatah_gratis" : "bonus_habis";
   if (k.sudahBeli) return "sudah_beli";
   if (k.sisa <= 0) return "habis";
   return k.pernah ? "sisa_kuota" : "belum_pernah";

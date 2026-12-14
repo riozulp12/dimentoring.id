@@ -549,6 +549,27 @@ describe("latihan di dashboard", () => {
     assert.doesNotMatch(tanpa, /Bonus kelas|Kuota bonus/);
   });
 
+  it("kartu bonus habis: jatah gratis masih ada = tombol mulai dengan 'Jatah gratis'; akses HOTS tidak ditutup teks habis", () => {
+    const kartu = (sisaGratis: number, bonus: Record<string, unknown>, env: Record<string, string> = {}) =>
+      render(PILIH, propsPilih(sisaGratis, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: "2027-01-31T17:00:00Z", tanpaBatas: false, bonus } } } }), env);
+    // Bonus habis, tanpa akses lain, jatah gratis tersisa: tombol mulai gratis, keterangan "Jatah gratis", bukan teks habis.
+    const gratis = kartu(4, { sisa: 0, kuota: 30 });
+    assert.match(gratis, /Latihan gratis \(sisa 4\) →/);
+    assert.match(gratis, /Jatah gratis/);
+    assert.match(gratis, /<button[^>]*>(?:(?!<\/button>)[\s\S])*Penalaran Umum/, "ada tombol mulai");
+    assert.doesNotMatch(gratis, /Kuota bonus|Akses sampai|Lihat paket/);
+    // Jatah gratis habis juga: teks habis tanpa tombol mulai (perilaku sebelumnya).
+    assert.match(kartu(0, { sisa: 0, kuota: 30 }), /Kuota bonus subtes ini sudah terpakai/);
+    // Akses bayar/Admin pada tingkat lain (HOTS): tombol mulai tetap ada; teks habis hanya untuk soal reguler.
+    for (const sisaGratis of [0, 4]) {
+      const hots = kartu(sisaGratis, { sisa: 0, kuota: 30, aksesLain: true });
+      assert.match(hots, /Mulai latihan →/, `gratis ${sisaGratis}`);
+      assert.match(hots, /<button[^>]*>(?:(?!<\/button>)[\s\S])*Penalaran Umum/, `tombol mulai ada (gratis ${sisaGratis})`);
+      assert.match(hots, /Kuota bonus soal reguler sudah terpakai/);
+      assert.doesNotMatch(hots, /Kuota bonus subtes ini sudah terpakai|Lihat paket/);
+    }
+  });
+
   it("label akses bonus: tanggal pasti bila diketahui, kalau tidak 'selama kelasmu berjalan (maksimal 120 hari sejak daftar)'", () => {
     const tanggal = render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: "2027-03-14T17:00:00Z", tanpaBatas: false } } } }));
     assert.match(tanggal, /Akses sampai 14 Maret 2027/);
@@ -566,6 +587,9 @@ describe("latihan di dashboard", () => {
     assert.equal(k({ sisa: 0, sudahBeli: true }), "sudah_beli");
     assert.equal(k({ sisa: 0, sudahBeli: true, bonusHabis: true }), "bonus_habis");
     assert.equal(k({ sudahBeli: true, bonusHabis: false }), "sudah_beli");
+    assert.equal(k({ sudahBeli: true, bonusHabis: true }), "jatah_gratis", "bonus habis + jatah gratis tersisa");
+    assert.equal(k({ sisa: 0, sudahBeli: true, bonusHabis: true, aksesLain: true }), "sudah_beli", "akses HOTS tidak ditutup");
+    assert.equal(k({ sudahBeli: true, bonusHabis: true, aksesLain: true }), "sudah_beli");
     assert.equal(k({ sudahBeli: true, bonusHabis: true, berjalan: true }), "lanjutkan", "sesi berjalan tetap bisa dilanjutkan");
     assert.equal(k({ sudahBeli: true, bonusHabis: true, tersedia: false }), "belum_tersedia");
     assert.equal(k({ tersedia: false }), "belum_tersedia");

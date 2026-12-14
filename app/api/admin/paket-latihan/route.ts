@@ -37,6 +37,11 @@ const PESAN_STATUS: Record<string, [string, number]> = {
   bukan_admin: ["Cuma Admin yang bisa melakukan ini.", 403],
   tanggal_lampau: [PESAN_TANGGAL_LAMPAU, 409],
   bentrok: ["Sudah ada paket aktif untuk cakupan dan tingkat ini pada jendela penjualan yang sama.", 409],
+  // Hanya muncul bila rollback db/add_latihan_3a_rollback.sql dipasang (penjaga harga lama kembali).
+  harga_melanggar: [
+    "Harga paket gabungan harus lebih murah daripada total harga satuan yang berlaku bersamaan (penjaga harga lama aktif kembali). Turunkan atau nonaktifkan paket gabungan itu dulu.",
+    409,
+  ],
   input_tidak_valid: ["Isian tidak valid.", 400],
   tidak_ditemukan: ["Data tidak ditemukan.", 404],
   alasan_wajib: ["Alasan wajib diisi.", 400],

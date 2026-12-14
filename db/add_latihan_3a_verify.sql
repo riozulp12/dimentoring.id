@@ -28,7 +28,8 @@ SELECT p.oid::regprocedure AS fungsi,
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
  WHERE n.nspname = 'public'
    AND p.proname IN ('paket_latihan_jaga_bentrok', 'latihan_simpan_produk', 'latihan_hapus_produk', 'latihan_bonus_kuota',
-                     'latihan_masa_bonus', 'latihan_bonus_terpakai', 'latihan_bonus_sisa', 'latihan_bonus_ringkas',
+                     'latihan_akhir_bonus_asli', 'latihan_masa_bonus', 'latihan_bonus_terpakai_sejak', 'latihan_bonus_terpakai',
+                     'latihan_bonus_sisa', 'latihan_bonus_ringkas',
                      'latihan_sumber_akses', 'latihan_mulai', 'latihan_log_anonim', 'latihan_anonimkan_akun')
  ORDER BY 1;
 

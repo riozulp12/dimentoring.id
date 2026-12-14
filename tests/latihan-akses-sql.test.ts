@@ -89,7 +89,7 @@ describe("akses latihan: migrasi 3a (statis)", () => {
     for (const nama of [
       "paket_latihan_jaga_bentrok", "latihan_simpan_produk", "latihan_hapus_produk", "latihan_mulai", "latihan_anonimkan_akun",
       "latihan_log_anonim", "latihan_bonus_kuota", "latihan_masa_bonus", "latihan_bonus_terpakai", "latihan_bonus_sisa",
-      "latihan_bonus_ringkas", "latihan_sumber_akses",
+      "latihan_bonus_ringkas", "latihan_sumber_akses", "latihan_akhir_bonus_asli", "latihan_bonus_terpakai_sejak",
     ]) {
       assert.ok(dariMigrasi(nama), `${nama} ada di migrasi`);
       assert.equal(dariSkema(nama), dariMigrasi(nama), `${nama} sama di schema.sql dan migrasi`);
@@ -98,7 +98,7 @@ describe("akses latihan: migrasi 3a (statis)", () => {
       assert.match(baca(b), /^ROLLBACK;/m, b);
       assert.doesNotMatch(baca(b), /^COMMIT;/m, b);
     }
-    assert.match(baca(`${TIGA_A}.sql`), /URUTAN RILIS: \(1\) jalankan migrasi SQL ini DULU[\s\S]*\(2\) baru push kode[\s\S]*uji latihan GRATIS di Production/);
+    assert.match(baca(`${TIGA_A}.sql`), /URUTAN RILIS: \(1\) jalankan migrasi SQL ini DULU[\s\S]*\(2\) kode UI\/API SEGERA[\s\S]*kuota_bonus_habis[\s\S]*uji latihan GRATIS di Production[\s\S]*JANGAN jalankan ulang migrasi lama/);
     assert.match(baca(`${TIGA_A}.sql`), /DRY-RUN sebelum COMMIT[\s\S]*test_latihan_3a_DRYRUN\.sql/);
     assert.doesNotMatch(baca(`${TIGA_A}_verify.sql`).replace(/^--.*$/gm, ""), /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b/);
   });
@@ -275,10 +275,10 @@ describe("akses latihan: patch di database", { skip: ADA_PGLITE ? false : "PGLIT
     assert.equal((await baca(ids[0].id)).berlaku_sampai, null);
   });
 
-  it("migrasi 3a: skenario H1-H8 GAGAL di kode lama, dua kali jalan, semua DRY-RUN lama + baru lulus, rollback pulih, bisa dipasang lagi", async () => {
+  it("migrasi 3a: skenario H1-H10 GAGAL di kode lama, dua kali jalan, semua DRY-RUN lama + baru lulus, rollback pulih, bisa dipasang lagi", async () => {
     const skenario = baca("db/test_latihan_3a_DRYRUN.sql");
-    const [pembuka, ...blok] = skenario.split(/^(?=-- =+ H\d )/m);
-    assert.equal(blok.length, 8, "delapan skenario H1-H8");
+    const [pembuka, ...blok] = skenario.split(/^(?=-- =+ H\d+ )/m);
+    assert.equal(blok.length, 10, "sepuluh skenario H1-H10");
     const lama = ["akses", "akses_selamanya", "paket_daftar"].map((n) => baca(`db/test_latihan_${n}_DRYRUN.sql`));
 
 

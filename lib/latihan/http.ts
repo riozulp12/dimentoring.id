@@ -2,7 +2,13 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
-import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, JENDELA_LAJU_DETIK } from "@/lib/shared/latihan/kuota";
+import {
+  BATAS_AKUN_BARU,
+  BATAS_ANON_BARU,
+  BATAS_JAWAB_KASAR_PER_JAM,
+  BATAS_LAJU_LATIHAN,
+  JENDELA_LAJU_DETIK,
+} from "@/lib/shared/latihan/kuota";
 import type { Pemilik } from "@/lib/latihan/identitas";
 import { kuotaLatihan } from "@/lib/latihan/server";
 import { emailTerbukti, verifikasiEmailAktif } from "@/lib/auth/verifikasiEmail";
@@ -109,6 +115,16 @@ export async function tahanLaju(
     if (!boleh) return gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
   }
   return null;
+}
+
+/**
+ * Pembatas kasar jawaban per pemilik (BATAS_JAWAB_KASAR_PER_JAM), dipanggil SEBELUM membaca akses. Kunci tersendiri, jadi
+ * tidak menghitung ganda dengan pembatas sesuai tingkat di tahanLaju. null = lanjut; selain itu respons 429/500.
+ */
+export async function tahanLajuKasar(pemilik: Pemilik): Promise<NextResponse | null> {
+  const boleh = await catatLaju(`latihan-jawab-kasar:${pemilik.tipe}:${pemilik.id}`, BATAS_JAWAB_KASAR_PER_JAM, JENDELA_LAJU_DETIK);
+  if (boleh === "gagal") return galatServer();
+  return boleh ? null : gagal("Terlalu banyak percobaan. Coba lagi dalam satu jam.", 429);
 }
 
 /** Pemeriksaan kode referral di /daftar, per IP per jam (longgar: Wi-Fi sekolah dipakai bersama). */

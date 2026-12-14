@@ -8,6 +8,7 @@ import {
   sesiTidakDitemukan,
   sukses,
   tahanLaju,
+  tahanLajuKasar,
   tidakAktif,
   tolakLintasSitus,
 } from "@/lib/latihan/http";
@@ -27,6 +28,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const pemilik = await bacaPemilik(request);
   if (pemilik === "gagal") return galatServer();
   if (!pemilik) return sesiTidakDitemukan();
+  // Pembatas kasar dulu (sebelum RPC akses), lalu pembatas sesuai tingkat di bawah.
+  const kasar = await tahanLajuKasar(pemilik);
+  if (kasar) return kasar;
   // Pemegang akses berbayar/Admin dapat batas jam lebih longgar; gagal baca akses = batas standar (aman).
   const akses = pemilik.tipe === "siswa" ? await aksesSiswa(pemilik.id) : [];
   const batas = batasJawabPerJam(akses === "gagal" ? [] : akses.map((a) => a.sumber));

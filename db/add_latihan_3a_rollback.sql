@@ -2,6 +2,7 @@
 --   * Penjaga harga lama dipasang kembali (fungsi paket_latihan_jaga_harga + trigger; penjaga bentrok digabung di dalamnya
 --     seperti semula), latihan_simpan_produk / latihan_hapus_produk kembali memeriksa harga, latihan_mulai kembali ke versi
 --     tanpa kuota bonus, latihan_anonimkan_akun kembali tanpa langkah log.
+--   * Fungsi masa bonus (latihan_masa_bonus, latihan_akhir_bonus_asli, latihan_bonus_terpakai_sejak, dst.) dibuang.
 --   * Kolom pengaturan_latihan.bonus_kuota_soal dan latihan_sesi.memakai_bonus_kelas dihapus (sesi bonus kembali biasa).
 --   * TIDAK bisa dipulihkan: JSON log_paket_latihan yang sudah dianonimkan oleh latihan_anonimkan_akun.
 --   * Penjaga harga baru bekerja pada penulisan berikutnya: paket gabungan yang sudah tersimpan dengan harga >= jumlah satuan
@@ -470,7 +471,9 @@ DROP FUNCTION IF EXISTS latihan_bonus_ringkas(UUID);
 DROP FUNCTION IF EXISTS latihan_sumber_akses(UUID, UUID, TEXT);
 DROP FUNCTION IF EXISTS latihan_bonus_sisa(UUID, UUID);
 DROP FUNCTION IF EXISTS latihan_bonus_terpakai(UUID, UUID);
+DROP FUNCTION IF EXISTS latihan_bonus_terpakai_sejak(UUID, UUID, TIMESTAMPTZ);
 DROP FUNCTION IF EXISTS latihan_masa_bonus(UUID);
+DROP FUNCTION IF EXISTS latihan_akhir_bonus_asli(UUID);
 DROP FUNCTION IF EXISTS latihan_bonus_kuota();
 ALTER TABLE latihan_sesi DROP COLUMN IF EXISTS memakai_bonus_kelas;
 ALTER TABLE pengaturan_latihan DROP CONSTRAINT IF EXISTS pengaturan_latihan_bonus_kuota_soal_check;

@@ -9,7 +9,7 @@ import { before, beforeEach, describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db } from "./_fakeSupabase";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
-import { labelAkses } from "@/lib/shared/latihan/klien";
+import { kondisiKartu, labelAkses, teksBonus } from "@/lib/shared/latihan/klien";
 import {
   akhirTanggalWib,
   cekBentrok,
@@ -408,10 +408,18 @@ describe("API admin paket latihan", () => {
   });
 
   it("status RPC diterjemahkan; galat database 500 tanpa rincian", async () => {
-    for (const [status, kode] of [["tanggal_lampau", 409], ["bentrok", 409], ["input_tidak_valid", 400], ["tidak_berubah", 200]] as const) {
+    for (const [status, kode] of [["tanggal_lampau", 409], ["bentrok", 409], ["harga_melanggar", 409], ["input_tidak_valid", 400], ["tidak_berubah", 200]] as const) {
       jawabRpc("latihan_simpan_produk", status);
       assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian })).status, kode, status);
     }
+    // harga_melanggar (rollback 3a terpasang): 409 dengan pesan database bila ada, selain itu pesan baku; bukan 500.
+    fake.rpcHandlers.latihan_simpan_produk = () => ({ data: { status: "harga_melanggar", pesan: 'Harga paket "G" (Rp90000) harus lebih murah.' }, error: null });
+    const khusus = await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian });
+    assert.deepEqual([khusus.status, khusus.body.error], [409, 'Harga paket "G" (Rp90000) harus lebih murah.']);
+    jawabRpc("latihan_simpan_produk", "harga_melanggar");
+    const baku = await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian });
+    assert.equal(baku.status, 409);
+    assert.match(baku.body.error!, /harus lebih murah daripada total harga satuan/);
     const r = await kirim("admin", { aksi: "penjualan", aktif: true });
     assert.equal(r.status, 500);
     assert.doesNotMatch(r.body.error!, /function|PGRST/);
@@ -677,14 +685,18 @@ describe("akses di kartu siswa", () => {
       [SUBTES_A]: { sampai: "2027-01-15T00:00:00Z", tanpaBatas: false, bonus: { sisa: 12, kuota: 30 } },
       [SUBTES_B]: { sampai: "2027-01-15T00:00:00Z", tanpaBatas: false, bonus: { sisa: 0, kuota: 30 } },
     });
-    // Subtes A dibeli: A tanpa angka bonus; B tetap. Akses HOTS berbayar tidak membebaskan kuota bonus reguler.
+    // Subtes A dibeli: A tanpa angka bonus; B tetap berkuota (reguler), tetapi ditandai ada akses lain (HOTS berbayar).
     fake.rpcHandlers.latihan_akses_berlaku = () => ({
       data: [baris("semua", null, "bonus_kelas"), baris("subtes", SUBTES_A, "bayar"), baris("subtes", SUBTES_B, "bayar", { tingkat: "hots" })],
       error: null,
     });
     const campur = await halaman.muatAksesKartu(kuki(SISWA), SUBTES);
     assert.equal(campur[SUBTES_A].bonus, undefined);
-    assert.deepEqual(campur[SUBTES_B].bonus, { sisa: 0, kuota: 30 });
+    assert.deepEqual(campur[SUBTES_B].bonus, { sisa: 0, kuota: 30, aksesLain: true });
+    // Kartu B tidak ditutup: HOTS berbayar tetap bisa dikerjakan walau kuota bonus reguler habis (jatah gratis habis pun).
+    const kondisiB = (sisa: number) => kondisiKartu({ tersedia: true, berjalan: false, pernah: true, sisa, sudahBeli: true, bonusHabis: true, aksesLain: campur[SUBTES_B].bonus?.aksesLain });
+    assert.deepEqual([kondisiB(0), kondisiB(5)], ["sudah_beli", "sudah_beli"]);
+    assert.equal(teksBonus(campur[SUBTES_B].bonus!), "Kuota bonus soal reguler sudah terpakai");
     // Gagal baca ringkasan bonus: kartu tetap tampil tanpa angka.
     fake.rpcHandlers.latihan_akses_berlaku = () => ({ data: [baris("semua", null, "bonus_kelas")], error: null });
     fake.rpcHandlers.latihan_bonus_ringkas = () => ({ data: null, error: { message: "galat tiruan" } });

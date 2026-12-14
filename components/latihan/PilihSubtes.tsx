@@ -26,6 +26,7 @@ function labelKartu(kondisi: KondisiKartu, sisa: number): string {
   if (kondisi === "lanjutkan") return "Lanjutkan →";
   if (kondisi === "sudah_beli") return "Mulai latihan →";
   if (kondisi === "bonus_habis") return "Lihat paket →";
+  if (kondisi === "jatah_gratis") return `Latihan gratis (sisa ${sisa}) →`;
   if (kondisi === "habis") return "Buka semua soal →";
   if (kondisi === "sisa_kuota") return `Latihan gratis lagi (sisa ${sisa}) →`;
   return `Coba gratis (${SOAL_PER_LATIHAN} soal) →`;
@@ -187,6 +188,7 @@ export default function PilihSubtes({
             sisa: dashboard ? kuota.sisa : 1,
             sudahBeli: milik !== undefined,
             bonusHabis: milik?.bonus !== undefined && milik.bonus.sisa <= 0,
+            aksesLain: milik?.bonus?.aksesLain === true,
           });
           const label = milik && sesi ? `Lanjutkan di soal ke-${sesi.dijawab + 1} →` : labelKartu(kondisi, kuota.sisa);
           const belumAda = kondisi === "belum_tersedia";
@@ -228,8 +230,14 @@ export default function PilihSubtes({
                       {memuatId === s.id ? "Menyiapkan…" : dashboard ? label : lanjutan ? "Lanjutkan →" : "Mulai →"}
                     </span>
                   )}
-                  {milik && !belumAda ? <span className="text-xs text-muted">{labelAkses(milik.sampai, milik.tanpaBatas)}</span> : null}
-                  {milik?.bonus && !belumAda ? <span className="text-xs text-muted">{teksBonus(milik.bonus)}</span> : null}
+                  {milik && !belumAda && kondisi !== "jatah_gratis" ? (
+                    <span className="text-xs text-muted">{labelAkses(milik.sampai, milik.tanpaBatas)}</span>
+                  ) : null}
+                  {kondisi === "jatah_gratis" ? (
+                    <span className="text-xs text-muted">Jatah gratis</span>
+                  ) : milik?.bonus && !belumAda ? (
+                    <span className="text-xs text-muted">{teksBonus(milik.bonus)}</span>
+                  ) : null}
                 </button>
               )}
               {/* Wadah selalu ada supaya pesannya dibacakan pembaca layar. */}

@@ -15,6 +15,7 @@ import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
 import {
   BATAS_AKUN_BARU,
   BATAS_ANON_BARU,
+  BATAS_JAWAB_KASAR_PER_JAM,
   BATAS_JAWAB_PER_JAM_BERBAYAR,
   BATAS_LAJU_LATIHAN,
   batasJawabPerJam,
@@ -1705,6 +1706,30 @@ describe("PR 3a: kuota bonus, batas jawab per jam, data akses di Unduh Data", ()
     const sesiAnon = (await mulai(anonA)).body.sesiId;
     const kunciAnon = `latihan-jawab:anon:${ANON_A}`;
     laju.set(kunciAnon, { jumlah: 150, jendela: 3600 });
+    assert.equal((await jawab(anonA, sesiAnon, PG, { opsi: "A" })).status, 429);
+  });
+
+  it("pembatas kasar jawab (400/jam per pemilik) dipasang SEBELUM akses dibaca; pembatas sesuai tingkat tetap berlaku sesudahnya", async () => {
+    const sesi = (await mulai(siswa)).body.sesiId;
+    const kasar = `latihan-jawab-kasar:siswa:${SISWA}`;
+    const tingkat = `latihan-jawab:siswa:${SISWA}`;
+    const rpcAkses = () => panggilan("latihan_akses_berlaku").length;
+    // Di atas batas kasar: 429 tanpa RPC akses sama sekali.
+    laju.set(kasar, { jumlah: BATAS_JAWAB_KASAR_PER_JAM, jendela: 3600 });
+    const sebelum = rpcAkses();
+    assert.equal((await jawab(siswa, sesi, PG, { opsi: "A" })).status, 429);
+    assert.equal(rpcAkses(), sebelum, "RPC akses tidak dipanggil saat dibatasi kasar");
+    assert.equal(BATAS_JAWAB_KASAR_PER_JAM, 400);
+    // Di bawah batas kasar: akses dibaca, lalu pembatas tingkat (150 untuk gratis) menolak.
+    laju.set(kasar, { jumlah: 10, jendela: 3600 });
+    laju.set(tingkat, { jumlah: 150, jendela: 3600 });
+    assert.equal((await jawab(siswa, sesi, PG, { opsi: "A" })).status, 429);
+    assert.ok(rpcAkses() > sebelum, "akses dibaca sesudah lolos pembatas kasar");
+    // Kunci tersendiri: pembatas kasar tidak menggandakan hitungan pembatas tingkat.
+    assert.notEqual(kasar, tingkat);
+    // Anonim juga dibatasi kasar.
+    const sesiAnon = (await mulai(anonA)).body.sesiId;
+    laju.set(`latihan-jawab-kasar:anon:${ANON_A}`, { jumlah: 400, jendela: 3600 });
     assert.equal((await jawab(anonA, sesiAnon, PG, { opsi: "A" })).status, 429);
   });
 
