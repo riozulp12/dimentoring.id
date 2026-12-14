@@ -36,6 +36,23 @@ export const BATAS_LAJU_LATIHAN = {
 } as const;
 
 /**
+ * Batas jawaban per jam (per pemilik) bagi pemegang akses BERBAYAR atau pemberian Admin: pembeli yang mengerjakan banyak
+ * latihan berturut-turut tidak boleh terhenti oleh batas anti-penyalahgunaan. Gratis dan bonus kelas tetap memakai
+ * BATAS_LAJU_LATIHAN.jawab.perPemilik (150). Batas per IP tidak berubah.
+ */
+export const BATAS_JAWAB_PER_JAM_BERBAYAR = 400;
+
+/**
+ * Pembatas KASAR jawaban per jam per pemilik, dipasang SEBELUM akses dibaca dari database (supaya permintaan berlebih tidak
+ * memicu RPC akses). Sama dengan batas tertinggi; pembatas sesuai tingkat (150 atau 400) tetap berlaku sesudahnya.
+ */
+export const BATAS_JAWAB_KASAR_PER_JAM = BATAS_JAWAB_PER_JAM_BERBAYAR;
+
+/** Sumber akses (latihan_akses.sumber) yang sedang berlaku -> batas jawaban per jam untuk pemiliknya. */
+export const batasJawabPerJam = (sumberAkses: readonly string[]): number =>
+  sumberAkses.some((s) => s === "bayar" || s === "admin") ? BATAS_JAWAB_PER_JAM_BERBAYAR : BATAS_LAJU_LATIHAN.jawab.perPemilik;
+
+/**
  * Akun siswa BARU (belum pernah punya sesi latihan) per IP, dihitung pada pemakaian pertamanya:
  * penahan akun buatan massal untuk menambah jatah. Jendela tetap per jam dan per hari.
  */

@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { supabaseServer } from "@/lib/supabase/server";
+import { aksesSiswa, bonusRingkas } from "@/lib/latihan/server";
 import { BATAS_LAJU_LATIHAN } from "@/lib/shared/latihan/kuota";
 
 /**
@@ -80,6 +81,81 @@ export async function ringkasanLatihanAkun(userId: string): Promise<RingkasanSes
       .filter((a) => a.sesi_id === x.id)
       .map((a) => ({ urutan: a.urutan, jawabanmu: a.jawaban, benar: a.benar, dijawabPada: a.dijawab_pada })),
   }));
+}
+
+export interface AksesLatihanAkun {
+  /** Satu subtes, atau "Semua subtes". */
+  cakupan: string;
+  tingkat: string;
+  /** bayar | bonus_kelas | admin. */
+  sumber: string;
+  mulaiPada: string;
+  /** null = tanpa batas waktu (dibeli) atau mengikuti kelas (bonus kelas). */
+  berakhirPada: string | null;
+  status: "aktif" | "berakhir" | "dicabut" | "tidak_berlaku";
+  dicabut: boolean;
+}
+
+export interface DataAksesLatihanAkun {
+  akses: AksesLatihanAkun[];
+  /** Kuota bonus kelas yang sedang berjalan: soal berbeda yang sudah dipakai per subtes. */
+  kuotaBonus: { subtes: string; terpakai: number; kuota: number }[];
+}
+
+/**
+ * Akses Paket Latihan milik akun ini untuk Unduh Data: cakupan, tingkat, sumber, mulai, berakhir, status, apakah dicabut,
+ * dan kuota bonus yang terpakai. TIDAK memuat alasan cabut: itu catatan bebas Admin (bukan pesan untuk siswa) dan bisa
+ * memuat keterangan internal. Tidak ada id pembayaran/produk/Admin dan tidak ada data orang lain.
+ */
+export async function aksesLatihanAkun(userId: string): Promise<DataAksesLatihanAkun | "gagal"> {
+  const gagal = (galat: unknown) => {
+    console.error("[latihan] baca akses akun gagal:", galat);
+    return "gagal" as const;
+  };
+  const kosong: DataAksesLatihanAkun = { akses: [], kuotaBonus: [] };
+  const a = await supabaseServer
+    .from("latihan_akses")
+    .select("id, cakupan, subtes_id, tingkat, sumber, mulai_pada, berakhir_pada, dicabut_pada")
+    .eq("user_id", userId)
+    .order("mulai_pada", { ascending: true });
+  if (a.error) return tabelBelumAda(a.error) ? kosong : gagal(a.error);
+  const baris = (a.data ?? []) as {
+    id: string;
+    cakupan: string;
+    subtes_id: string | null;
+    tingkat: string;
+    sumber: string;
+    mulai_pada: string;
+    berakhir_pada: string | null;
+    dicabut_pada: string | null;
+  }[];
+  if (baris.length === 0) return kosong;
+
+  const [berlaku, bonus, t] = await Promise.all([
+    aksesSiswa(userId),
+    bonusRingkas(userId),
+    supabaseServer.from("subtes").select("id, nama"),
+  ]);
+  if (berlaku === "gagal" || bonus === "gagal" || t.error) return gagal(t.error ?? "akses");
+  const nama = new Map(((t.data ?? []) as { id: string; nama: string }[]).map((x) => [x.id, x.nama]));
+  const sah = new Map(berlaku.map((x) => [x.akses_id, x.berakhir_pada]));
+
+  return {
+    akses: baris.map((x) => {
+      const aktif = sah.has(x.id);
+      return {
+        cakupan: x.cakupan === "semua" ? "Semua subtes" : (nama.get(x.subtes_id ?? "") ?? "Subtes"),
+        tingkat: x.tingkat,
+        sumber: x.sumber,
+        mulaiPada: x.mulai_pada,
+        // Bonus kelas: akhir yang dihitung database (kelas + 30 hari, batas 120 hari) saat masih berlaku.
+        berakhirPada: aktif ? (sah.get(x.id) ?? null) : x.berakhir_pada,
+        status: x.dicabut_pada ? "dicabut" : aktif ? "aktif" : x.berakhir_pada && Date.parse(x.berakhir_pada) <= Date.now() ? "berakhir" : "tidak_berlaku",
+        dicabut: x.dicabut_pada !== null,
+      };
+    }),
+    kuotaBonus: [...bonus].flatMap(([id, b]) => (nama.has(id) ? [{ subtes: nama.get(id) as string, terpakai: b.kuota - b.sisa, kuota: b.kuota }] : [])),
+  };
 }
 
 const NAMA_FUNGSI_ANONIM = "latihan_anonimkan_akun";

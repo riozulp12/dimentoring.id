@@ -6,6 +6,7 @@ import {
   aksesSiswa,
   aksesUntukSubtes,
   bacaLatihan,
+  bonusRingkas,
   daftarSubtesLatihan,
   kuotaLatihan,
   progresLatihan,
@@ -77,6 +78,9 @@ export async function muatAksesKartu(kuki: Kuki, subtes: SubtesPilihan[]): Promi
   if (pemilik === "gagal" || pemilik?.tipe !== "siswa") return {};
   const akses = await aksesSiswa(pemilik.id);
   if (akses === "gagal") return {};
+  const dataBonus = await bonusRingkas(pemilik.id);
+  // Gagal baca kuota bonus: kartu tetap tampil tanpa angka (server tetap membatasi sendiri saat mulai).
+  const ringkas = dataBonus === "gagal" ? new Map<string, { sisa: number; kuota: number }>() : dataBonus;
   const hasil: AksesKartu = {};
   for (const s of subtes) {
     const punya = aksesUntukSubtes(akses, s.id);
@@ -85,7 +89,13 @@ export async function muatAksesKartu(kuki: Kuki, subtes: SubtesPilihan[]): Promi
     // bonus kelas tanpa tanggal = mengikuti kelas. Selain itu tanggal paling lambat yang pasti.
     const tanpaBatas = punya.some((a) => a.sumber === "bayar" && a.berakhir_pada === null);
     const akhir = punya.flatMap((a) => (a.berakhir_pada ? [a.berakhir_pada] : []));
-    hasil[s.id] = { sampai: akhir.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null, tanpaBatas };
+    // Bonus kelas hanya membatasi bila itu satu-satunya akses reguler subtes ini; pembeli/admin tidak dibatasi.
+    const reguler = punya.filter((a) => a.tingkat === "reguler");
+    const ringkasBonus = reguler.length > 0 && reguler.every((a) => a.sumber === "bonus_kelas") ? ringkas.get(s.id) : undefined;
+    // Akses bayar/admin pada tingkat lain (mis. HOTS) tetap bisa dikerjakan walau kuota bonus reguler habis.
+    const aksesLain = punya.some((a) => a.sumber !== "bonus_kelas");
+    const bonus = ringkasBonus ? { ...ringkasBonus, ...(aksesLain ? { aksesLain: true } : {}) } : undefined;
+    hasil[s.id] = { sampai: akhir.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null, tanpaBatas, ...(bonus ? { bonus } : {}) };
   }
   return hasil;
 }

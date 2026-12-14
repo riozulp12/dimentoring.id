@@ -13,16 +13,20 @@ import {
   buatAlurLatihan,
   kondisiKartu,
   labelAkses,
+  teksBonus,
   type AksesKartu,
   type KondisiKartu,
   type SesiBerjalan,
   type SubtesPilihan,
 } from "@/lib/shared/latihan/klien";
 import { SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
+import { isLatihanBerbayarAktif } from "@/lib/shared/latihanBerbayarFlag";
 
 function labelKartu(kondisi: KondisiKartu, sisa: number): string {
   if (kondisi === "lanjutkan") return "Lanjutkan →";
   if (kondisi === "sudah_beli") return "Mulai latihan →";
+  if (kondisi === "bonus_habis") return "Lihat paket →";
+  if (kondisi === "jatah_gratis") return `Latihan gratis (sisa ${sisa}) →`;
   if (kondisi === "habis") return "Buka semua soal →";
   if (kondisi === "sisa_kuota") return `Latihan gratis lagi (sisa ${sisa}) →`;
   return `Coba gratis (${SOAL_PER_LATIHAN} soal) →`;
@@ -57,7 +61,7 @@ export default function PilihSubtes({
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
   const [ditolakVerifikasi, setDitolakVerifikasi] = useState(false);
   const [batasAkun, setBatasAkun] = useState<string | null>(null);
-  const [kosong, setKosong] = useState<{ id: string; teks: string } | null>(null);
+  const [kosong, setKosong] = useState<{ id: string; teks: string; paket?: boolean } | null>(null);
   const [memuatId, setMemuatId] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
   const [mintaMasuk, setMintaMasuk] = useState(false);
@@ -107,6 +111,7 @@ export default function PilihSubtes({
     if (r.aksi === "paket") return router.push("/latihan/paket");
     if (r.aksi === "masuk") setMintaMasuk(true);
     else if (r.aksi === "kosong") setKosong({ id: s.id, teks: r.teks });
+    else if (r.aksi === "bonus_habis") setKosong({ id: s.id, teks: r.teks, paket: r.paket });
     else if (r.aksi === "batas_akun") setBatasAkun(r.teks);
     else if (r.aksi === "verifikasi") setDitolakVerifikasi(true);
     else setPesan(r.teks); // termasuk "captcha": pesan ramah, widget sudah diminta ulang di atas
@@ -182,6 +187,8 @@ export default function PilihSubtes({
             pernah: dashboard?.subtesPernah.includes(s.id) ?? false,
             sisa: dashboard ? kuota.sisa : 1,
             sudahBeli: milik !== undefined,
+            bonusHabis: milik?.bonus !== undefined && milik.bonus.sisa <= 0,
+            aksesLain: milik?.bonus?.aksesLain === true,
           });
           const label = milik && sesi ? `Lanjutkan di soal ke-${sesi.dijawab + 1} →` : labelKartu(kondisi, kuota.sisa);
           const belumAda = kondisi === "belum_tersedia";
@@ -189,7 +196,18 @@ export default function PilihSubtes({
           const nama = <span className={`text-base font-semibold ${belumAda ? "text-muted" : "text-black"}`}>{s.nama}</span>;
           return (
             <li key={s.id} className="flex flex-col">
-              {kondisi === "habis" ? (
+              {kondisi === "bonus_habis" ? (
+                // Kuota bonus subtes ini habis dan tidak ada akses lain: tombol beli hanya bila penjualan dibuka.
+                <div className={`${KELAS_KARTU} ${susunan}`}>
+                  {nama}
+                  {isLatihanBerbayarAktif() ? (
+                    <Link href="/latihan/paket" className="text-sm font-medium text-primary">
+                      {labelKartu(kondisi, kuota.sisa)}
+                    </Link>
+                  ) : null}
+                  {milik?.bonus ? <span className="text-xs text-muted">{teksBonus(milik.bonus)}</span> : null}
+                </div>
+              ) : kondisi === "habis" ? (
                 <Link href="/latihan/paket" className={`${KELAS_KARTU} ${susunan} hover:border-primary`}>
                   {nama}
                   <span className="text-sm font-medium text-primary">{labelKartu(kondisi, kuota.sisa)}</span>
@@ -212,12 +230,31 @@ export default function PilihSubtes({
                       {memuatId === s.id ? "Menyiapkan…" : dashboard ? label : lanjutan ? "Lanjutkan →" : "Mulai →"}
                     </span>
                   )}
-                  {milik && !belumAda ? <span className="text-xs text-muted">{labelAkses(milik.sampai, milik.tanpaBatas)}</span> : null}
+                  {milik && !belumAda && kondisi !== "jatah_gratis" ? (
+                    <span className="text-xs text-muted">{labelAkses(milik.sampai, milik.tanpaBatas)}</span>
+                  ) : null}
+                  {kondisi === "jatah_gratis" ? (
+                    <span className="text-xs text-muted">Jatah gratis</span>
+                  ) : milik?.bonus && !belumAda ? (
+                    <span className="text-xs text-muted">{teksBonus(milik.bonus)}</span>
+                  ) : null}
                 </button>
               )}
               {/* Wadah selalu ada supaya pesannya dibacakan pembaca layar. */}
               <div aria-live="polite">
-                {kosong?.id === s.id ? <p className="mt-2 rounded-[12px] bg-chip p-3 text-sm text-black">{kosong.teks}</p> : null}
+                {kosong?.id === s.id ? (
+                  <p className="mt-2 rounded-[12px] bg-chip p-3 text-sm text-black">
+                    {kosong.teks}
+                    {kosong.paket ? (
+                      <>
+                        {" "}
+                        <Link href="/latihan/paket" className="font-semibold text-primary underline">
+                          Lihat paket
+                        </Link>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
               </div>
             </li>
           );

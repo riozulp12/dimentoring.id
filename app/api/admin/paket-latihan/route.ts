@@ -4,8 +4,7 @@ import { requireAdminAktif, SESSION_COOKIE_NAME } from "@/lib/admin/enrollmentMa
 import { bacaProduk } from "@/lib/admin/paketLatihan";
 import {
   akhirTanggalWib,
-  cekGabungan,
-  PESAN_PENJAGA_HARGA,
+  cekBentrok,
   PESAN_TANGGAL_LAMPAU,
   periksaIsian,
   periksaPaketBaru,
@@ -36,9 +35,13 @@ const GAGAL = "Gagal menyimpan. Coba lagi nanti.";
 
 const PESAN_STATUS: Record<string, [string, number]> = {
   bukan_admin: ["Cuma Admin yang bisa melakukan ini.", 403],
-  harga_melanggar: [PESAN_PENJAGA_HARGA, 409],
   tanggal_lampau: [PESAN_TANGGAL_LAMPAU, 409],
   bentrok: ["Sudah ada paket aktif untuk cakupan dan tingkat ini pada jendela penjualan yang sama.", 409],
+  // Hanya muncul bila rollback db/add_latihan_3a_rollback.sql dipasang (penjaga harga lama kembali).
+  harga_melanggar: [
+    "Harga paket gabungan harus lebih murah daripada total harga satuan yang berlaku bersamaan (penjaga harga lama aktif kembali). Turunkan atau nonaktifkan paket gabungan itu dulu.",
+    409,
+  ],
   input_tidak_valid: ["Isian tidak valid.", 400],
   tidak_ditemukan: ["Data tidak ditemukan.", 404],
   alasan_wajib: ["Alasan wajib diisi.", 400],
@@ -106,7 +109,7 @@ export async function POST(request: NextRequest) {
     const semua = await bacaProduk();
     if (semua === null) return gagalBaca("produk");
     const { cakupan, subtesId, subtesIds, tingkat, ...isian } = baru.data;
-    const melanggar = cekGabungan([...semua, { ...isian, id: "baru", cakupan, subtesId, subtesIds, tingkat }], nama);
+    const melanggar = cekBentrok([...semua, { ...isian, id: "baru", cakupan, subtesId, subtesIds, tingkat }]);
     if (melanggar) return galat(melanggar, 409);
     return jalankan("latihan_simpan_produk", {
       p_admin_id,
@@ -135,9 +138,7 @@ export async function POST(request: NextRequest) {
     // Diperiksa sebagai gabungan nilai tersimpan + kiriman; yang diteruskan hanya kiriman.
     const isian = periksaIsian(body, lama);
     if ("pesan" in isian) return galat(isian.pesan, 400);
-    const nama = await namaSubtesLatihan();
-    if (nama === null) return gagalBaca("subtes");
-    const melanggar = cekGabungan(semua.map((p) => (p.id === lama.id ? { ...p, ...isian.data } : p)), nama);
+    const melanggar = cekBentrok(semua.map((p) => (p.id === lama.id ? { ...p, ...isian.data } : p)));
     if (melanggar) return galat(melanggar, 409);
     return jalankan("latihan_simpan_produk", {
       p_admin_id,

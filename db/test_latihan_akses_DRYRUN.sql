@@ -79,6 +79,8 @@ DECLARE
     p1 UUID; p2 UUID; ps UUID; v_data JSONB;
     besok TIMESTAMPTZ := now() + interval '30 days';
     v_peran TEXT; v_sql TEXT; v_ditolak BOOLEAN; v_log INT;
+    -- Penjaga harga dihapus db/add_latihan_3a.sql: penolakan harga hanya diuji selama penjaganya masih ada (keadaan PR 2).
+    v_jaga BOOLEAN := to_regprocedure('public.paket_latihan_jaga_harga()') IS NOT NULL;
 BEGIN
   BEGIN
     -- ---- Struktur & hak ----
@@ -283,8 +285,10 @@ BEGIN
         'berlaku_sampai', to_char(current_date + 200, 'YYYY-MM-DD'), 'aktif', true);
     PERFORM pg_temp.la_cek(latihan_simpan_produk(a, NULL, v_data)->>'status', 'bukan_admin', 'produk hanya admin');
     -- Produk 'semua' seed (bila ada) memakai slot tingkat reguler hanya saat aktif, jadi tidak bentrok.
-    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua"}')->>'status',
-        'harga_melanggar', 'semua tanpa paket subtes aktif');
+    IF v_jaga THEN
+        PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua"}')->>'status',
+            'harga_melanggar', 'semua tanpa paket subtes aktif');
+    END IF;
     r := latihan_simpan_produk(adm, NULL, v_data || jsonb_build_object('cakupan', 'subtes', 'subtes_id', s1));
     PERFORM pg_temp.la_cek(r->>'status', 'ok', 'produk subtes 1');
     p1 := (r->>'produk_id')::uuid;
@@ -292,24 +296,28 @@ BEGIN
     p2 := (r->>'produk_id')::uuid;
     PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, NULL, v_data || jsonb_build_object('cakupan', 'subtes', 'subtes_id', s2))->>'status',
         'bentrok', 'satu produk aktif per subtes & tingkat');
-    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":90000}')->>'status',
-        'harga_melanggar', 'semua = total ditolak');
+    IF v_jaga THEN
+        PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":90000}')->>'status',
+            'harga_melanggar', 'semua = total ditolak');
+    END IF;
     r := latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":100000,"harga_diskon":89000}');
     PERFORM pg_temp.la_cek(r->>'status', 'ok', 'harga diskon yang dihitung');
     ps := (r->>'produk_id')::uuid;
     SELECT count(*) INTO v_log FROM log_paket_latihan WHERE oleh = adm AND aksi = 'simpan_produk';
     PERFORM pg_temp.la_cek(v_log::text, '3', 'hanya simpan yang berhasil tercatat');
-    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"harga_normal":30000}')->>'status',
-        'harga_melanggar', 'menurunkan harga subtes sampai total <= semua ditolak');
-    PERFORM pg_temp.la_cek((SELECT harga_normal::text FROM paket_latihan_produk WHERE id = p1), '50000', 'harga lama utuh');
-    PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p2, v_data || '{"harga_normal":40000,"aktif":false}')->>'status',
-        'harga_melanggar', 'menonaktifkan subtes juga dijaga');
-    BEGIN
-        UPDATE paket_latihan_produk SET harga_diskon = 95000 WHERE id = ps;
-        v_ditolak := false;
-    EXCEPTION WHEN SQLSTATE 'LP001' THEN v_ditolak := true;
-    END;
-    PERFORM pg_temp.la_cek(v_ditolak::text, 'true', 'UPDATE langsung juga ditolak');
+    IF v_jaga THEN
+        PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"harga_normal":30000}')->>'status',
+            'harga_melanggar', 'menurunkan harga subtes sampai total <= semua ditolak');
+        PERFORM pg_temp.la_cek((SELECT harga_normal::text FROM paket_latihan_produk WHERE id = p1), '50000', 'harga lama utuh');
+        PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p2, v_data || '{"harga_normal":40000,"aktif":false}')->>'status',
+            'harga_melanggar', 'menonaktifkan subtes juga dijaga');
+        BEGIN
+            UPDATE paket_latihan_produk SET harga_diskon = 95000 WHERE id = ps;
+            v_ditolak := false;
+        EXCEPTION WHEN SQLSTATE 'LP001' THEN v_ditolak := true;
+        END;
+        PERFORM pg_temp.la_cek(v_ditolak::text, 'true', 'UPDATE langsung juga ditolak');
+    END IF;
     PERFORM pg_temp.la_cek(latihan_simpan_produk(adm, p1, v_data || '{"nama":"DRYRUN"}')->>'status', 'tidak_berubah', 'simpan idempoten');
     -- Sejak db/add_latihan_akses_selamanya.sql tanggal berakhir opsional (sebelumnya 'input_tidak_valid').
     -- Hasil diterima salah satunya; tanggal dipulihkan langsung supaya pemeriksaan berikutnya tidak terpengaruh.

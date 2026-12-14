@@ -312,6 +312,8 @@ END $$;
 -- ======================= S7: penjaga harga tetap berlaku (produk tanpa tanggal) =======================
 DO $$
 DECLARE adm UUID; s1 UUID; s2 UUID; p1 UUID; p2 UUID; r JSONB; v_data JSONB;
+    -- Penjaga harga dihapus db/add_latihan_3a.sql: penolakan harga hanya diuji selama penjaganya masih ada (keadaan PR 2).
+    v_jaga BOOLEAN := to_regprocedure('public.paket_latihan_jaga_harga()') IS NOT NULL;
 BEGIN
   -- skenario: S7 harga semua subtes harus lebih murah dari total per subtes, tanpa tanggal berakhir
   BEGIN
@@ -320,19 +322,25 @@ BEGIN
     UPDATE paket_latihan_produk SET aktif = false WHERE cakupan = 'semua';
     UPDATE paket_latihan_produk SET aktif = false;
     v_data := jsonb_build_object('nama', 'DRYRUN S7', 'tingkat', 'reguler', 'harga_normal', 50000, 'aktif', true);
-    PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua"}')->>'status', 'harga_melanggar', 'semua tanpa paket subtes aktif');
+    IF v_jaga THEN
+        PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua"}')->>'status', 'harga_melanggar', 'semua tanpa paket subtes aktif');
+    END IF;
     r := latihan_simpan_produk(adm, NULL, v_data || jsonb_build_object('cakupan', 'subtes', 'subtes_id', s1));
     PERFORM pg_temp.sl_cek(r->>'status', 'ok', 'produk subtes 1 tanpa tanggal'); p1 := (r->>'produk_id')::uuid;
     r := latihan_simpan_produk(adm, NULL, v_data || jsonb_build_object('cakupan', 'subtes', 'subtes_id', s2, 'harga_normal', 40000));
     PERFORM pg_temp.sl_cek(r->>'status', 'ok', 'produk subtes 2 tanpa tanggal'); p2 := (r->>'produk_id')::uuid;
-    PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":90000}')->>'status',
-        'harga_melanggar', 'semua = total ditolak');
-    PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":120000,"harga_diskon":90000}')->>'status',
-        'harga_melanggar', 'harga diskon yang dihitung, sama dengan total ditolak');
+    IF v_jaga THEN
+        PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":90000}')->>'status',
+            'harga_melanggar', 'semua = total ditolak');
+        PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":120000,"harga_diskon":90000}')->>'status',
+            'harga_melanggar', 'harga diskon yang dihitung, sama dengan total ditolak');
+    END IF;
     r := latihan_simpan_produk(adm, NULL, v_data || '{"cakupan":"semua","harga_normal":100000,"harga_diskon":89000}');
     PERFORM pg_temp.sl_cek(r->>'status', 'ok', 'semua lebih murah dari total: tersimpan tanpa tanggal');
-    PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, p1, '{"harga_normal":30000}')->>'status', 'harga_melanggar', 'menurunkan harga subtes sampai total <= semua');
-    PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, p2, '{"aktif":false}')->>'status', 'harga_melanggar', 'menonaktifkan subtes juga dijaga');
+    IF v_jaga THEN
+        PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, p1, '{"harga_normal":30000}')->>'status', 'harga_melanggar', 'menurunkan harga subtes sampai total <= semua');
+        PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, p2, '{"aktif":false}')->>'status', 'harga_melanggar', 'menonaktifkan subtes juga dijaga');
+    END IF;
     PERFORM pg_temp.sl_cek((SELECT harga_normal::text FROM paket_latihan_produk WHERE id = p1), '50000', 'harga lama utuh');
     RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S7: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';

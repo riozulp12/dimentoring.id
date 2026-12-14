@@ -12,7 +12,17 @@ import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
-import { BATAS_AKUN_BARU, BATAS_ANON_BARU, BATAS_LAJU_LATIHAN, KOMPOSISI_LATIHAN, KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
+import {
+  BATAS_AKUN_BARU,
+  BATAS_ANON_BARU,
+  BATAS_JAWAB_KASAR_PER_JAM,
+  BATAS_JAWAB_PER_JAM_BERBAYAR,
+  BATAS_LAJU_LATIHAN,
+  batasJawabPerJam,
+  KOMPOSISI_LATIHAN,
+  KUOTA_LATIHAN,
+  SOAL_PER_LATIHAN,
+} from "@/lib/shared/latihan/kuota";
 import { createHmac } from "node:crypto";
 import { createSessionToken, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { bacaTokenAnon, buatTokenAnon, COOKIE_ANON_LATIHAN, isUuid } from "@/lib/latihan/identitas";
@@ -938,11 +948,11 @@ describe("migrasi (statis)", () => {
   });
 
   it("schema.sql memuat salinan migrasi yang sama", () => {
-    // latihan_mulai & latihan_klaim_anon sudah diganti add_latihan_akses.sql; penjaga jalankan-ulang hanya ada di file migrasi.
+    // latihan_klaim_anon sudah diganti add_latihan_akses.sql dan latihan_mulai add_latihan_3a.sql; penjaga jalankan-ulang hanya ada di file migrasi.
     const fungsi = (s: string, n: string) => new RegExp(`CREATE OR REPLACE FUNCTION ${n}\\([\\s\\S]*?\\nEND \\$\\$;\\n`).exec(s)![0];
-    const baru = readFileSync("db/add_latihan_akses.sql", "utf8").replace(/\r\n/g, "\n");
-    const harap = ["latihan_mulai", "latihan_klaim_anon"].reduce(
-      (s, n) => s.replace(fungsi(sql, n), () => fungsi(baru, n)),
+    const baca = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+    const harap = [["latihan_mulai", "db/add_latihan_3a.sql"], ["latihan_klaim_anon", "db/add_latihan_akses.sql"]].reduce(
+      (s, [n, f]) => s.replace(fungsi(sql, n), () => fungsi(baca(f), n)),
       sql.replace(/-- Dijalankan ulang di atas[\s\S]*?END \$cek\$;\n\n/, ""),
     );
     assert.ok(readFileSync("db/schema.sql", "utf8").replace(/\r\n/g, "\n").includes(harap));
@@ -954,8 +964,10 @@ describe("migrasi anonimisasi (statis)", () => {
   const sql = baca("db/add_trigger_anonim_data_latihan.sql");
   const tanpaKomentar = sql.replace(/^--.*$/gm, "");
 
-  it("schema.sql diakhiri salinan migrasi yang sama", () => {
-    assert.ok(baca("db/schema.sql").endsWith(sql));
+  it("schema.sql memuat salinan migrasi yang sama (latihan_anonimkan_akun sudah diganti add_latihan_3a.sql)", () => {
+    const fungsi = (t: string) => /CREATE OR REPLACE FUNCTION latihan_anonimkan_akun\([\s\S]*?\nEND \$\$;\n/.exec(t)![0];
+    const harap = sql.replace(fungsi(sql), () => fungsi(baca("db/add_latihan_3a.sql")));
+    assert.ok(baca("db/schema.sql").includes(harap));
   });
 
   it("gagal jelas bila tabel latihan belum ada, sebelum mengubah apa pun", () => {
@@ -1606,6 +1618,162 @@ describe("pemegang akses berbayar", () => {
     db.latihan_sesi.length = 0;
     await mulai(siswa, SUBTES_B);
     assert.equal(penghitungAkunBaru().length, 2);
+  });
+});
+
+describe("PR 3a: kuota bonus, batas jawab per jam, data akses di Unduh Data", () => {
+  const ok = (data: unknown) => ({ data, error: null });
+  const LAIN = uuid(61);
+  const ADMIN_RAHASIA = uuid(62);
+  const kukiSiswa = () => `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: SISWA, role: "student" })}`;
+  const req = (metode: "GET", cookie: string) =>
+    new NextRequest("http://localhost/api/pengaturan/x", { method: metode, headers: { cookie, "content-type": "application/json" } });
+  /** latihan_mulai dijawab 'hasil' untuk mulai sungguhan; probe sisa jatah (batas 0, dipakai dasbor) tetap lewat tiruan bawaan. */
+  const jawabMulai = (hasil: Record<string, unknown>) => {
+    const bawaan = fake.rpcHandlers.latihan_mulai;
+    fake.rpcHandlers.latihan_mulai = (a) => (a.p_batas_total === 0 ? bawaan(a) : ok(hasil));
+  };
+  const akses = (sumber: string, lain: Record<string, unknown> = {}) => ({
+    akses_id: uuid(7000),
+    cakupan: "subtes",
+    subtes_id: SUBTES_A,
+    tingkat: "reguler",
+    sumber,
+    berakhir_pada: sumber === "bayar" ? null : "2027-02-01T00:00:00Z",
+    ...lain,
+  });
+
+  it("kuota_bonus_habis = 403 ramah tanpa sesi baru; tombol paket hanya bila saklar penjualan menyala", async () => {
+    jawabMulai({ status: "kuota_bonus_habis", terpakai: 2, bonus_kuota: 30, bonus_sisa: 0 });
+    const sebelum = db.latihan_sesi.length;
+    const r = await mulai(siswa);
+    assert.deepEqual([r.status, r.body.kode, r.body.error], [403, "kuota_bonus_habis", "Kuota bonus subtes ini sudah terpakai."]);
+    assert.deepEqual(r.body.bonus, { kuota: 30, sisa: 0 });
+    assert.equal(r.body.tawarkanPaket, false);
+    assert.equal(db.latihan_sesi.length, sebelum);
+    const { tafsirMulai } = await import("@/lib/shared/latihan/klien");
+    assert.deepEqual(tafsirMulai(r.status, r.body), { aksi: "bonus_habis", teks: "Kuota bonus subtes ini sudah terpakai.", paket: false });
+    const lama = process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF;
+    process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF = "true";
+    try {
+      const nyala = await mulai(siswa);
+      assert.equal(nyala.body.tawarkanPaket, true);
+      assert.deepEqual(tafsirMulai(nyala.status, nyala.body), { aksi: "bonus_habis", teks: "Kuota bonus subtes ini sudah terpakai.", paket: true });
+    } finally {
+      if (lama === undefined) delete process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF;
+      else process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF = lama;
+    }
+  });
+
+  it("sesi bonus mengembalikan sisa kuota; sesi biasa tidak memuat info bonus", async () => {
+    jawabMulai({ status: "dimulai", sesi_id: uuid(7100), stok_menipis: false, terpakai: 1, bonus_kuota: 30, bonus_sisa: 25 });
+    assert.deepEqual((await mulai(siswa)).body.bonus, { kuota: 30, sisa: 25 });
+    jawabMulai({ status: "dimulai", sesi_id: uuid(7101), stok_menipis: false, terpakai: 1 });
+    assert.ok(!("bonus" in (await mulai(siswa)).body));
+  });
+
+  it("batas jawab per jam: 150 untuk gratis, anon, dan bonus kelas; 400 untuk pemegang akses berbayar atau pemberian Admin", async () => {
+    assert.equal(batasJawabPerJam([]), BATAS_LAJU_LATIHAN.jawab.perPemilik);
+    assert.equal(batasJawabPerJam(["bonus_kelas"]), 150);
+    assert.equal(batasJawabPerJam(["bonus_kelas", "bayar"]), BATAS_JAWAB_PER_JAM_BERBAYAR);
+    assert.equal(batasJawabPerJam(["admin"]), 400);
+    assert.equal(BATAS_JAWAB_PER_JAM_BERBAYAR, 400);
+
+    const sesi = (await mulai(siswa)).body.sesiId;
+    const kunci = `latihan-jawab:siswa:${SISWA}`;
+    const coba = async (jumlahSebelum: number) => {
+      laju.set(kunci, { jumlah: jumlahSebelum, jendela: 3600 });
+      const r = await jawab(siswa, sesi, PG, { opsi: "A" });
+      return { status: r.status, batas: panggilan("latihan_batas_laju").filter((p) => p.args.p_kunci === kunci).at(-1)!.args.p_batas };
+    };
+    // Gratis (tanpa akses): tetap 150.
+    assert.deepEqual(await coba(150), { status: 429, batas: 150 });
+    // Hanya bonus kelas: tetap 150.
+    fake.rpcHandlers.latihan_akses_berlaku = () => ok([akses("bonus_kelas")]);
+    assert.deepEqual(await coba(150), { status: 429, batas: 150 });
+    // Bayar atau Admin: 400.
+    for (const sumber of ["bayar", "admin"]) {
+      fake.rpcHandlers.latihan_akses_berlaku = () => ok([akses(sumber)]);
+      const lolos = await coba(399);
+      assert.equal(lolos.batas, 400, sumber);
+      assert.notEqual(lolos.status, 429, sumber);
+      assert.equal((await coba(400)).status, 429, sumber);
+    }
+    // Gagal membaca akses: kembali ke batas standar (aman).
+    fake.rpcHandlers.latihan_akses_berlaku = () => ({ data: null, error: { message: "galat tiruan" } });
+    assert.deepEqual(await coba(150), { status: 429, batas: 150 });
+    // Anonim tidak pernah memakai batas berbayar.
+    const sesiAnon = (await mulai(anonA)).body.sesiId;
+    const kunciAnon = `latihan-jawab:anon:${ANON_A}`;
+    laju.set(kunciAnon, { jumlah: 150, jendela: 3600 });
+    assert.equal((await jawab(anonA, sesiAnon, PG, { opsi: "A" })).status, 429);
+  });
+
+  it("pembatas kasar jawab (400/jam per pemilik) dipasang SEBELUM akses dibaca; pembatas sesuai tingkat tetap berlaku sesudahnya", async () => {
+    const sesi = (await mulai(siswa)).body.sesiId;
+    const kasar = `latihan-jawab-kasar:siswa:${SISWA}`;
+    const tingkat = `latihan-jawab:siswa:${SISWA}`;
+    const rpcAkses = () => panggilan("latihan_akses_berlaku").length;
+    // Di atas batas kasar: 429 tanpa RPC akses sama sekali.
+    laju.set(kasar, { jumlah: BATAS_JAWAB_KASAR_PER_JAM, jendela: 3600 });
+    const sebelum = rpcAkses();
+    assert.equal((await jawab(siswa, sesi, PG, { opsi: "A" })).status, 429);
+    assert.equal(rpcAkses(), sebelum, "RPC akses tidak dipanggil saat dibatasi kasar");
+    assert.equal(BATAS_JAWAB_KASAR_PER_JAM, 400);
+    // Di bawah batas kasar: akses dibaca, lalu pembatas tingkat (150 untuk gratis) menolak.
+    laju.set(kasar, { jumlah: 10, jendela: 3600 });
+    laju.set(tingkat, { jumlah: 150, jendela: 3600 });
+    assert.equal((await jawab(siswa, sesi, PG, { opsi: "A" })).status, 429);
+    assert.ok(rpcAkses() > sebelum, "akses dibaca sesudah lolos pembatas kasar");
+    // Kunci tersendiri: pembatas kasar tidak menggandakan hitungan pembatas tingkat.
+    assert.notEqual(kasar, tingkat);
+    // Anonim juga dibatasi kasar.
+    const sesiAnon = (await mulai(anonA)).body.sesiId;
+    laju.set(`latihan-jawab-kasar:anon:${ANON_A}`, { jumlah: 400, jendela: 3600 });
+    assert.equal((await jawab(anonA, sesiAnon, PG, { opsi: "A" })).status, 429);
+  });
+
+  it("Unduh Data memuat akses sendiri (cakupan, tingkat, sumber, mulai, berakhir, status, dicabut) dan kuota bonus; tanpa alasan Admin atau data orang lain", async () => {
+    const baris = (id: string, user_id: string, lain: Row) => ({
+      id, user_id, cakupan: "subtes", subtes_id: SUBTES_A, tingkat: "reguler", sumber: "bayar", mulai_pada: "2026-10-01T00:00:00Z",
+      berakhir_pada: null, dicabut_pada: null, dicabut_alasan: null, payment_id: uuid(8500), dibuat_oleh: ADMIN_RAHASIA, ...lain,
+    });
+    db.users = [{ id: SISWA, nama: "Siswa Uji", email: "siswa@contoh.id", permintaan_hapus_akun: false }];
+    db.latihan_akses = [
+      baris(uuid(8001), SISWA, {}),
+      baris(uuid(8002), SISWA, { sumber: "bonus_kelas", cakupan: "semua", subtes_id: null, payment_id: null, berakhir_pada: null }),
+      baris(uuid(8003), SISWA, { sumber: "admin", tingkat: "hots", berakhir_pada: "2026-11-01T00:00:00Z", dicabut_pada: "2026-10-15T00:00:00Z", dicabut_alasan: "RAHASIA internal Admin" }),
+      baris(uuid(8004), SISWA, { sumber: "admin", berakhir_pada: "2026-10-20T00:00:00Z" }),
+      baris(uuid(8005), LAIN, { subtes_id: SUBTES_B }),
+    ];
+    fake.rpcHandlers.latihan_akses_berlaku = () =>
+      ok([akses("bayar", { akses_id: uuid(8001) }), akses("bonus_kelas", { akses_id: uuid(8002), cakupan: "semua", subtes_id: null, berakhir_pada: "2027-01-15T00:00:00Z" })]);
+    fake.rpcHandlers.latihan_bonus_ringkas = () => ok([{ subtes_id: SUBTES_A, terpakai: 12, kuota: 30, sisa: 18 }]);
+    const { GET } = await import("@/app/api/pengaturan/unduh-data/route");
+    const res = await GET(req("GET", kukiSiswa()));
+    assert.equal(res.status, 200);
+    const teks = await res.text();
+    const isi = JSON.parse(teks);
+    assert.deepEqual(
+      isi.aksesLatihan.akses.map((a: Row) => [a.cakupan, a.tingkat, a.sumber, a.berakhirPada, a.status, a.dicabut]),
+      [
+        ["Penalaran Umum", "reguler", "bayar", null, "aktif", false],
+        ["Semua subtes", "reguler", "bonus_kelas", "2027-01-15T00:00:00Z", "aktif", false],
+        ["Penalaran Umum", "hots", "admin", "2026-11-01T00:00:00Z", "dicabut", true],
+        ["Penalaran Umum", "reguler", "admin", "2026-10-20T00:00:00Z", "berakhir", false],
+      ],
+    );
+    assert.equal(isi.aksesLatihan.akses[0].mulaiPada, "2026-10-01T00:00:00Z");
+    assert.deepEqual(isi.aksesLatihan.kuotaBonus, [{ subtes: "Penalaran Umum", terpakai: 12, kuota: 30 }]);
+    assert.doesNotMatch(teks, /RAHASIA|payment_id|dibuat_oleh|alasan|lain@contoh/i);
+    assert.equal(isi.aksesLatihan.akses.length, 4, "akses orang lain tidak ikut");
+  });
+
+  it("Unduh Data tanpa akses: daftar kosong, tanpa galat", async () => {
+    db.users = [{ id: SISWA, nama: "Siswa Uji", email: "siswa@contoh.id", permintaan_hapus_akun: false }];
+    const { GET } = await import("@/app/api/pengaturan/unduh-data/route");
+    const isi = JSON.parse(await (await GET(req("GET", kukiSiswa()))).text());
+    assert.deepEqual(isi.aksesLatihan, { akses: [], kuotaBonus: [] });
   });
 });
 

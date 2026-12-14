@@ -83,7 +83,7 @@ const baris = (html: string, nama: string) => {
   return m[0];
 };
 const form = (produk: Produk | null, data0 = data()) =>
-  render({ produk, semua: data0.produk, subtes: data0.subtes, adaHots: true, onSelesai: null, onTutup: null }, "FormPaket");
+  render({ produk, semua: data0.produk, subtes: data0.subtes, onSelesai: null, onTutup: null }, "FormPaket");
 
 describe("menu paket latihan: daftar paket", () => {
   it("awal: Produk dan harga terbuka (daftar); Pemegang akses tertutup; tombol Tambah paket", () => {
@@ -189,6 +189,52 @@ describe("menu paket latihan: form tambah dan edit (modal)", () => {
     assert.match(html, /Kosong = tanpa diskon\./);
     assert.match(html, /<button[^>]*disabled=""[^>]*>Simpan<\/button>/);
     assert.doesNotMatch(html, /Jaminan akses minimum|Akses berakhir pada/);
+  });
+
+  it("saran harga hanya untuk gabungan dan semua subtes; satuan tanpa saran; tidak ada penolakan harga", () => {
+    const satuan = (id: string, subtes: string, harga: number, lain: Partial<Produk> = {}): Produk => ({ ...produkSubtes, id, nama: id, subtesId: subtes, hargaNormal: harga, ...lain });
+    const dasar = [satuan("pu", S1, 50000), satuan("pm", S2, 40000, { hargaDiskon: 30000 })];
+    // Semua subtes (hanya dua subtes di data uji): saran = jumlah harga efektif satuan yang sedang dijual.
+    const semuaBaru = form(null, { ...data(dasar) });
+    assert.doesNotMatch(semuaBaru, /Saran harga/, "paket baru default satuan: tanpa saran");
+    const edit = (p: Produk, lain: Produk[] = dasar) => form(p, data([...lain, p]));
+    const gab = { ...produkGab, tingkat: "reguler" as const, hargaNormal: 80000, aktif: true };
+    const html = edit(gab);
+    assert.match(html, /Saran harga: Rp\s?80\.000/);
+    assert.match(html, /Lebih mahal atau sama dengan membeli satuan\./, "80.000 >= 80.000");
+    assert.doesNotMatch(html, /harus lebih murah|Aktifkan paket satuan/);
+    const murah = edit({ ...gab, hargaNormal: 79999 });
+    assert.match(murah, /Saran harga: Rp\s?80\.000/);
+    assert.doesNotMatch(murah, /Lebih mahal atau sama/);
+    // Satuan PM belum ada: saran dari yang ada + nama subtes yang belum punya harga; peringatan harga tidak muncul.
+    const sebagian = edit(gab, [dasar[0]]);
+    assert.match(sebagian, /Saran harga: Rp\s?50\.000/);
+    assert.match(sebagian, /belum ada harga satuan untuk: Penalaran Matematika/);
+    assert.doesNotMatch(sebagian, /Lebih mahal atau sama/);
+    // Tanpa satuan sama sekali: hanya daftar subtes tanpa harga; tombol Simpan tidak diblokir oleh harga.
+    const kosong = edit({ ...gab, hargaNormal: 999999 }, []);
+    assert.doesNotMatch(kosong, /Saran harga/);
+    assert.match(kosong, /belum ada harga satuan untuk: Penalaran Umum, Penalaran Matematika/);
+    assert.doesNotMatch(kosong, /text-danger/);
+    // Satuan sedang tidak dijual (nonaktif) tidak dihitung.
+    assert.doesNotMatch(edit(gab, [satuan("pu", S1, 50000, { aktif: false }), dasar[1]]), /Saran harga: Rp\s?80\.000/);
+  });
+
+  it("stok HOTS: peringatan tidak memblokir di paket HOTS satuan, gabungan, dan semua; reguler tidak memunculkannya", () => {
+    const sedikit = { ...data(), subtes: data().subtes.map((s) => ({ ...s, terbit: { ...s.terbit, hots: 5 } })) };
+    const hots = (lain: Partial<Produk>): Produk => ({ ...produkSubtes, tingkat: "hots", ...lain });
+    const satuan = form(hots({}), { ...sedikit, produk: [hots({})] });
+    assert.match(satuan, /Stok HOTS subtes Penalaran Umum baru 5, sebaiknya minimal 60\./, "30 soal per latihan x 2");
+    assert.doesNotMatch(satuan, /Penalaran Matematika baru/);
+    const gabungan = hots({ id: "g", cakupan: "pilihan", subtesId: null, subtesIds: [S1, S2] });
+    const htmlGab = form(gabungan, { ...sedikit, produk: [gabungan] });
+    assert.match(htmlGab, /Stok HOTS subtes Penalaran Umum baru 5, sebaiknya minimal 60\./);
+    assert.match(htmlGab, /Stok HOTS subtes Penalaran Matematika baru 5, sebaiknya minimal 40\./, "bawaan 20 soal x 2");
+    const semua = hots({ id: "s", cakupan: "semua", subtesId: null });
+    assert.match(form(semua, { ...sedikit, produk: [semua] }), /Penalaran Umum baru 5[\s\S]*Penalaran Matematika baru 5/);
+    assert.doesNotMatch(form(produkSubtes, sedikit), /Stok HOTS/, "paket reguler tidak diperingatkan soal HOTS");
+    const cukup = { ...data(), subtes: data().subtes.map((s) => ({ ...s, terbit: { ...s.terbit, hots: 60 } })) };
+    assert.doesNotMatch(form(hots({}), { ...cukup, produk: [hots({})] }), /Stok HOTS/);
   });
 
   it("tambah paket satuan: jumlah soal baru muncul setelah subtes dipilih (sebelumnya 'Pilih subtes dulu.')", () => {

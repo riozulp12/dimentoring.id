@@ -4835,6 +4835,14 @@ DECLARE
     v_soal UUID[];
     v_baru INT;
     v_akses TEXT;                      -- tingkat akses berbayar yang dipakai; NULL = gratis
+    v_bonus BOOLEAN := false;          -- sesi ini memakai kuota bonus kelas
+    v_bonus_ada BOOLEAN := false;      -- punya bonus sah (walau kuotanya habis)
+    v_sisa INT;
+    v_masa TIMESTAMPTZ;                -- awal masa bonus, dihitung SEKALI per panggilan (v_masa_ada = sudah dihitung)
+    v_masa_ada BOOLEAN := false;
+    v_sumber TEXT;
+    v_tingkat RECORD;
+    v_sesi_bonus BOOLEAN;
     v_jumlah INT := p_jumlah;
     v_komposisi JSONB := p_komposisi;
 BEGIN
@@ -4866,32 +4874,71 @@ BEGIN
       AND ((s.pemilik_tipe = p_pemilik_tipe AND s.pemilik_id = p_pemilik_id)
         OR (p_pemilik_tipe = 'anon' AND s.asal_anon_id = p_pemilik_id));
 
-    -- (a) lanjutkan sesi berjalan di subtes yang sama: tidak memakai kuota.
-    SELECT s.id INTO v_sesi_id FROM latihan_sesi s
+    -- (a) lanjutkan sesi berjalan di subtes yang sama: tidak memakai kuota (gratis maupun bonus).
+    SELECT s.id, s.memakai_bonus_kelas INTO v_sesi_id, v_sesi_bonus FROM latihan_sesi s
     WHERE s.pemilik_tipe = p_pemilik_tipe AND s.pemilik_id = p_pemilik_id
       AND s.subtes_id = p_subtes_id AND s.status = 'berjalan'
     ORDER BY s.dibuat_pada DESC, s.id
     LIMIT 1;
     IF FOUND THEN
+        IF v_sesi_bonus THEN
+            v_masa := latihan_masa_bonus(p_pemilik_id);
+            v_masa_ada := true;
+        END IF;
         RETURN jsonb_build_object('status', 'dilanjutkan', 'sesi_id', v_sesi_id,
-                                  'stok_menipis', false, 'terpakai', v_terpakai);
+                                  'stok_menipis', false, 'terpakai', v_terpakai)
+               || CASE WHEN v_sesi_bonus THEN jsonb_build_object(
+                          'bonus_kuota', latihan_bonus_kuota(),
+                          'bonus_sisa', CASE WHEN v_masa IS NULL THEN 0
+                                             ELSE greatest(latihan_bonus_kuota()
+                                                           - latihan_bonus_terpakai_sejak(p_pemilik_id, p_subtes_id, v_masa), 0) END)
+                       ELSE '{}'::jsonb END;
     END IF;
 
-    -- (b) akses berbayar melewati kuota; tanpa akses, kuota gratis.
+    -- (b) akses berbayar/admin melewati kuota; bonus kelas dibatasi kuota soal berbeda; tanpa akses, kuota gratis.
+    --     Urutan: reguler berbayar, reguler bonus (bila sisa > 0), hots berbayar.
     IF p_pemilik_tipe = 'siswa' THEN
-        SELECT t.tingkat INTO v_akses
-        FROM (VALUES ('reguler', 1), ('hots', 2)) AS t(tingkat, urut)
-        WHERE (p_tingkat IS NULL OR t.tingkat = p_tingkat)
-          AND akses_latihan_aktif(p_pemilik_id, p_subtes_id, t.tingkat)
-        ORDER BY t.urut
-        LIMIT 1;
+        FOR v_tingkat IN
+            SELECT t.tingkat FROM (VALUES ('reguler', 1), ('hots', 2)) AS t(tingkat, urut)
+            WHERE (p_tingkat IS NULL OR t.tingkat = p_tingkat)
+            ORDER BY t.urut
+        LOOP
+            v_sumber := latihan_sumber_akses(p_pemilik_id, p_subtes_id, v_tingkat.tingkat);
+            IF v_sumber = 'berbayar' THEN
+                v_akses := v_tingkat.tingkat;
+                EXIT;
+            ELSIF v_sumber = 'bonus_kelas' THEN
+                v_bonus_ada := true;
+                IF NOT v_masa_ada THEN
+                    v_masa := latihan_masa_bonus(p_pemilik_id);
+                    v_masa_ada := true;
+                END IF;
+                -- Sama dengan latihan_bonus_sisa(), tetapi memakai masa bonus yang sudah dihitung (NULL = tanpa bonus sah).
+                v_sisa := CASE WHEN v_masa IS NULL THEN NULL
+                               ELSE greatest(latihan_bonus_kuota()
+                                             - latihan_bonus_terpakai_sejak(p_pemilik_id, p_subtes_id, v_masa), 0) END;
+                IF v_sisa > 0 THEN
+                    v_akses := v_tingkat.tingkat;
+                    v_bonus := true;
+                    EXIT;
+                END IF;
+            END IF;
+        END LOOP;
     END IF;
     IF v_akses IS NOT NULL THEN
         v_jumlah := coalesce((SELECT g.jumlah_soal_paket FROM pengaturan_latihan_subtes g
                               WHERE g.subtes_id = p_subtes_id), 20);
+        IF v_bonus THEN
+            v_jumlah := least(v_jumlah, v_sisa);
+        END IF;
         v_komposisi := CASE v_akses
             WHEN 'reguler' THEN jsonb_build_object('mudah', (v_jumlah + 1) / 2, 'sedang', v_jumlah / 2)
         END;
+    ELSIF v_bonus_ada AND (p_tingkat IS NOT NULL OR v_terpakai >= p_batas_total) THEN
+        -- Bonus kelas habis, tanpa akses bayar/admin: tingkat diminta eksplisit atau jatah gratis habis = kuota_bonus_habis.
+        -- Selain itu (jatah gratis 7 latihan masih ada) jatuh ke latihan gratis seperti siswa tanpa kelas.
+        RETURN jsonb_build_object('status', 'kuota_bonus_habis', 'terpakai', v_terpakai,
+                                  'bonus_kuota', latihan_bonus_kuota(), 'bonus_sisa', 0);
     ELSIF p_tingkat IS NOT NULL THEN
         RETURN jsonb_build_object('status', 'tanpa_akses', 'terpakai', v_terpakai);
     ELSIF v_terpakai >= p_batas_total THEN
@@ -4936,10 +4983,10 @@ BEGIN
         RETURN jsonb_build_object('status', 'soal_belum_tersedia', 'terpakai', v_terpakai);
     END IF;
 
-    -- (d) sesi + baris jawaban.
-    INSERT INTO latihan_sesi (pemilik_tipe, pemilik_id, subtes_id, jumlah_soal, sumber_akses)
+    -- (d) sesi + baris jawaban. Sesi bonus ditandai (sumber_akses tetap 'berbayar': tidak memakan jatah gratis).
+    INSERT INTO latihan_sesi (pemilik_tipe, pemilik_id, subtes_id, jumlah_soal, sumber_akses, memakai_bonus_kelas)
     VALUES (p_pemilik_tipe, p_pemilik_id, p_subtes_id, array_length(v_soal, 1),
-            CASE WHEN v_akses IS NULL THEN 'gratis' ELSE 'berbayar' END)
+            CASE WHEN v_akses IS NULL THEN 'gratis' ELSE 'berbayar' END, v_bonus)
     RETURNING id INTO v_sesi_id;
 
     INSERT INTO latihan_jawaban (sesi_id, soal_id, urutan)
@@ -4947,7 +4994,13 @@ BEGIN
 
     RETURN jsonb_build_object('status', 'dimulai', 'sesi_id', v_sesi_id,
                               'stok_menipis', v_baru < v_jumlah,
-                              'terpakai', v_terpakai + CASE WHEN v_akses IS NULL THEN 1 ELSE 0 END);
+                              'terpakai', v_terpakai + CASE WHEN v_akses IS NULL THEN 1 ELSE 0 END)
+           || CASE WHEN v_bonus THEN jsonb_build_object(
+                      'bonus_kuota', latihan_bonus_kuota(),
+                      'bonus_sisa', CASE WHEN v_masa IS NULL THEN 0
+                                         ELSE greatest(latihan_bonus_kuota()
+                                                       - latihan_bonus_terpakai_sejak(p_pemilik_id, p_subtes_id, v_masa), 0) END)
+                   ELSE '{}'::jsonb END;
 END $$;
 
 -- Simpan satu jawaban yang SUDAH dinilai server. Status: dicatat | sudah_dijawab |
@@ -5723,7 +5776,7 @@ CREATE TABLE IF NOT EXISTS paket_latihan_produk (
         AND (diarsipkan_pada IS NULL OR NOT aktif)
     )
 );
--- Beberapa paket aktif per kunci cakupan boleh selama jendela jualnya tidak tumpang tindih (trigger paket_latihan_jaga_harga).
+-- Beberapa paket aktif per kunci cakupan boleh selama jendela jualnya tidak tumpang tindih (trigger paket_latihan_jaga_bentrok).
 
 CREATE TABLE IF NOT EXISTS paket_latihan_produk_subtes (
     produk_id UUID NOT NULL REFERENCES paket_latihan_produk(id) ON DELETE CASCADE,
@@ -5828,7 +5881,7 @@ $$;
 -- (nama fungsi lama dipertahankan supaya trigger yang sudah ada tetap memakainya).
 --   LP003 = dua paket aktif berkunci sama dengan jendela jual beririsan.
 --   LP001 = harga paket gabungan tidak lebih murah daripada jumlah harga satuan yang berlaku bersamaan.
-CREATE OR REPLACE FUNCTION paket_latihan_jaga_harga()
+CREATE OR REPLACE FUNCTION paket_latihan_jaga_bentrok()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -5837,9 +5890,6 @@ AS $$
 DECLARE
     v_a TEXT;
     v_b TEXT;
-    g RECORD;
-    v_total BIGINT;
-    v_tanpa TEXT;
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('paket_latihan_harga', 0));
 
@@ -5856,56 +5906,19 @@ BEGIN
         RAISE EXCEPTION 'Paket "%" bentrok dengan paket "%": keduanya aktif untuk cakupan dan tingkat yang sama dan jendela penjualannya tumpang tindih. Ubah tanggal penjualan salah satunya atau nonaktifkan salah satunya.', v_a, v_b
             USING ERRCODE = 'LP003';
     END IF;
-
-    FOR g IN
-        SELECT p.* FROM paket_latihan_produk p
-        WHERE p.aktif AND p.cakupan IN ('pilihan', 'semua')
-          AND (p.cakupan = 'semua' OR EXISTS (SELECT 1 FROM paket_latihan_produk_subtes l WHERE l.produk_id = p.id))
-        ORDER BY p.dibuat_pada, p.id
-    LOOP
-        WITH himpunan AS (
-            SELECT l.subtes_id FROM paket_latihan_produk_subtes l WHERE g.cakupan = 'pilihan' AND l.produk_id = g.id
-            UNION
-            SELECT s.subtes_id FROM paket_latihan_produk s
-            WHERE g.cakupan = 'semua' AND s.aktif AND s.cakupan = 'subtes' AND s.tingkat = g.tingkat
-              AND coalesce(s.dijual_mulai, '-infinity'::date) <= coalesce(g.dijual_sampai, 'infinity'::date)
-              AND coalesce(g.dijual_mulai, '-infinity'::date) <= coalesce(s.dijual_sampai, 'infinity'::date)
-        ), termurah AS (
-            SELECT h.subtes_id,
-                   (SELECT min(coalesce(s.harga_diskon, s.harga_normal)) FROM paket_latihan_produk s
-                    WHERE s.aktif AND s.cakupan = 'subtes' AND s.tingkat = g.tingkat AND s.subtes_id = h.subtes_id
-                      AND coalesce(s.dijual_mulai, '-infinity'::date) <= coalesce(g.dijual_sampai, 'infinity'::date)
-                      AND coalesce(g.dijual_mulai, '-infinity'::date) <= coalesce(s.dijual_sampai, 'infinity'::date)) AS harga
-            FROM himpunan h
-        )
-        SELECT coalesce(sum(t.harga), 0),
-               string_agg(sb.nama, ', ' ORDER BY sb.nama) FILTER (WHERE t.harga IS NULL)
-        INTO v_total, v_tanpa
-        FROM termurah t JOIN subtes sb ON sb.id = t.subtes_id;
-
-        IF g.cakupan = 'pilihan' AND v_tanpa IS NOT NULL THEN
-            RAISE EXCEPTION 'Paket "%": subtes % belum punya paket satuan aktif yang dijual pada jendela yang sama, jadi harganya tidak bisa dibandingkan. Aktifkan paket satuannya dulu.', g.nama, v_tanpa
-                USING ERRCODE = 'LP001';
-        END IF;
-        IF coalesce(g.harga_diskon, g.harga_normal) >= v_total THEN
-            RAISE EXCEPTION 'Harga paket "%" (Rp%) harus lebih murah daripada total harga paket per subtes yang berlaku bersamaan (Rp%).',
-                g.nama, coalesce(g.harga_diskon, g.harga_normal), v_total
-                USING ERRCODE = 'LP001';
-        END IF;
-    END LOOP;
     RETURN NULL;
 END $$;
 
-DROP TRIGGER IF EXISTS trg_paket_latihan_jaga_harga ON paket_latihan_produk;
-CREATE TRIGGER trg_paket_latihan_jaga_harga
+DROP TRIGGER IF EXISTS trg_paket_latihan_jaga_bentrok ON paket_latihan_produk;
+CREATE TRIGGER trg_paket_latihan_jaga_bentrok
     AFTER INSERT OR UPDATE OR DELETE ON paket_latihan_produk
-    FOR EACH ROW EXECUTE FUNCTION paket_latihan_jaga_harga();
+    FOR EACH ROW EXECUTE FUNCTION paket_latihan_jaga_bentrok();
 
 -- Himpunan subtes paket 'pilihan' diisi dalam SATU pernyataan, jadi penjaga dijalankan sekali pada himpunan lengkap.
 DROP TRIGGER IF EXISTS trg_paket_latihan_subtes_jaga ON paket_latihan_produk_subtes;
 CREATE TRIGGER trg_paket_latihan_subtes_jaga
     AFTER INSERT OR UPDATE OR DELETE ON paket_latihan_produk_subtes
-    FOR EACH STATEMENT EXECUTE FUNCTION paket_latihan_jaga_harga();
+    FOR EACH STATEMENT EXECUTE FUNCTION paket_latihan_jaga_bentrok();
 
 -- Himpunan subtes sah (LP004): 'pilihan' = 2..6 subtes kategori latihan; cakupan lain = tanpa baris. Dicek DITUNDA
 -- (sampai COMMIT, atau saat latihan_simpan_produk memaksanya) karena baris produk dan himpunannya masuk bertahap.
@@ -6313,8 +6326,6 @@ BEGIN
                 CASE WHEN p_produk_id IS NULL THEN NULL ELSE to_jsonb(v_lama) || jsonb_build_object('subtes_ids', to_jsonb(v_ids_lama)) END,
                 to_jsonb(v_baru) || jsonb_build_object('subtes_ids', to_jsonb(v_ids)));
     EXCEPTION
-        WHEN SQLSTATE 'LP001' THEN
-            RETURN jsonb_build_object('status', 'harga_melanggar', 'pesan', SQLERRM);
         WHEN SQLSTATE 'LP002' THEN
             RETURN jsonb_build_object('status', 'tanggal_lampau');
         WHEN SQLSTATE 'LP003' THEN
@@ -6372,9 +6383,6 @@ BEGIN
             INSERT INTO log_paket_latihan (oleh, aksi, nilai_lama)
             VALUES (p_admin_id, 'hapus_produk', to_jsonb(v_lama) || jsonb_build_object('subtes_ids', to_jsonb(v_ids)));
         END IF;
-    EXCEPTION
-        WHEN SQLSTATE 'LP001' THEN
-            RETURN jsonb_build_object('status', 'harga_melanggar', 'pesan', SQLERRM);
     END;
     RETURN jsonb_build_object('status', 'ok', 'hasil', CASE WHEN v_dipakai THEN 'diarsipkan' ELSE 'dihapus' END);
 END $$;
@@ -6636,7 +6644,7 @@ BEGIN
     FOR f IN
         SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.proname IN (
-            'paket_latihan_jaga_harga', 'paket_latihan_jaga_tanggal', 'latihan_akhir_akses',
+            'paket_latihan_jaga_bentrok', 'paket_latihan_jaga_tanggal', 'latihan_akhir_akses',
             'latihan_bonus_maks_hari', 'latihan_ambang_sesi', 'latihan_bonus_hari', 'latihan_sambungan', 'latihan_rangkaian', 'latihan_enrollment_direfund', 'latihan_enrollment_sah', 'latihan_akhir_bonus',
             'latihan_akses_berlaku', 'akses_latihan_aktif', 'latihan_mulai', 'latihan_klaim_anon',
             'latihan_admin_sah', 'latihan_simpan_produk', 'latihan_beri_akses_admin', 'latihan_cabut_akses',
@@ -6777,6 +6785,13 @@ BEGIN
        OR l.kunci IN ('ganti-password:akun:' || p_user_id::text, 'buat-password:akun:' || p_user_id::text)
        OR EXISTS (SELECT 1 FROM unnest(v_anon) AS a(id) WHERE l.kunci LIKE 'latihan-%:anon:' || a.id::text);
 
+    -- Log Paket Latihan (beri_akses / cabut_akses / bonus_kelas) memuat user_id dan teks alasan Admin di JSON-nya.
+    UPDATE log_paket_latihan g
+    SET nilai_lama = latihan_log_anonim(g.nilai_lama, p_user_id),
+        nilai_baru = latihan_log_anonim(g.nilai_baru, p_user_id)
+    WHERE g.nilai_lama->>'user_id' = p_user_id::text OR g.nilai_baru->>'user_id' = p_user_id::text
+       OR g.nilai_lama->>'dibuat_oleh' = p_user_id::text OR g.nilai_baru->>'dibuat_oleh' = p_user_id::text;
+
     RETURN v_sesi + v_sisa;
 END $$;
 
@@ -6807,3 +6822,237 @@ CREATE TRIGGER trg_latihan_anonimkan_akun
 REVOKE ALL ON FUNCTION latihan_anonimkan_akun(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION latihan_anonimkan_akun(UUID) TO service_role;
 REVOKE ALL ON FUNCTION latihan_anonimkan_saat_akun_dihapus() FROM PUBLIC, anon, authenticated;
+
+-- ============================== PR 3a Paket Latihan (db/add_latihan_3a.sql) ==============================
+-- Penjaga harga dihapus (harga bebas, hanya saran di layar Admin); kuota bonus kelas 30 soal berbeda per subtes; log dianonimkan.
+-- ---------------------------------------------------------------- 3. pengaturan dan penanda sesi bonus
+ALTER TABLE pengaturan_latihan ADD COLUMN IF NOT EXISTS bonus_kuota_soal INT NOT NULL DEFAULT 30;
+ALTER TABLE pengaturan_latihan DROP CONSTRAINT IF EXISTS pengaturan_latihan_bonus_kuota_soal_check;
+ALTER TABLE pengaturan_latihan ADD CONSTRAINT pengaturan_latihan_bonus_kuota_soal_check CHECK (bonus_kuota_soal >= 1);
+COMMENT ON COLUMN pengaturan_latihan.bonus_kuota_soal IS
+    'Kuota bonus kelas: jumlah soal BERBEDA per subtes selama masa bonus. Baris hilang = 30 (latihan_bonus_kuota()).';
+
+ALTER TABLE latihan_sesi ADD COLUMN IF NOT EXISTS memakai_bonus_kelas BOOLEAN NOT NULL DEFAULT false;
+COMMENT ON COLUMN latihan_sesi.memakai_bonus_kelas IS
+    'true = sesi ini dibuat lewat akses bonus kelas dan memakai kuota bonus (sumber_akses tetap berbayar).';
+
+-- Konstanta bisnis bila baris pengaturan_latihan hilang: 30 soal (sama dengan pola latihan_bonus_hari).
+CREATE OR REPLACE FUNCTION latihan_bonus_kuota()
+RETURNS INT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$ SELECT coalesce((SELECT g.bonus_kuota_soal FROM pengaturan_latihan g LIMIT 1), 30) $$;
+
+-- ---------------------------------------------------------------- 4. fungsi bonus
+-- Akhir bonus ASLI (eksklusif) rangkaian kelas p_enrollment_id: persis latihan_akhir_bonus() KECUALI refund/pembatalan DIABAIKAN
+-- (jendela yang pernah berlaku sebelum dibatalkan). Hanya untuk menghitung MASA BONUS; keabsahan akses tetap latihan_akhir_bonus().
+--   NULL = rangkaian masih berjalan (belum lewat batas keras); -infinity = tidak pernah punya dasar bonus.
+CREATE OR REPLACE FUNCTION latihan_akhir_bonus_asli(p_enrollment_id UUID)
+RETURNS TIMESTAMPTZ
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    WITH milik AS (
+        SELECT e.id, e.tanggal_daftar, e.tanggal_keluar, e.status_pembayaran,
+               coalesce(e.jumlah_sesi_total, k.jumlah_sesi) AS total,
+               latihan_enrollment_direfund(e.id) AS direfund
+        FROM enrollments e
+        JOIN kelas k ON k.id = e.kelas_id
+        WHERE e.user_id = (SELECT x.user_id FROM enrollments x WHERE x.id = p_enrollment_id)
+    ), sambungan AS (
+        SELECT s.lama, s.baru FROM latihan_sambungan((SELECT x.user_id FROM enrollments x WHERE x.id = p_enrollment_id)) s
+    ), rangkaian AS (
+        SELECT r.enrollment_id AS id FROM latihan_rangkaian(p_enrollment_id) r
+    ), anggota AS (
+        SELECT m.* FROM milik m JOIN rangkaian r ON r.id = m.id
+    ), seri AS (
+        SELECT min(a.tanggal_daftar) AS mulai,
+               bool_or(a.total >= latihan_ambang_sesi()) AS layak
+        FROM anggota a
+    ), dasar AS (
+        SELECT CASE
+                   -- Keluar karena REFUND: tanggal_keluar TIDAK dipakai (refund tidak memperpendek masa); diperlakukan seperti
+                   -- pendaftaran yang masih berjalan, jadi jendelanya sampai sekarang / batas keras (sama dengan jalur
+                   -- payments.refunded dan alasan refund tanpa tanggal).
+                   WHEN m.direfund THEN NULL
+                   WHEN m.tanggal_keluar IS NOT NULL THEN m.tanggal_keluar + make_interval(days => latihan_bonus_hari())
+                   WHEN t.terlaksana >= m.total THEN
+                       (coalesce(t.terakhir, (m.tanggal_daftar AT TIME ZONE 'Asia/Jakarta')::date) + latihan_bonus_hari() + 1)
+                           ::timestamp AT TIME ZONE 'Asia/Jakarta'
+               END AS akhir
+        FROM anggota m
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS terlaksana,
+                   max(coalesce(x.tanggal_dilaksanakan, (x.dikonfirmasi_mentor_pada AT TIME ZONE 'Asia/Jakarta')::date)) AS terakhir
+            FROM sesi_kelas x
+            WHERE x.enrollment_id = m.id AND x.dikonfirmasi_mentor AND x.status_siswa <> 'disangkal'
+        ) t
+        WHERE m.status_pembayaran = 'lunas'
+          AND NOT EXISTS (SELECT 1 FROM sambungan n JOIN milik b ON b.id = n.baru
+                          WHERE n.lama = m.id AND b.status_pembayaran = 'lunas')
+    )
+    SELECT CASE
+               WHEN s.mulai IS NULL OR NOT s.layak OR NOT EXISTS (SELECT 1 FROM dasar) THEN '-infinity'::timestamptz
+               WHEN EXISTS (SELECT 1 FROM dasar d WHERE d.akhir IS NULL) THEN
+                   CASE WHEN b.pada > clock_timestamp() THEN NULL ELSE b.pada END
+               ELSE least((SELECT max(d.akhir) FROM dasar d), b.pada)
+           END
+    FROM seri s
+    CROSS JOIN LATERAL (SELECT s.mulai + make_interval(days => latihan_bonus_maks_hari()) AS pada) b;
+$$;
+
+-- MASA BONUS (per siswa, berlaku untuk semua subtes). Jendela bonus = [mulai_pada, akhir ASLI] tiap baris latihan_akses
+-- bonus_kelas milik siswa, TERMASUK baris yang kini sudah dicabut Admin, di-refund, atau kedaluwarsa. Jendela yang bertumpuk
+-- ATAU bersinggungan (mulai <= akhir jendela sebelumnya) digabung menjadi satu masa. Awal masa = mulai_pada paling awal dalam
+-- gabungan TERAKHIR (yang berisi saat ini; bila tidak ada yang berjalan, masa terakhir). Masa baru HANYA terbentuk bila ada JEDA
+-- tanpa satu pun jendela bonus. Penafsiran konservatif: refund/pencabutan tidak memperpendek jendela (jadi beli-refund-beli atau
+-- kelas B yang menyambung kelas A tidak mengembalikan kuota); akhir jendela memakai latihan_akhir_bonus_asli (refund diabaikan,
+-- batas 120 hari tetap); rangkaian yang masih berjalan dihitung sampai sekarang; baris yang kini tanpa dasar sama sekali
+-- (mis. status pembayaran pendaftaran berubah) dihitung selama sisa jendela maksimum (mulai_pada + latihan_bonus_maks_hari(), paling
+-- lama sampai sekarang) supaya tidak pernah lebih pendek dari yang mungkin dipakai. NULL = TIDAK punya bonus sah sekarang
+-- (latihan_akses_berlaku): kuota hanya berlaku bagi pemegang bonus sah, pencabutan Admin/refund tunggal tetap mencabut bonus.
+CREATE OR REPLACE FUNCTION latihan_masa_bonus(p_user_id UUID)
+RETURNS TIMESTAMPTZ
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    WITH w AS (
+        SELECT a.mulai_pada AS m,
+               greatest(a.mulai_pada, CASE
+                   WHEN h.akhir IS NULL THEN clock_timestamp()
+                   WHEN h.akhir = '-infinity'::timestamptz THEN
+                       least(clock_timestamp(), a.mulai_pada + make_interval(days => latihan_bonus_maks_hari()))
+                   ELSE h.akhir END) AS e
+        FROM latihan_akses a
+        CROSS JOIN LATERAL (SELECT latihan_akhir_bonus_asli(a.enrollment_id) AS akhir) h
+        WHERE a.user_id = p_user_id AND a.sumber = 'bonus_kelas' AND a.mulai_pada <= clock_timestamp()
+    ), x AS (
+        SELECT m, e, max(e) OVER (ORDER BY m, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS pe FROM w
+    ), y AS (
+        SELECT m, sum(CASE WHEN pe IS NULL OR m > pe THEN 1 ELSE 0 END) OVER (ORDER BY m, e) AS g FROM x
+    )
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM latihan_akses_berlaku(p_user_id) v WHERE v.sumber = 'bonus_kelas')
+                THEN (SELECT min(y.m) FROM y GROUP BY y.g ORDER BY y.g DESC LIMIT 1)
+           END;
+$$;
+
+-- Soal BERBEDA (per keluarga soal) yang ditetapkan ke sesi bonus siswa pada subtes ini sejak p_sejak (awal masa bonus).
+CREATE OR REPLACE FUNCTION latihan_bonus_terpakai_sejak(p_user_id UUID, p_subtes_id UUID, p_sejak TIMESTAMPTZ)
+RETURNS INT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT count(DISTINCT coalesce(b.keluarga_id, b.id))::int
+    FROM latihan_sesi s
+    JOIN latihan_jawaban j ON j.sesi_id = s.id
+    JOIN soal_bank b ON b.id = j.soal_id
+    WHERE s.pemilik_tipe = 'siswa' AND s.pemilik_id = p_user_id AND s.subtes_id = p_subtes_id
+      AND s.memakai_bonus_kelas AND s.dibuat_pada >= p_sejak;
+$$;
+
+-- Soal BERBEDA yang sudah ditetapkan ke sesi bonus siswa pada subtes ini sejak awal masa bonus.
+CREATE OR REPLACE FUNCTION latihan_bonus_terpakai(p_user_id UUID, p_subtes_id UUID)
+RETURNS INT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT latihan_bonus_terpakai_sejak(p_user_id, p_subtes_id, latihan_masa_bonus(p_user_id));
+$$;
+
+-- Sisa kuota bonus (>= 0). NULL = tidak punya bonus sah.
+CREATE OR REPLACE FUNCTION latihan_bonus_sisa(p_user_id UUID, p_subtes_id UUID)
+RETURNS INT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT CASE WHEN latihan_masa_bonus(p_user_id) IS NULL THEN NULL
+                ELSE greatest(latihan_bonus_kuota() - latihan_bonus_terpakai(p_user_id, p_subtes_id), 0) END;
+$$;
+
+-- Ringkasan kuota bonus per subtes latihan untuk kartu subtes. Tanpa bonus sah = tanpa baris.
+CREATE OR REPLACE FUNCTION latihan_bonus_ringkas(p_user_id UUID)
+RETURNS TABLE (subtes_id UUID, terpakai INT, kuota INT, sisa INT)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    -- MATERIALIZED: masa bonus dihitung SEKALI per panggilan (tanpa ini subquery di-inline dan dihitung ulang per subtes).
+    WITH m AS MATERIALIZED (
+        SELECT latihan_masa_bonus(p_user_id) AS awal, latihan_bonus_kuota() AS kuota
+    )
+    SELECT s.id, t.terpakai, m.kuota, greatest(m.kuota - t.terpakai, 0)
+    FROM m
+    CROSS JOIN subtes s
+    CROSS JOIN LATERAL (SELECT latihan_bonus_terpakai_sejak(p_user_id, s.id, m.awal) AS terpakai) t
+    WHERE s.kategori::text IN ('tps', 'literasi') AND m.awal IS NOT NULL;
+$$;
+
+-- Sumber akses terbaik siswa untuk subtes + tingkat: 'berbayar' (bayar/admin, tanpa kuota) mengalahkan 'bonus_kelas'.
+-- NULL = tanpa akses (atau bukan subtes latihan).
+CREATE OR REPLACE FUNCTION latihan_sumber_akses(p_user_id UUID, p_subtes_id UUID, p_tingkat TEXT)
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT CASE
+        WHEN NOT EXISTS (SELECT 1 FROM subtes s WHERE s.id = p_subtes_id AND s.kategori::text IN ('tps', 'literasi')) THEN NULL
+        WHEN EXISTS (SELECT 1 FROM latihan_akses_berlaku(p_user_id) a
+                     WHERE a.tingkat = p_tingkat AND (a.cakupan = 'semua' OR a.subtes_id = p_subtes_id)
+                       AND a.sumber IN ('bayar', 'admin')) THEN 'berbayar'
+        WHEN EXISTS (SELECT 1 FROM latihan_akses_berlaku(p_user_id) a
+                     WHERE a.tingkat = p_tingkat AND (a.cakupan = 'semua' OR a.subtes_id = p_subtes_id)
+                       AND a.sumber = 'bonus_kelas') THEN 'bonus_kelas'
+    END;
+$$;
+
+-- Pembersih JSON log saat akun dihapus (dipakai latihan_anonimkan_akun).
+CREATE OR REPLACE FUNCTION latihan_log_anonim(p_nilai JSONB, p_user_id UUID)
+RETURNS JSONB
+LANGUAGE sql
+IMMUTABLE
+SET search_path = public, pg_temp
+AS $$
+    SELECT CASE WHEN p_nilai IS NULL OR jsonb_typeof(p_nilai) <> 'object' THEN p_nilai
+           ELSE p_nilai
+               || CASE WHEN p_nilai->>'user_id' = p_user_id::text THEN jsonb_build_object('user_id', NULL::text) ELSE '{}'::jsonb END
+               || CASE WHEN p_nilai->>'user_id' = p_user_id::text AND p_nilai ? 'enrollment_id'
+                       THEN jsonb_build_object('enrollment_id', NULL::text) ELSE '{}'::jsonb END
+               || CASE WHEN p_nilai->>'dibuat_oleh' = p_user_id::text THEN jsonb_build_object('dibuat_oleh', NULL::text) ELSE '{}'::jsonb END
+               || CASE WHEN p_nilai->>'user_id' = p_user_id::text AND jsonb_typeof(p_nilai->'alasan') = 'string'
+                       THEN jsonb_build_object('alasan', '[dianonimkan]') ELSE '{}'::jsonb END
+               || CASE WHEN p_nilai->>'user_id' = p_user_id::text AND jsonb_typeof(p_nilai->'dicabut_alasan') = 'string'
+                       THEN jsonb_build_object('dicabut_alasan', '[dianonimkan]') ELSE '{}'::jsonb END
+           END;
+$$;
+
+DO $$
+DECLARE
+    f RECORD;
+BEGIN
+    FOR f IN
+        SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.proname IN (
+            'paket_latihan_jaga_bentrok', 'latihan_simpan_produk', 'latihan_hapus_produk', 'latihan_bonus_kuota',
+            'latihan_akhir_bonus_asli', 'latihan_masa_bonus', 'latihan_bonus_terpakai_sejak', 'latihan_bonus_terpakai',
+            'latihan_bonus_sisa', 'latihan_bonus_ringkas',
+            'latihan_sumber_akses', 'latihan_mulai', 'latihan_log_anonim', 'latihan_anonimkan_akun')
+    LOOP
+        EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f.sig);
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f.sig);
+    END LOOP;
+END $$;
