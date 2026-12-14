@@ -13,7 +13,9 @@ import { labelAkses } from "@/lib/shared/latihan/klien";
 import {
   akhirTanggalWib,
   cekBentrok,
-  cekPenjagaHarga,
+  FAKTOR_STOK_HOTS,
+  hitungSaranHarga,
+  JUMLAH_SOAL_BAWAAN,
   isianBerubah,
   jendelaJualTeks,
   keteranganAkhirAkses,
@@ -22,8 +24,12 @@ import {
   nilaiDariKartu,
   periksaIsian,
   periksaPaketBaru,
+  peringatanHarga,
+  peringatanStokHots,
+  PESAN_LEBIH_MAHAL,
   ringkasanProduk,
   sedangDijual,
+  teksSaranHarga,
   type Cakupan,
   type Produk,
 } from "@/lib/shared/latihan/paket";
@@ -150,13 +156,52 @@ const isian = {
 };
 
 describe("aturan bersama", () => {
-  it("penjaga harga: semua harus < total paket subtes AKTIF setingkat, memakai harga diskon", () => {
+  it("saran harga: jumlah harga efektif satuan yang SEDANG dijual; nama subtes tanpa harga; bukan penolakan", () => {
+    const sat = (id: string, sub: string, harga: number, lain: Partial<Produk> = {}) => produk(id, "subtes", sub, harga, true, lain);
+    const dasar = [sat("a", "a", 50000), { ...sat("b", "b", 40000), hargaDiskon: 30000 }];
+    assert.deepEqual(hitungSaranHarga(dasar, "reguler", ["a", "b"], "2099-03-01"), { total: 80000, subtesTanpaHarga: [] }, "diskon dipakai bila ada");
+    assert.deepEqual(hitungSaranHarga(dasar, "reguler", ["a", "z"], "2099-03-01"), { total: 50000, subtesTanpaHarga: ["z"] });
+    assert.deepEqual(hitungSaranHarga(dasar, "reguler", ["z"], "2099-03-01"), { total: null, subtesTanpaHarga: ["z"] });
+    assert.deepEqual(hitungSaranHarga(dasar, "hots", ["a", "b"], "2099-03-01"), { total: null, subtesTanpaHarga: ["a", "b"] }, "tingkat lain tidak dihitung");
+    // Hanya yang sedang dijual: nonaktif, belum dibuka, atau sudah ditutup tidak ikut; paket gabungan tidak ikut.
+    const rupa = [
+      sat("a1", "a", 1000, { aktif: false }),
+      sat("a2", "a", 2000, { dijualMulai: "2099-04-01" }),
+      sat("a3", "a", 3000, { dijualSampai: "2099-02-28" }),
+      produk("g", "pilihan", null, 1, true, { subtesIds: ["a", "b"] }),
+      sat("a4", "a", 9000),
+    ];
+    assert.deepEqual(hitungSaranHarga(rupa, "reguler", ["a"], "2099-03-01"), { total: 9000, subtesTanpaHarga: [] });
+    assert.equal(hitungSaranHarga(rupa, "reguler", ["a"], "2099-04-01").total, 2000, "paket mulai dijual hari itu, termurah dipakai");
+    assert.deepEqual(hitungSaranHarga(dasar, "reguler", ["a", "a", "b"], "2099-03-01").total, 80000, "subtes ganda dihitung sekali");
+    const nama = (id: string) => `Subtes ${id}`;
+    assert.deepEqual(teksSaranHarga({ total: 50000, subtesTanpaHarga: ["z", "y"] }, nama), ["Saran harga: Rp50.000", "belum ada harga satuan untuk: Subtes z, Subtes y"]);
+    assert.deepEqual(teksSaranHarga({ total: null, subtesTanpaHarga: ["z"] }, nama), ["belum ada harga satuan untuk: Subtes z"]);
+  });
+
+  it("peringatan harga: hanya bila harga efektif >= saran dan saran lengkap; tidak pernah menolak (cekBentrok lolos)", () => {
+    const lengkap = { total: 80000, subtesTanpaHarga: [] };
+    assert.equal(peringatanHarga({ hargaNormal: 79999, hargaDiskon: null }, lengkap), null);
+    assert.equal(peringatanHarga({ hargaNormal: 80000, hargaDiskon: null }, lengkap), PESAN_LEBIH_MAHAL);
+    assert.equal(peringatanHarga({ hargaNormal: 90000, hargaDiskon: null }, lengkap), "Lebih mahal atau sama dengan membeli satuan.");
+    assert.equal(peringatanHarga({ hargaNormal: 90000, hargaDiskon: 70000 }, lengkap), null, "harga diskon yang dibandingkan");
+    assert.equal(peringatanHarga({ hargaNormal: null, hargaDiskon: null }, lengkap), null, "harga belum diisi");
+    assert.equal(peringatanHarga({ hargaNormal: 90000, hargaDiskon: null }, { total: 50000, subtesTanpaHarga: ["z"] }), null, "saran belum lengkap");
+    assert.equal(peringatanHarga({ hargaNormal: 90000, hargaDiskon: null }, { total: null, subtesTanpaHarga: [] }), null);
+    // Gabungan/semua yang lebih mahal dari satuan, atau tanpa satuan sama sekali, tetap lolos pemeriksaan sisi server.
     const dasar = [produk("a", "subtes", "a", 50000), produk("b", "subtes", "b", 40000)];
-    assert.equal(cekPenjagaHarga([...dasar, produk("s", "semua", null, 89999)]), null);
-    assert.match(cekPenjagaHarga([...dasar, produk("s", "semua", null, 90000)])!, /lebih murah.*Rp90\.000/);
-    assert.equal(cekPenjagaHarga([...dasar, { ...produk("s", "semua", null, 100000), hargaDiskon: 80000 }]), null);
-    assert.equal(cekPenjagaHarga([...dasar, produk("s", "semua", null, 100000, false)]), null);
-    assert.ok(cekPenjagaHarga([produk("s", "semua", null, 1000)]));
+    assert.equal(cekBentrok([...dasar, produk("s", "semua", null, 900000), produk("g", "pilihan", null, 1, true, { subtesIds: ["a", "z"] })]), null);
+    assert.equal(cekBentrok([produk("s", "semua", null, 1000)]), null);
+  });
+
+  it("peringatan stok HOTS: subtes di himpunan dengan stok HOTS < 2x soal per latihan (bawaan bila belum diisi)", () => {
+    const sub = (id: string, hots: number, jumlah: number | null) => ({ id, nama: `Sub ${id}`, jumlahSoalPaket: jumlah, terbit: { hots } });
+    const semua = [sub("a", 9, null), sub("b", 20, 10), sub("c", 19, 10), sub("d", 0, 5)];
+    assert.deepEqual(peringatanStokHots(["a"], semua), [`Stok HOTS subtes Sub a baru 9, sebaiknya minimal ${2 * JUMLAH_SOAL_BAWAAN}.`]);
+    assert.deepEqual(peringatanStokHots(["b"], semua), [], "tepat 2x tidak diperingatkan");
+    assert.deepEqual(peringatanStokHots(["b", "c", "d"], semua), ["Stok HOTS subtes Sub c baru 19, sebaiknya minimal 20.", "Stok HOTS subtes Sub d baru 0, sebaiknya minimal 10."]);
+    assert.deepEqual(peringatanStokHots([], semua), []);
+    assert.equal(FAKTOR_STOK_HOTS, 2);
   });
 
   it("bentrok: dua paket aktif berkunci sama tidak boleh punya jendela jual beririsan; kunci beda atau nonaktif boleh", () => {
@@ -172,26 +217,6 @@ describe("aturan bersama", () => {
     assert.ok(cekBentrok([gab("g1", ["a", "b"]), gab("g2", ["b", "a"])]), "himpunan sama (urutan bebas) bentrok");
     assert.equal(cekBentrok([gab("g1", ["a", "b"]), gab("g2", ["a", "c"])]), null, "himpunan beda");
     assert.ok(cekBentrok([produk("s1", "semua", null, 1), produk("s2", "semua", null, 1)]));
-  });
-
-  it("penjaga harga gabungan: dibanding jumlah satuan termurah yang beririsan; subtes tanpa satuan menolak 'pilihan'", () => {
-    const sat = (id: string, sub: string, harga: number, lain: Partial<Produk> = {}) => produk(id, "subtes", sub, harga, true, lain);
-    const gab = (harga: number, ids: string[], lain: Partial<Produk> = {}) => produk("g", "pilihan", null, harga, true, { subtesIds: ids, ...lain });
-    const dasar = [sat("a", "a", 30000), sat("b", "b", 20000), sat("c", "c", 10000)];
-    assert.equal(cekPenjagaHarga([...dasar, gab(49999, ["a", "b"])]), null);
-    assert.match(cekPenjagaHarga([...dasar, gab(50000, ["a", "b"])])!, /lebih murah.*Rp50\.000/);
-    // Harga satuan termurah per subtes yang dipakai (efektif = diskon bila ada).
-    assert.match(cekPenjagaHarga([...dasar, sat("a2", "a", 10000), gab(40000, ["a", "b"])])!, /Rp30\.000/);
-    // Satuan yang jendelanya tidak beririsan tidak ikut dihitung.
-    const awal = sat("a3", "a", 5000, { dijualSampai: "2099-01-15" });
-    assert.equal(cekPenjagaHarga([...dasar, awal, gab(49000, ["a", "b"], { dijualMulai: "2099-02-01" })]), null);
-    // Subtes tanpa paket satuan aktif: gabungan ditolak dengan pesan yang menyebut subtesnya.
-    assert.match(cekPenjagaHarga([sat("a", "a", 30000), gab(10000, ["a", "z"])], (id) => `Subtes ${id}`)!, /Subtes z/);
-    // Paket satuan yang diturunkan harganya ikut diperiksa terhadap gabungan yang sudah ada (daftar utuh).
-    assert.equal(cekPenjagaHarga([sat("a", "a", 5000), sat("b", "b", 20000), gab(24999, ["a", "b"])]), null);
-    assert.ok(cekPenjagaHarga([sat("a", "a", 5000), sat("b", "b", 20000), gab(25000, ["a", "b"])]));
-    // Gabungan nonaktif atau tanpa himpunan tidak diperiksa.
-    assert.equal(cekPenjagaHarga([...dasar, { ...gab(999999, ["a", "b"]), aktif: false }, gab(999999, [], { aktif: false })]), null);
   });
 
   it("paket baru: nama wajib, cakupan, tingkat, 2-6 subtes gabungan tanpa duplikat, subtes harus dikenal", () => {
@@ -325,7 +350,7 @@ describe("aturan bersama", () => {
   it("tanggal akhir = akhir hari WIB; label akses", () => {
     assert.equal(akhirTanggalWib("2027-01-31"), "2027-01-31T17:00:00.000Z");
     assert.equal(labelAkses("2027-01-31T17:00:00+00:00"), "Akses sampai 31 Januari 2027");
-    assert.equal(labelAkses(null), "Akses selama kelasmu berjalan");
+    assert.equal(labelAkses(null), "Akses selama kelasmu berjalan (maksimal 120 hari sejak daftar)");
     assert.equal(labelAkses(null, true), "Akses tanpa batas waktu");
     assert.equal(labelAkses("2027-01-31T17:00:00+00:00", true), "Akses tanpa batas waktu");
   });
@@ -350,7 +375,7 @@ describe("API admin paket latihan", () => {
     assert.equal(fake.rpcLog.length, 0);
   });
 
-  it("simpan produk: lewat RPC; pelanggaran penjaga harga ditolak sebelum menulis", async () => {
+  it("simpan produk: lewat RPC; harga bebas (tidak ada penjaga harga), isian tidak valid ditolak sebelum menulis", async () => {
     jawabRpc("latihan_simpan_produk", "ok");
     assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian })).status, 200);
     assert.deepEqual(fake.rpcLog.at(-1)!.args, {
@@ -374,16 +399,16 @@ describe("API admin paket latihan", () => {
     (db.paket_latihan_produk.find((p) => p.id === P_A) as Record<string, unknown>).berlaku_sampai = null;
     assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, aktif: true, hargaNormal: 45000 })).status, 200);
     assert.deepEqual(fake.rpcLog.pop()!.args.p_data, { harga_normal: 45000, aktif: true });
-    const tolak = await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian, hargaNormal: 30000 });
-    assert.equal(tolak.status, 409);
-    assert.match(tolak.body.error!, /lebih murah/);
+    // Harga satuan diturunkan di bawah yang lain: tidak ditolak (Admin menentukan sendiri semua harga).
+    assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian, hargaNormal: 30000 })).status, 200);
+    fake.rpcLog.pop();
     assert.equal(fake.rpcLog.length, 1);
     assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: uuid(99), ...isian })).status, 404);
     assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian, hargaDiskon: 99999 })).status, 400);
   });
 
   it("status RPC diterjemahkan; galat database 500 tanpa rincian", async () => {
-    for (const [status, kode] of [["harga_melanggar", 409], ["tanggal_lampau", 409], ["bentrok", 409], ["input_tidak_valid", 400], ["tidak_berubah", 200]] as const) {
+    for (const [status, kode] of [["tanggal_lampau", 409], ["bentrok", 409], ["input_tidak_valid", 400], ["tidak_berubah", 200]] as const) {
       jawabRpc("latihan_simpan_produk", status);
       assert.equal((await kirim("admin", { aksi: "simpan_produk", produkId: P_A, ...isian })).status, kode, status);
     }
@@ -406,7 +431,7 @@ describe("API admin paket latihan", () => {
     assert.equal((await kirim("admin", { aksi: "apa" })).status, 400);
   });
 
-  it("buat paket: nama/cakupan/himpunan diperiksa, bentrok jendela dan harga ditolak sebelum menulis", async () => {
+  it("buat paket: nama/cakupan/himpunan diperiksa, bentrok jendela ditolak sebelum menulis, harga gabungan bebas", async () => {
     jawabRpc("latihan_simpan_produk", "ok");
     const baru = { aksi: "buat_produk", nama: " Early Bird ", cakupan: "subtes", subtesId: SUBTES_A, tingkat: "reguler", hargaNormal: 15000, dijualMulai: "2099-01-01", dijualSampai: "2099-01-15", aktif: true };
     assert.equal((await kirim("admin", baru)).status, 409, "P_A aktif tanpa jendela: beririsan");
@@ -433,12 +458,10 @@ describe("API admin paket latihan", () => {
       assert.equal((await kirim("admin", { ...gab, ...salah })).status, 400, JSON.stringify(salah));
     }
     assert.equal((await kirim("admin", { ...baru, subtesId: uuid(77) })).status, 400, "subtes tak dikenal");
-    // Gabungan aktif harus lebih murah dari jumlah satuan aktif yang beririsan (P_B aktif 40.000; P_A dinonaktifkan di atas).
-    (db.paket_latihan_produk.find((p) => p.id === P_A) as Record<string, unknown>).aktif = true;
-    const mahal = await kirim("admin", { ...gab, hargaNormal: 90000, aktif: true });
-    assert.equal(mahal.status, 409);
-    assert.match(mahal.body.error!, /lebih murah/);
     assert.equal(fake.rpcLog.length, sebelum, "semua penolakan terjadi sebelum RPC");
+    // Gabungan aktif boleh lebih mahal dari jumlah satuan (P_A, P_B aktif) dan boleh tanpa paket satuan: hanya saran.
+    (db.paket_latihan_produk.find((p) => p.id === P_A) as Record<string, unknown>).aktif = true;
+    assert.equal((await kirim("admin", { ...gab, hargaNormal: 900000, aktif: true })).status, 200);
   });
 
   it("hapus paket: lewat RPC; hasil dihapus/diarsipkan diteruskan; id tidak valid ditolak", async () => {
@@ -639,6 +662,39 @@ describe("akses di kartu siswa", () => {
       [SUBTES_B]: { sampai: "2027-05-01T00:00:00Z", tanpaBatas: false },
     });
     assert.equal(labelAkses(null, true), "Akses tanpa batas waktu");
+  });
+
+  it("kuota bonus di kartu: hanya bila akses reguler subtes itu SEMATA-MATA bonus kelas; pembeli/Admin tidak dibatasi; gagal baca = tanpa angka", async () => {
+    const baris = (cakupan: string, subtes_id: string | null, sumber: string, lain: Record<string, unknown> = {}) => ({
+      cakupan, subtes_id, sumber, tingkat: "reguler", berakhir_pada: sumber === "bayar" ? null : "2027-01-15T00:00:00Z", ...lain,
+    });
+    fake.rpcHandlers.latihan_bonus_ringkas = () => ({
+      data: [{ subtes_id: SUBTES_A, kuota: 30, sisa: 12 }, { subtes_id: SUBTES_B, kuota: 30, sisa: 0 }],
+      error: null,
+    });
+    fake.rpcHandlers.latihan_akses_berlaku = () => ({ data: [baris("semua", null, "bonus_kelas")], error: null });
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA), SUBTES), {
+      [SUBTES_A]: { sampai: "2027-01-15T00:00:00Z", tanpaBatas: false, bonus: { sisa: 12, kuota: 30 } },
+      [SUBTES_B]: { sampai: "2027-01-15T00:00:00Z", tanpaBatas: false, bonus: { sisa: 0, kuota: 30 } },
+    });
+    // Subtes A dibeli: A tanpa angka bonus; B tetap. Akses HOTS berbayar tidak membebaskan kuota bonus reguler.
+    fake.rpcHandlers.latihan_akses_berlaku = () => ({
+      data: [baris("semua", null, "bonus_kelas"), baris("subtes", SUBTES_A, "bayar"), baris("subtes", SUBTES_B, "bayar", { tingkat: "hots" })],
+      error: null,
+    });
+    const campur = await halaman.muatAksesKartu(kuki(SISWA), SUBTES);
+    assert.equal(campur[SUBTES_A].bonus, undefined);
+    assert.deepEqual(campur[SUBTES_B].bonus, { sisa: 0, kuota: 30 });
+    // Gagal baca ringkasan bonus: kartu tetap tampil tanpa angka.
+    fake.rpcHandlers.latihan_akses_berlaku = () => ({ data: [baris("semua", null, "bonus_kelas")], error: null });
+    fake.rpcHandlers.latihan_bonus_ringkas = () => ({ data: null, error: { message: "galat tiruan" } });
+    assert.deepEqual(await halaman.muatAksesKartu(kuki(SISWA), SUBTES), {
+      [SUBTES_A]: { sampai: "2027-01-15T00:00:00Z", tanpaBatas: false },
+      [SUBTES_B]: { sampai: "2027-01-15T00:00:00Z", tanpaBatas: false },
+    });
+    // Database belum dimigrasi 3a (fungsi tidak ada): tanpa angka.
+    delete fake.rpcHandlers.latihan_bonus_ringkas;
+    assert.equal((await halaman.muatAksesKartu(kuki(SISWA), SUBTES))[SUBTES_A].bonus, undefined);
   });
 
   it("database belum dimigrasi atau galat: tanpa akses, halaman tetap jalan", async () => {

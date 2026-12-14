@@ -231,6 +231,11 @@ DECLARE adm UUID; sa UUID; sb UUID; sc UUID; sd UUID; r JSONB; a_awal UUID; a_bi
 BEGIN
   -- skenario: D3 gabungan lebih murah dari jumlah satuan berlaku bersamaan lolos; sama/lebih mahal ditolak; ubah satuan dijaga
   BEGIN
+    -- Penjaga harga dihapus db/add_latihan_3a.sql: skenario ini hanya berlaku di keadaan PR 2 (penggantinya: H1 di test_latihan_3a_DRYRUN.sql).
+    IF to_regprocedure('public.paket_latihan_jaga_harga()') IS NULL THEN
+        RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D3: LULUS (penjaga harga sudah dihapus oleh add_latihan_3a.sql; lihat H1)';
+        RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+    END IF;
     adm := pg_temp.pd_akun('admin');
     sa := pg_temp.pd_s('DRYRUN D3a'); sb := pg_temp.pd_s('DRYRUN D3b'); sc := pg_temp.pd_s('DRYRUN D3c'); sd := pg_temp.pd_s('DRYRUN D3d');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -507,7 +512,9 @@ BEGIN
     FOREACH f IN ARRAY ARRAY[
         'latihan_hapus_produk(uuid,uuid)', 'latihan_simpan_produk(uuid,uuid,jsonb)',
         'latihan_beri_akses_admin(uuid,uuid,uuid,text,timestamp with time zone,text,uuid)', 'latihan_cabut_akses(uuid,uuid,text)',
-        'latihan_produk_dijual(date)', 'latihan_kunci_paket(uuid)', 'paket_latihan_jaga_harga()', 'paket_latihan_jaga_himpunan()']
+        'latihan_produk_dijual(date)', 'latihan_kunci_paket(uuid)', 'paket_latihan_jaga_himpunan()',
+        -- Penjaga harga diganti penjaga bentrok oleh db/add_latihan_3a.sql.
+        coalesce(to_regprocedure('public.paket_latihan_jaga_harga()')::text, 'paket_latihan_jaga_bentrok()')]
     LOOP
         PERFORM pg_temp.pd_cek(has_function_privilege('anon', f::regprocedure, 'EXECUTE')::text, 'false', 'anon ' || f);
         PERFORM pg_temp.pd_cek(has_function_privilege('authenticated', f::regprocedure, 'EXECUTE')::text, 'false', 'authenticated ' || f);

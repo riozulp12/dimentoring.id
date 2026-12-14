@@ -13,16 +13,17 @@ import { ADA_PGLITE, buatDbSkema, jalankanPatch, lepasDaftarPaket, type Pg } fro
 const PATCH = "db/add_latihan_akses";
 const SELAMANYA = "db/add_latihan_akses_selamanya";
 const DAFTAR = "db/add_latihan_paket_daftar";
+const TIGA_A = "db/add_latihan_3a";
 const baca = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 const fungsi = (sql: string, nama = "latihan_mulai") =>
   new RegExp(`CREATE OR REPLACE FUNCTION ${nama}\\([\\s\\S]*?\\nEND \\$\\$;\\n`).exec(sql)?.[0];
 
 describe("akses latihan: statis", () => {
   it("patch, rollback, dan schema.sql selaras; ROLLBACK bawaan; verify hanya baca", () => {
-    // latihan_simpan_produk sengaja berbeda dari migrasi PR 2: sudah diganti db/add_latihan_paket_daftar.sql (diuji di bawah).
-    for (const n of ["latihan_mulai", "latihan_klaim_anon"]) {
-      assert.equal(fungsi(baca("db/schema.sql"), n), fungsi(baca(`${PATCH}.sql`), n), n);
-    }
+    // latihan_simpan_produk sengaja berbeda dari migrasi PR 2 (diganti daftar paket, lalu 3a) dan latihan_mulai diganti 3a.
+    assert.equal(fungsi(baca("db/schema.sql"), "latihan_klaim_anon"), fungsi(baca(`${PATCH}.sql`), "latihan_klaim_anon"));
+    assert.equal(fungsi(baca("db/schema.sql")), fungsi(baca(`${TIGA_A}.sql`)), "latihan_mulai di schema.sql = migrasi 3a");
+    assert.notEqual(fungsi(baca(`${TIGA_A}.sql`)), fungsi(baca(`${PATCH}.sql`)), "3a benar-benar mengganti latihan_mulai");
     assert.equal(fungsi(baca(`${PATCH}_rollback.sql`)), fungsi(baca("db/add_latihan_pemilihan.sql")));
     assert.equal(baca("db/schema.sql").match(/FUNCTION latihan_mulai\(/g)?.length, 1);
     for (const b of [`${PATCH}.sql`, `${PATCH}_rollback.sql`]) {
@@ -55,9 +56,9 @@ describe("akses latihan: migrasi daftar paket (statis)", () => {
   const dariMigrasi = (nama: string) => new RegExp(String.raw`CREATE OR REPLACE FUNCTION ${nama}\([\s\S]*?\n(?:END )?\$\$;\n`).exec(baca(`${DAFTAR}.sql`))?.[0];
 
   it("fungsi di schema.sql sama dengan migrasi; ROLLBACK bawaan; verify hanya baca; urutan rilis tertulis", () => {
+    // paket_latihan_jaga_harga, latihan_simpan_produk, latihan_hapus_produk sudah diganti db/add_latihan_3a.sql (diuji di bawah).
     for (const nama of [
-      "latihan_kunci_paket", "paket_latihan_jaga_harga", "paket_latihan_jaga_himpunan", "latihan_simpan_produk",
-      "latihan_hapus_produk", "latihan_beri_akses_admin", "latihan_cabut_akses", "latihan_produk_dijual",
+      "latihan_kunci_paket", "paket_latihan_jaga_himpunan", "latihan_beri_akses_admin", "latihan_cabut_akses", "latihan_produk_dijual",
     ]) {
       assert.ok(dariMigrasi(nama), `${nama} ada di migrasi`);
       assert.equal(dariSkema(nama), dariMigrasi(nama), `${nama} sama di schema.sql dan migrasi`);
@@ -74,9 +75,43 @@ describe("akses latihan: migrasi daftar paket (statis)", () => {
   it("tidak menyentuh migrasi lama; schema.sql tanpa indeks unik lama; hanya service_role boleh menjalankan", () => {
     assert.doesNotMatch(baca(`${DAFTAR}.sql`), /CREATE (OR REPLACE )?FUNCTION latihan_mulai|CREATE TABLE IF NOT EXISTS latihan_akses \(/);
     assert.doesNotMatch(baca("db/schema.sql"), /CREATE UNIQUE INDEX IF NOT EXISTS uq_paket_latihan_aktif_(subtes|semua)/);
-    assert.match(baca("db/schema.sql"), /'latihan_hapus_produk', 'latihan_produk_dijual'/);
+    assert.match(baca("db/schema.sql"), /'latihan_kunci_paket', 'paket_latihan_jaga_himpunan', 'latihan_hapus_produk', 'latihan_produk_dijual'/);
     assert.match(baca(`${DAFTAR}.sql`), /REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated/);
     assert.match(baca(`${DAFTAR}.sql`), /REVOKE ALL ON paket_latihan_produk_subtes FROM PUBLIC, anon, authenticated/);
+  });
+});
+
+describe("akses latihan: migrasi 3a (statis)", () => {
+  const dariSkema = (nama: string) => new RegExp(String.raw`CREATE OR REPLACE FUNCTION ${nama}\([\s\S]*?\n(?:END )?\$\$;\n`).exec(baca("db/schema.sql"))?.[0];
+  const dariMigrasi = (nama: string) => new RegExp(String.raw`CREATE OR REPLACE FUNCTION ${nama}\([\s\S]*?\n(?:END )?\$\$;\n`).exec(baca(`${TIGA_A}.sql`))?.[0];
+
+  it("fungsi di schema.sql sama dengan migrasi; ROLLBACK bawaan; verify hanya baca; urutan rilis dan DRY-RUN tertulis", () => {
+    for (const nama of [
+      "paket_latihan_jaga_bentrok", "latihan_simpan_produk", "latihan_hapus_produk", "latihan_mulai", "latihan_anonimkan_akun",
+      "latihan_log_anonim", "latihan_bonus_kuota", "latihan_masa_bonus", "latihan_bonus_terpakai", "latihan_bonus_sisa",
+      "latihan_bonus_ringkas", "latihan_sumber_akses",
+    ]) {
+      assert.ok(dariMigrasi(nama), `${nama} ada di migrasi`);
+      assert.equal(dariSkema(nama), dariMigrasi(nama), `${nama} sama di schema.sql dan migrasi`);
+    }
+    for (const b of [`${TIGA_A}.sql`, `${TIGA_A}_rollback.sql`]) {
+      assert.match(baca(b), /^ROLLBACK;/m, b);
+      assert.doesNotMatch(baca(b), /^COMMIT;/m, b);
+    }
+    assert.match(baca(`${TIGA_A}.sql`), /URUTAN RILIS: \(1\) jalankan migrasi SQL ini DULU[\s\S]*\(2\) baru push kode[\s\S]*uji latihan GRATIS di Production/);
+    assert.match(baca(`${TIGA_A}.sql`), /DRY-RUN sebelum COMMIT[\s\S]*test_latihan_3a_DRYRUN\.sql/);
+    assert.doesNotMatch(baca(`${TIGA_A}_verify.sql`).replace(/^--.*$/gm, ""), /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b/);
+  });
+
+  it("penjaga harga hilang dari schema.sql dan migrasi; tidak menyentuh migrasi lama, pembayaran, atau webhook; hanya service_role", () => {
+    const aktif = (b: string) => baca(b).replace(/^\s*--.*$/gm, "");
+    for (const b of ["db/schema.sql", `${TIGA_A}.sql`]) {
+      const kode = aktif(b).replace(/DROP (TRIGGER|FUNCTION) IF EXISTS[^;]*;/g, "").replace(/to_regprocedure\('[^']*'\)/g, "");
+      assert.doesNotMatch(kode, /paket_latihan_jaga_harga|harga_melanggar|SQLSTATE 'LP001'/, b);
+    }
+    assert.doesNotMatch(aktif(`${TIGA_A}.sql`), /CREATE TABLE|fulfill|webhook|payments\s+SET|UPDATE payments/i);
+    assert.match(baca(`${TIGA_A}.sql`), /REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated/);
+    assert.match(baca(`${TIGA_A}_rollback.sql`), /CREATE TRIGGER trg_paket_latihan_jaga_harga/);
   });
 });
 
@@ -238,6 +273,38 @@ describe("akses latihan: patch di database", { skip: ADA_PGLITE ? false : "PGLIT
     assert.deepEqual(await baca(ids[0].id), { harga_normal: 55000, berlaku_sampai: "2099-12-31", dijual_sampai: "2099-12-31", aktif: true });
     assert.equal(await kirim(ids[0].id, isianBerubah(bertanggal, { ...ubahHarga, berlakuSampai: null })), "ok");
     assert.equal((await baca(ids[0].id)).berlaku_sampai, null);
+  });
+
+  it("migrasi 3a: skenario H1-H8 GAGAL di kode lama, dua kali jalan, semua DRY-RUN lama + baru lulus, rollback pulih, bisa dipasang lagi", async () => {
+    const skenario = baca("db/test_latihan_3a_DRYRUN.sql");
+    const [pembuka, ...blok] = skenario.split(/^(?=-- =+ H\d )/m);
+    assert.equal(blok.length, 8, "delapan skenario H1-H8");
+    const lama = ["akses", "akses_selamanya", "paket_daftar"].map((n) => baca(`db/test_latihan_${n}_DRYRUN.sql`));
+
+
+    // Sebelum 3a: penjaga harga masih ada, seluruh skenario lama lulus, dan SETIAP skenario baru gagal.
+    assert.deepEqual(await satu("SELECT to_regprocedure('public.paket_latihan_jaga_harga()') IS NOT NULL AS ada"), { ada: true });
+    await db.exec(`BEGIN; ${lama.join("\n")} ROLLBACK;`);
+    for (const b of blok) {
+      const kode = /H\d/.exec(b)![0];
+      await assert.rejects(db.exec(`BEGIN; ${pembuka} ${b} ROLLBACK;`), () => true, `${kode} harus gagal di kode lama`).finally(() => db.exec("ROLLBACK").catch(() => undefined));
+    }
+
+
+    await jalankanPatch(db, `${TIGA_A}.sql`);
+    await jalankanPatch(db, `${TIGA_A}.sql`);
+    assert.deepEqual(await versi(), ["latihan_mulai(text,uuid,uuid,integer,integer,jsonb,text)"]);
+    assert.deepEqual(await satu("SELECT to_regprocedure('public.paket_latihan_jaga_harga()') IS NULL AS hilang"), { hilang: true });
+    assert.deepEqual(await satu("SELECT bonus_kuota_soal FROM pengaturan_latihan"), { bonus_kuota_soal: 30 });
+    await db.exec(`BEGIN; ${lama.join("\n")} ${skenario} ROLLBACK;`);
+
+    // Rollback: penjaga harga kembali (gabungan >= jumlah satuan ditolak lagi), lalu pasang ulang.
+    await jalankanPatch(db, `${TIGA_A}_rollback.sql`);
+    await jalankanPatch(db, `${TIGA_A}_rollback.sql`);
+    assert.deepEqual(await satu("SELECT to_regprocedure('public.paket_latihan_jaga_harga()') IS NOT NULL AS ada"), { ada: true });
+    assert.deepEqual(await satu("SELECT count(*)::int AS n FROM information_schema.columns WHERE column_name IN ('memakai_bonus_kelas', 'bonus_kuota_soal')"), { n: 0 });
+    await db.exec(`BEGIN; ${lama.join("\n")} ROLLBACK;`);
+    await jalankanPatch(db, `${TIGA_A}.sql`);
   });
 
   it("rollback mengembalikan versi lama; patch bisa dipasang lagi", async () => {

@@ -17,6 +17,8 @@ import { periksaTurnstile, turnstileAktif } from "@/lib/auth/turnstile";
 import { ambilIp } from "@/lib/shared/rateLimit";
 import { aksesSiswa, aksesUntukSubtes, mulaiLatihan, subtesBolehDilatih } from "@/lib/latihan/server";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
+import { isLatihanBerbayarAktif } from "@/lib/shared/latihanBerbayarFlag";
+import { PESAN_BONUS_HABIS } from "@/lib/shared/latihan/klien";
 
 /** POST /api/latihan/mulai { subtesId } — mulai atau lanjutkan latihan. Publik (anonim boleh). */
 export async function POST(request: NextRequest) {
@@ -76,6 +78,10 @@ async function jalankan(pemilik: Pemilik, subtesId: string) {
   if (r.status === "soal_belum_tersedia") {
     return gagal("Soal untuk subtes ini belum tersedia.", 409, { kode: r.status });
   }
+  if (r.status === "kuota_bonus_habis") {
+    // Tombol beli hanya muncul bila penjualan Paket Latihan dibuka (saklar tampilan).
+    return gagal(PESAN_BONUS_HABIS, 403, { kode: r.status, bonus: r.bonus, tawarkanPaket: isLatihanBerbayarAktif() });
+  }
   if (r.status === "kuota_habis") {
     return gagal("Jatah latihan gratis sudah habis.", 403, {
       kode: r.status,
@@ -88,5 +94,6 @@ async function jalankan(pemilik: Pemilik, subtesId: string) {
     dilanjutkan: r.status === "dilanjutkan",
     stokMenipis: r.stokMenipis,
     kuota: r.kuota,
+    ...(r.bonus ? { bonus: r.bonus } : {}),
   });
 }

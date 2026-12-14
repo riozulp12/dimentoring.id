@@ -531,6 +531,32 @@ describe("latihan di dashboard", () => {
     assert.doesNotMatch(dashboard(4, ["a"]), /Akses sampai|Akses selama|Mulai latihan/);
   });
 
+  it("kartu bonus kelas: 'sisa X dari 30 soal'; habis = teks terpakai tanpa tombol beli bila saklar penjualan mati, dengan tautan paket bila menyala", () => {
+    const bonus = (sisa: number, env: Record<string, string> = {}) =>
+      render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: "2027-01-31T17:00:00Z", tanpaBatas: false, bonus: { sisa, kuota: 30 } } } } }), env);
+    const sisa = bonus(12);
+    assert.match(sisa, /Bonus kelas: sisa 12 dari 30 soal/);
+    assert.match(sisa, /Mulai latihan →/);
+    assert.match(sisa, /Akses sampai 31 Januari 2027/);
+    const habisMati = bonus(0);
+    assert.match(habisMati, /Kuota bonus subtes ini sudah terpakai/);
+    assert.doesNotMatch(habisMati, /href="\/latihan\/paket"|<button[^>]*>(?:(?!<\/button>)[\s\S])*Penalaran Umum/, "tanpa tombol beli dan tanpa tombol mulai");
+    const habisNyala = bonus(0, { NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF: "true" });
+    assert.match(habisNyala, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat paket →<\/a>/);
+    assert.match(habisNyala, /Kuota bonus subtes ini sudah terpakai/);
+    // Tanpa info bonus (pembeli/Admin, atau gagal baca): tidak ada teks bonus.
+    const tanpa = render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: null, tanpaBatas: true } } } }));
+    assert.doesNotMatch(tanpa, /Bonus kelas|Kuota bonus/);
+  });
+
+  it("label akses bonus: tanggal pasti bila diketahui, kalau tidak 'selama kelasmu berjalan (maksimal 120 hari sejak daftar)'", () => {
+    const tanggal = render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: "2027-03-14T17:00:00Z", tanpaBatas: false } } } }));
+    assert.match(tanggal, /Akses sampai 14 Maret 2027/);
+    assert.doesNotMatch(tanggal, /selama kelasmu berjalan/);
+    const belum = render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: null, tanpaBatas: false } } } }));
+    assert.match(belum, /Akses selama kelasmu berjalan \(maksimal 120 hari sejak daftar\)/);
+  });
+
   it("urutan kondisi kartu; 'sudah beli' disiapkan", () => {
     const k = (lain: Partial<Parameters<typeof kondisiKartu>[0]>) =>
       kondisiKartu({ tersedia: true, berjalan: false, pernah: false, sisa: 3, ...lain });
@@ -538,6 +564,10 @@ describe("latihan di dashboard", () => {
     assert.equal(k({ pernah: true }), "sisa_kuota");
     assert.equal(k({ sisa: 0 }), "habis");
     assert.equal(k({ sisa: 0, sudahBeli: true }), "sudah_beli");
+    assert.equal(k({ sisa: 0, sudahBeli: true, bonusHabis: true }), "bonus_habis");
+    assert.equal(k({ sudahBeli: true, bonusHabis: false }), "sudah_beli");
+    assert.equal(k({ sudahBeli: true, bonusHabis: true, berjalan: true }), "lanjutkan", "sesi berjalan tetap bisa dilanjutkan");
+    assert.equal(k({ sudahBeli: true, bonusHabis: true, tersedia: false }), "belum_tersedia");
     assert.equal(k({ tersedia: false }), "belum_tersedia");
     assert.equal(k({ tersedia: false, berjalan: true, sisa: 0 }), "lanjutkan");
   });

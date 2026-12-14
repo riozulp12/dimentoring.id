@@ -56,6 +56,9 @@ export async function buatDbSkema(): Promise<Pg> {
  * sebelum menjalankan rollback PR 2 (db/add_latihan_akses_rollback.sql), yang tidak mengenal tabel himpunan.
  */
 export async function lepasDaftarPaket(db: Pg): Promise<void> {
+  // schema.sql sudah memuat PR 3a (db/add_latihan_3a.sql): lepas dulu bila terpasang.
+  const sudah3a = (await db.query<{ ada: boolean }>("SELECT to_regprocedure('public.paket_latihan_jaga_bentrok()') IS NOT NULL AS ada")).rows[0]?.ada;
+  if (sudah3a) await jalankanPatch(db, "db/add_latihan_3a_rollback.sql");
   await jalankanPatch(db, "db/add_latihan_paket_daftar_rollback.sql");
   await db.exec("DROP TABLE IF EXISTS paket_latihan_produk_subtes");
 }

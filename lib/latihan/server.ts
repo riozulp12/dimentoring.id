@@ -267,9 +267,24 @@ export async function riwayatLatihan(pemilik: Pemilik, halaman: number): Promise
   };
 }
 
+/** Kuota bonus kelas satu subtes: soal berbeda yang boleh dikerjakan selama masa bonus. */
+export interface KuotaBonus {
+  kuota: number;
+  sisa: number;
+}
+
 export type HasilMulai =
-  | { status: "dimulai" | "dilanjutkan"; sesiId: string; stokMenipis: boolean; kuota: { terpakai: number; batas: number } }
+  | {
+      status: "dimulai" | "dilanjutkan";
+      sesiId: string;
+      stokMenipis: boolean;
+      kuota: { terpakai: number; batas: number };
+      /** Hanya untuk sesi yang memakai bonus kelas. */
+      bonus?: KuotaBonus;
+    }
   | { status: "kuota_habis"; kuota: { terpakai: number; batas: number } }
+  /** Bonus kelas subtes ini terpakai habis dan tidak ada akses lain: tidak ada sesi yang dibuat. */
+  | { status: "kuota_bonus_habis"; bonus: KuotaBonus }
   | { status: "soal_belum_tersedia" };
 
 export async function mulaiLatihan(
@@ -278,7 +293,7 @@ export async function mulaiLatihan(
   komposisi: KomposisiKesulitan | null = KOMPOSISI_LATIHAN.gratis,
 ): Promise<HasilMulai | "gagal"> {
   const batas = batasKuota(pemilik.tipe);
-  const r = await rpc<{ sesi_id: string; stok_menipis: boolean; terpakai: number }>("latihan_mulai", {
+  const r = await rpc<{ sesi_id: string; stok_menipis: boolean; terpakai: number; bonus_kuota: number; bonus_sisa: number }>("latihan_mulai", {
     ...argPemilik(pemilik),
     p_subtes_id: subtesId,
     p_jumlah: SOAL_PER_LATIHAN,
@@ -288,10 +303,23 @@ export async function mulaiLatihan(
   });
   if (r === "gagal") return "gagal";
   const kuota = { terpakai: r.terpakai ?? 0, batas };
+  const bonus = typeof r.bonus_kuota === "number" && typeof r.bonus_sisa === "number" ? { kuota: r.bonus_kuota, sisa: r.bonus_sisa } : undefined;
   if (r.status === "kuota_habis") return { status: "kuota_habis", kuota };
+  if (r.status === "kuota_bonus_habis") return { status: "kuota_bonus_habis", bonus: bonus ?? { kuota: 0, sisa: 0 } };
   if (r.status === "soal_belum_tersedia") return { status: "soal_belum_tersedia" };
   if ((r.status !== "dimulai" && r.status !== "dilanjutkan") || !r.sesi_id) return "gagal";
-  return { status: r.status, sesiId: r.sesi_id, stokMenipis: r.stok_menipis === true, kuota };
+  return { status: r.status, sesiId: r.sesi_id, stokMenipis: r.stok_menipis === true, kuota, ...(bonus ? { bonus } : {}) };
+}
+
+/** Kuota bonus kelas per id subtes. Tanpa bonus sah = peta kosong; database belum dimigrasi (PGRST202) = kosong. */
+export async function bonusRingkas(userId: string): Promise<Map<string, KuotaBonus> | "gagal"> {
+  const { data, error } = await supabaseServer.rpc("latihan_bonus_ringkas", { p_user_id: userId });
+  if (error?.code === "PGRST202") return new Map();
+  if (error) {
+    console.error("[latihan] latihan_bonus_ringkas gagal:", error);
+    return "gagal";
+  }
+  return new Map(((data ?? []) as { subtes_id: string; kuota: number; sisa: number }[]).map((b) => [b.subtes_id, { kuota: b.kuota, sisa: b.sisa }]));
 }
 
 async function ambilSesi(pemilik: Pemilik, sesiId: string): Promise<SesiDb | null | "gagal"> {

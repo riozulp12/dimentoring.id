@@ -7,7 +7,8 @@ import Modal from "@/components/ui/Modal";
 import Toggle from "@/components/ui/Toggle";
 import type { DataPaketLatihan, PemegangAkses, SubtesPaket } from "@/lib/admin/paketLatihan";
 import {
-  cekGabungan,
+  cekBentrok,
+  hitungSaranHarga,
   JUMLAH_SOAL_BAWAAN,
   jalankanLangkah,
   keteranganAkhirAkses,
@@ -20,12 +21,15 @@ import {
   muatIsianKartu,
   nilaiDariKartu,
   periksaIsian,
+  peringatanHarga,
+  peringatanStokHots,
   periksaJumlahSoal,
   periksaPaketBaru,
   ringkasanProduk,
   selaraskanIsian,
   susunPesanSimpan,
   tanggalPendek,
+  teksSaranHarga,
   type Cakupan,
   type HasilLangkah,
   type IsianKartu,
@@ -223,14 +227,12 @@ export function FormPaket({
   produk,
   semua,
   subtes,
-  adaHots,
   onSelesai,
   onTutup,
 }: {
   produk: Produk | null;
   semua: Produk[];
   subtes: SubtesPaket[];
-  adaHots: boolean;
   onSelesai: (pesan: string) => void;
   onTutup: () => void;
 }) {
@@ -285,25 +287,37 @@ export function FormPaket({
       ? null
       : "pesan" in cek
         ? cek.pesan
-        : cekGabungan(semua.map((p) => (p.id === produk.id ? { ...p, ...nilai } : p)), namaSubtes);
+        : cekBentrok(semua.map((p) => (p.id === produk.id ? { ...p, ...nilai } : p)));
     halangan = halanganProduk ?? (jumlahBerubah ? periksaJumlahSoal(jumlahBaru) : null);
   } else if ("pesan" in calon) {
     halangan = disentuh ? calon.pesan : null;
     langkah = [];
   } else {
-    halangan = cekGabungan([...semua, { ...calon.data, id: "baru" }], namaSubtes) ?? periksaJumlahSoal(jumlahBaru);
+    halangan = cekBentrok([...semua, { ...calon.data, id: "baru" }]) ?? periksaJumlahSoal(jumlahBaru);
     langkah = langkahBuatPaket({ paket: calon.data, punyaJumlah, jumlahDimuat, jumlahBaru });
   }
   const dapatDisimpan = produk ? langkah.length > 0 && halangan === null : !("pesan" in calon) && halangan === null;
 
   const minimal = 2 * (jumlahBaru ?? JUMLAH_SOAL_BAWAAN);
   const reguler = terpilih ? terpilih.terbit.mudah + terpilih.terbit.sedang : 0;
-  const kurang = !punyaJumlah
-    ? []
-    : [
-        reguler < minimal ? `Soal mudah + sedang baru ${reguler}, sebaiknya minimal ${minimal}.` : "",
-        adaHots && terpilih && terpilih.terbit.hots < minimal ? `Soal HOTS baru ${terpilih.terbit.hots}, sebaiknya minimal ${minimal}.` : "",
-      ].filter(Boolean);
+  const kurangReguler = punyaJumlah && tingkat === "reguler" && reguler < minimal ? [`Soal mudah + sedang baru ${reguler}, sebaiknya minimal ${minimal}.`] : [];
+
+  // Himpunan subtes paket ini (tunggal, gabungan, atau semua) untuk saran harga dan peringatan stok HOTS.
+  const himpunan =
+    cakupan === "semua" ? subtes.map((s) => s.id) : cakupan === "pilihan" ? (produk ? produk.subtesIds : subtesPilihan) : subtesId ? [subtesId] : [];
+  // Saran harga hanya untuk paket gabungan / semua subtes; Admin tetap mengisi harga sendiri.
+  const saran = cakupan === "subtes" ? null : hitungSaranHarga(semua, tingkat, himpunan);
+  const barisSaran = saran ? teksSaranHarga(saran, (id) => namaSubtes.get(id) ?? "Subtes") : [];
+  const lebihMahal = saran ? peringatanHarga({ hargaNormal: angka(isi.hargaNormal), hargaDiskon: angka(isi.hargaDiskon) }, saran) : null;
+  // Peringatan stok HOTS (tidak memblokir): stok terbit tiap subtes di himpunan vs 2x jumlah soal per latihan.
+  const kurangHots =
+    tingkat === "hots" && himpunan.length > 0
+      ? peringatanStokHots(
+          himpunan,
+          subtes.map((s) => ({ id: s.id, nama: s.nama, terbit: s.terbit, jumlahSoalPaket: s.id === subtesId && jumlahBaru !== null ? jumlahBaru : s.jumlahSoalPaket })),
+        )
+      : [];
+  const kurang = [...kurangReguler, ...kurangHots, ...(lebihMahal ? [lebihMahal] : [])];
 
   return (
     <form
@@ -429,6 +443,14 @@ export function FormPaket({
           nilai={isi.hargaDiskon}
           onUbah={(v) => ubah({ hargaDiskon: v })}
         />
+        {barisSaran.length > 0 ? (
+          <div className="flex flex-col gap-0.5 text-xs text-muted sm:col-span-2">
+            {barisSaran.map((b) => (
+              <span key={b}>{b}</span>
+            ))}
+            <span>Hanya saran, harga diisi sendiri.</span>
+          </div>
+        ) : null}
         <Tanggal
           label="Penjualan dibuka (opsional)"
           bantu="Paket baru bisa dibeli mulai tanggal ini. Kosong = langsung dijual selama aktif."
@@ -469,7 +491,7 @@ export function FormPaket({
       </p>
       {halangan ? <p className="text-sm text-danger">{halangan}</p> : null}
       {kurang.map((k) => (
-        <p key={k} className="text-sm text-danger">
+        <p key={k} className="text-sm text-amber-700">
           {k}
         </p>
       ))}
@@ -575,8 +597,7 @@ function DaftarProduk({
         </Button>
       </div>
       <p className="text-xs text-muted">
-        Aktifkan paket satuan per subtes dulu, baru paket gabungan dan semua subtes. Harga paket gabungan harus lebih murah
-        daripada total harga satuan yang berlaku bersamaan.
+        Paket gabungan dan semua subtes boleh aktif tanpa paket satuan; harganya diisi sendiri (ada saran harga di formulir).
       </p>
       <Pesan pesan={pesan} />
       {data.produk.length === 0 ? (
@@ -760,7 +781,6 @@ export default function KelolaPaketLatihanClient({
   const [form, setForm] = useState<{ id: string | null } | undefined>(undefined);
   const [hapus, setHapus] = useState<Produk | null>(null);
   const [pesanDaftar, setPesanDaftar] = useState<StatusPesan>(null);
-  const adaHots = data.produk.some((p) => p.tingkat === "hots" && p.aktif);
   const dibuka = (k: string) => buka[k] ?? false;
   const atur = (k: string) => (v: boolean) => setBuka((l) => ({ ...l, [k]: v }));
   const diedit = form?.id ? (data.produk.find((p) => p.id === form.id) ?? null) : null;
@@ -863,7 +883,6 @@ export default function KelolaPaketLatihanClient({
             produk={diedit}
             semua={data.produk}
             subtes={data.subtes}
-            adaHots={adaHots}
             onSelesai={(teks) => {
               setForm(undefined);
               setPesanDaftar({ teks, gagal: false });

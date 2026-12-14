@@ -3,8 +3,6 @@ import { formatRupiah } from "@/lib/shared/paymentLabels";
 
 /** Jumlah soal satu latihan berbayar bila Admin belum mengisi (sama dengan bawaan di latihan_mulai). */
 export const JUMLAH_SOAL_BAWAAN = 20;
-export const PESAN_PENJAGA_HARGA =
-  "Harga paket gabungan harus lebih murah daripada total harga paket per subtes yang berlaku bersamaan.";
 
 export type Cakupan = "subtes" | "pilihan" | "semua";
 /** Label jenis cakupan di daftar Admin. */
@@ -62,36 +60,80 @@ export function cekBentrok(produk: Produk[]): string | null {
   return null;
 }
 
+/** Peringatan (bukan penolakan) bila harga gabungan/semua subtes tidak lebih murah daripada membeli satuan. */
+export const PESAN_LEBIH_MAHAL = "Lebih mahal atau sama dengan membeli satuan.";
+/** HOTS dibuka menunggu stok: stok HOTS terbit per subtes sebaiknya minimal sekian kali jumlah soal per latihan. */
+export const FAKTOR_STOK_HOTS = 2;
+
 /**
- * null = lolos. Paket 'pilihan' dan 'semua' (aktif) harus lebih murah (harga efektif) daripada jumlah harga satuan per
- * subtes yang berlaku bersamaan: paket 'subtes' aktif, tingkat sama, jendela beririsan; per subtes dipakai yang termurah.
- * 'pilihan': subtes tanpa paket satuan beririsan menolak. 'semua': hanya subtes yang punya paket satuan yang dihitung
- * (tidak ada satu pun = total 0 = ditolak), sama dengan aturan lama. `namaSubtes` hanya untuk pesan.
+ * Saran harga untuk paket gabungan / semua subtes: jumlah harga efektif (diskon bila ada, jika tidak normal) paket satuan
+ * dengan tingkat yang sama yang SEDANG dijual (aktif dan hari ini di dalam jendela jual) untuk tiap subtes di himpunan.
+ * Hanya saran: Admin mengisi harganya sendiri. `total` null = tidak ada satu pun harga satuan. Per subtes dipakai yang
+ * termurah bila ada beberapa. `subtesTanpaHarga` = id subtes di himpunan yang belum punya paket satuan yang sedang dijual
+ * (total hanya menjumlahkan yang punya harga).
  */
-export function cekPenjagaHarga(produk: Produk[], namaSubtes: (id: string) => string = (id) => id): string | null {
-  const gabungan = produk.filter((p) => p.aktif && (p.cakupan === "semua" || (p.cakupan === "pilihan" && p.subtesIds.length > 0)));
-  for (const g of gabungan) {
-    const satuan = produk.filter((s) => s.aktif && s.cakupan === "subtes" && s.tingkat === g.tingkat && jendelaBeririsan(s, g));
-    const himpunan = g.cakupan === "pilihan" ? g.subtesIds : [...new Set(satuan.map((s) => s.subtesId as string))];
-    const termurah = himpunan.map((id) => {
-      const harga = satuan.filter((s) => s.subtesId === id).map(hargaEfektif);
-      return { id, harga: harga.length === 0 ? null : Math.min(...harga) };
-    });
-    const tanpa = termurah.filter((t) => t.harga === null).map((t) => namaSubtes(t.id));
-    if (g.cakupan === "pilihan" && tanpa.length > 0) {
-      return `Paket "${g.nama}": subtes ${tanpa.join(", ")} belum punya paket satuan aktif yang dijual pada jendela yang sama, jadi harganya tidak bisa dibandingkan. Aktifkan paket satuannya dulu.`;
-    }
-    const total = termurah.reduce((n, t) => n + (t.harga ?? 0), 0);
-    if (hargaEfektif(g) >= total) {
-      return `Harga paket "${g.nama}" (${formatRupiah(hargaEfektif(g))}) harus lebih murah daripada total harga paket per subtes yang berlaku bersamaan (${formatRupiah(total)}).`;
-    }
-  }
-  return null;
+export interface SaranHarga {
+  total: number | null;
+  subtesTanpaHarga: string[];
 }
 
-/** Bentrok jendela jual dan penjaga harga sekaligus (pemeriksaan sebelum menulis; database tetap penentu akhir). */
-export function cekGabungan(semua: Produk[], namaSubtes: ReadonlyMap<string, string> = new Map()): string | null {
-  return cekBentrok(semua) ?? cekPenjagaHarga(semua, (id) => namaSubtes.get(id) ?? "subtes");
+export function hitungSaranHarga(
+  produk: Produk[],
+  tingkat: Produk["tingkat"],
+  himpunan: string[],
+  hariIni: string = hariIniWib(),
+): SaranHarga {
+  const sedangDijual = (p: Produk) =>
+    p.aktif && p.cakupan === "subtes" && p.tingkat === tingkat && p.hargaNormal !== null && (p.dijualMulai ?? "0000-01-01") <= hariIni && hariIni <= (p.dijualSampai ?? "9999-12-31");
+  const harga = [...new Set(himpunan)].map((id) => {
+    const h = produk.filter((p) => sedangDijual(p) && p.subtesId === id).map(hargaEfektif);
+    return { id, harga: h.length === 0 ? null : Math.min(...h) };
+  });
+  const ada = harga.filter((h) => h.harga !== null);
+  return {
+    total: ada.length === 0 ? null : ada.reduce((n, h) => n + (h.harga as number), 0),
+    subtesTanpaHarga: harga.filter((h) => h.harga === null).map((h) => h.id),
+  };
+}
+
+/** "Saran harga: Rp X" dan, bila ada, "belum ada harga satuan untuk: A, B". Kosong bila himpunan kosong. */
+export function teksSaranHarga(saran: SaranHarga, namaSubtes: (id: string) => string): string[] {
+  const baris: string[] = [];
+  if (saran.total !== null) baris.push(`Saran harga: ${formatRupiah(saran.total)}`);
+  if (saran.subtesTanpaHarga.length > 0) {
+    baris.push(`belum ada harga satuan untuk: ${saran.subtesTanpaHarga.map(namaSubtes).join(", ")}`);
+  }
+  return baris;
+}
+
+/**
+ * Peringatan non-blokir: harga efektif yang diisi >= saran. Tidak ada peringatan bila ada subtes tanpa harga satuan
+ * (saran belum lengkap, jadi tidak bisa dibandingkan) atau harga belum diisi.
+ */
+export function peringatanHarga(isian: { hargaNormal: number | null; hargaDiskon: number | null }, saran: SaranHarga): string | null {
+  const harga = isian.hargaDiskon ?? isian.hargaNormal;
+  if (harga === null || saran.total === null || saran.subtesTanpaHarga.length > 0) return null;
+  return harga >= saran.total ? PESAN_LEBIH_MAHAL : null;
+}
+
+/** Stok HOTS terbit satu subtes dibandingkan FAKTOR_STOK_HOTS x jumlah soal per latihan. */
+export interface StokSubtes {
+  id: string;
+  nama: string;
+  /** null = bawaan (JUMLAH_SOAL_BAWAAN). */
+  jumlahSoalPaket: number | null;
+  terbit: { hots: number };
+}
+
+/** Peringatan non-blokir per subtes di himpunan: "Stok HOTS subtes X baru N, sebaiknya minimal M". */
+export function peringatanStokHots(himpunan: string[], subtes: StokSubtes[]): string[] {
+  const unik = new Set(himpunan);
+  return subtes
+    .filter((s) => unik.has(s.id))
+    .flatMap((s) => {
+      const minimal = FAKTOR_STOK_HOTS * (s.jumlahSoalPaket ?? JUMLAH_SOAL_BAWAAN);
+      return s.terbit.hots < minimal ? [`Stok HOTS subtes ${s.nama} baru ${s.terbit.hots}, sebaiknya minimal ${minimal}.`] : [];
+    });
 }
 
 const bulatAntara = (v: unknown, min: number, maks: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= maks;

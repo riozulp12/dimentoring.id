@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
-import { ringkasanLatihanAkun } from "@/lib/latihan/dataAkun";
+import { aksesLatihanAkun, ringkasanLatihanAkun } from "@/lib/latihan/dataAkun";
 
 /**
  * Unduh Data Saya — PRD 8 Section 4a (Pengaturan). Kolom `users` di-SELECT
@@ -54,12 +54,12 @@ export async function GET(request: NextRequest) {
   }
 
   // Ringkasan Latihan Siswa: jawabanmu & hasilnya saja, tanpa soal, kunci, maupun pembahasan.
-  const latihan = await ringkasanLatihanAkun(session.userId);
-  if (latihan === "gagal") {
+  const [latihan, aksesLatihan] = await Promise.all([ringkasanLatihanAkun(session.userId), aksesLatihanAkun(session.userId)]);
+  if (latihan === "gagal" || aksesLatihan === "gagal") {
     return NextResponse.json({ success: false, error: "Gagal memuat data kamu. Coba lagi nanti." }, { status: 500 });
   }
 
-  const exportData: Record<string, unknown> = { user, latihanSiswa: latihan };
+  const exportData: Record<string, unknown> = { user, latihanSiswa: latihan, aksesLatihan };
 
   if (session.role === "student") {
     const [assessmentsRes, enrollmentsRes, referralsRes] = await Promise.all([

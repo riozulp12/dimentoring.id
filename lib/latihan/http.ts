@@ -95,10 +95,12 @@ export async function tahanLaju(
   request: Pick<NextRequest, "headers">,
   aksi: keyof typeof BATAS_LAJU_LATIHAN,
   pemilik: Pemilik | null,
+  /** Mengganti batas per pemilik (mis. pemegang akses berbayar); batas per IP tetap. */
+  batasPemilik?: number,
 ): Promise<NextResponse | null> {
   const batas = BATAS_LAJU_LATIHAN[aksi];
   const daftar = [
-    ...(pemilik ? [{ kunci: `latihan-${aksi}:${pemilik.tipe}:${pemilik.id}`, batas: batas.perPemilik }] : []),
+    ...(pemilik ? [{ kunci: `latihan-${aksi}:${pemilik.tipe}:${pemilik.id}`, batas: batasPemilik ?? batas.perPemilik }] : []),
     { kunci: `latihan-${aksi}:ip:${ipTersamar(request)}`, batas: batas.perIp },
   ];
   for (const d of daftar) {
