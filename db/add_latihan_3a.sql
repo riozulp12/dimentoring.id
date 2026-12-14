@@ -14,7 +14,8 @@
 --      maks 120 hari; aturan lama TIDAK berubah) kini dibatasi 30 soal BERBEDA per subtes selama MASA BONUS. Aturan satu-satunya:
 --        * MASA BONUS (per siswa, semua subtes) = gabungan jendela bonus_kelas yang bertumpuk ATAU bersinggungan, TERMASUK baris
 --          yang sudah dicabut Admin, di-refund, atau kedaluwarsa (jendela ASLI: mulai_pada sampai latihan_akhir_bonus_asli = akhir
---          yang sama dengan keabsahan, refund diabaikan, batas 120 hari tetap; rangkaian yang masih berjalan dihitung sampai
+--          yang sama dengan keabsahan, refund diabaikan (pendaftaran yang keluar karena refund dihitung seperti masih berjalan: tanggal_keluar TIDAK
+--          memperpendek jendela), batas 120 hari tetap; rangkaian yang masih berjalan dihitung sampai
 --          sekarang; baris tanpa dasar sama sekali dihitung selama jendela maksimum mulai_pada + 120 hari, paling lama sampai
 --          sekarang). Kuota dihitung dari awal masa yang berisi saat ini (atau masa terakhir). Masa BARU (kuota baru) HANYA bila ada
 --          JEDA tanpa satu pun jendela bonus. Jadi beli-refund-beli, kelas B yang dibeli selagi/menyambung kelas A, atau A
@@ -64,7 +65,7 @@
 --     <isi db/test_latihan_3a_DRYRUN.sql>
 --     ROLLBACK;
 --   Harapan: NOTICE "LATIHAN AKSES DRY-RUN [v1]: SEMUA SKENARIO LULUS", "[v2] F1..A7c: LULUS", "SELAMANYA DRY-RUN [v3] S1..S9: LULUS",
---   "PAKET DAFTAR DRY-RUN [v4] D1..D10: LULUS" (D3 melaporkan penjaga harga sudah dihapus), lalu "PAKET 3A DRY-RUN [v5] H1..H10: LULUS".
+--   "PAKET DAFTAR DRY-RUN [v4] D1..D10: LULUS" (D3 melaporkan penjaga harga sudah dihapus), lalu "PAKET 3A DRY-RUN [v5] H1..H11: LULUS".
 -- Lalu jalankan file ini apa adanya (berakhir ROLLBACK = latihan), dan setelah yakin ganti baris terakhir ke COMMIT.
 -- Verifikasi sesudah COMMIT: db/add_latihan_3a_verify.sql. Pembatalan: db/add_latihan_3a_rollback.sql.
 
@@ -336,7 +337,8 @@ SET search_path = public, pg_temp
 AS $$
     WITH milik AS (
         SELECT e.id, e.tanggal_daftar, e.tanggal_keluar, e.status_pembayaran,
-               coalesce(e.jumlah_sesi_total, k.jumlah_sesi) AS total
+               coalesce(e.jumlah_sesi_total, k.jumlah_sesi) AS total,
+               latihan_enrollment_direfund(e.id) AS direfund
         FROM enrollments e
         JOIN kelas k ON k.id = e.kelas_id
         WHERE e.user_id = (SELECT x.user_id FROM enrollments x WHERE x.id = p_enrollment_id)
@@ -352,6 +354,10 @@ AS $$
         FROM anggota a
     ), dasar AS (
         SELECT CASE
+                   -- Keluar karena REFUND: tanggal_keluar TIDAK dipakai (refund tidak memperpendek masa); diperlakukan seperti
+                   -- pendaftaran yang masih berjalan, jadi jendelanya sampai sekarang / batas keras (sama dengan jalur
+                   -- payments.refunded dan alasan refund tanpa tanggal).
+                   WHEN m.direfund THEN NULL
                    WHEN m.tanggal_keluar IS NOT NULL THEN m.tanggal_keluar + make_interval(days => latihan_bonus_hari())
                    WHEN t.terlaksana >= m.total THEN
                        (coalesce(t.terakhir, (m.tanggal_daftar AT TIME ZONE 'Asia/Jakarta')::date) + latihan_bonus_hari() + 1)
@@ -462,8 +468,12 @@ STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-    SELECT s.id, t.terpakai, latihan_bonus_kuota(), greatest(latihan_bonus_kuota() - t.terpakai, 0)
-    FROM (SELECT latihan_masa_bonus(p_user_id) AS awal) m
+    -- MATERIALIZED: masa bonus dihitung SEKALI per panggilan (tanpa ini subquery di-inline dan dihitung ulang per subtes).
+    WITH m AS MATERIALIZED (
+        SELECT latihan_masa_bonus(p_user_id) AS awal, latihan_bonus_kuota() AS kuota
+    )
+    SELECT s.id, t.terpakai, m.kuota, greatest(m.kuota - t.terpakai, 0)
+    FROM m
     CROSS JOIN subtes s
     CROSS JOIN LATERAL (SELECT latihan_bonus_terpakai_sejak(p_user_id, s.id, m.awal) AS terpakai) t
     WHERE s.kategori::text IN ('tps', 'literasi') AND m.awal IS NOT NULL;
@@ -518,6 +528,8 @@ DECLARE
     v_bonus BOOLEAN := false;          -- sesi ini memakai kuota bonus kelas
     v_bonus_ada BOOLEAN := false;      -- punya bonus sah (walau kuotanya habis)
     v_sisa INT;
+    v_masa TIMESTAMPTZ;                -- awal masa bonus, dihitung SEKALI per panggilan (v_masa_ada = sudah dihitung)
+    v_masa_ada BOOLEAN := false;
     v_sumber TEXT;
     v_tingkat RECORD;
     v_sesi_bonus BOOLEAN;
@@ -559,11 +571,17 @@ BEGIN
     ORDER BY s.dibuat_pada DESC, s.id
     LIMIT 1;
     IF FOUND THEN
+        IF v_sesi_bonus THEN
+            v_masa := latihan_masa_bonus(p_pemilik_id);
+            v_masa_ada := true;
+        END IF;
         RETURN jsonb_build_object('status', 'dilanjutkan', 'sesi_id', v_sesi_id,
                                   'stok_menipis', false, 'terpakai', v_terpakai)
                || CASE WHEN v_sesi_bonus THEN jsonb_build_object(
                           'bonus_kuota', latihan_bonus_kuota(),
-                          'bonus_sisa', coalesce(latihan_bonus_sisa(p_pemilik_id, p_subtes_id), 0))
+                          'bonus_sisa', CASE WHEN v_masa IS NULL THEN 0
+                                             ELSE greatest(latihan_bonus_kuota()
+                                                           - latihan_bonus_terpakai_sejak(p_pemilik_id, p_subtes_id, v_masa), 0) END)
                        ELSE '{}'::jsonb END;
     END IF;
 
@@ -581,7 +599,14 @@ BEGIN
                 EXIT;
             ELSIF v_sumber = 'bonus_kelas' THEN
                 v_bonus_ada := true;
-                v_sisa := latihan_bonus_sisa(p_pemilik_id, p_subtes_id);
+                IF NOT v_masa_ada THEN
+                    v_masa := latihan_masa_bonus(p_pemilik_id);
+                    v_masa_ada := true;
+                END IF;
+                -- Sama dengan latihan_bonus_sisa(), tetapi memakai masa bonus yang sudah dihitung (NULL = tanpa bonus sah).
+                v_sisa := CASE WHEN v_masa IS NULL THEN NULL
+                               ELSE greatest(latihan_bonus_kuota()
+                                             - latihan_bonus_terpakai_sejak(p_pemilik_id, p_subtes_id, v_masa), 0) END;
                 IF v_sisa > 0 THEN
                     v_akses := v_tingkat.tingkat;
                     v_bonus := true;
@@ -662,7 +687,9 @@ BEGIN
                               'terpakai', v_terpakai + CASE WHEN v_akses IS NULL THEN 1 ELSE 0 END)
            || CASE WHEN v_bonus THEN jsonb_build_object(
                       'bonus_kuota', latihan_bonus_kuota(),
-                      'bonus_sisa', coalesce(latihan_bonus_sisa(p_pemilik_id, p_subtes_id), 0))
+                      'bonus_sisa', CASE WHEN v_masa IS NULL THEN 0
+                                         ELSE greatest(latihan_bonus_kuota()
+                                                       - latihan_bonus_terpakai_sejak(p_pemilik_id, p_subtes_id, v_masa), 0) END)
                    ELSE '{}'::jsonb END;
 END $$;
 

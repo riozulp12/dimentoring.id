@@ -275,10 +275,10 @@ describe("akses latihan: patch di database", { skip: ADA_PGLITE ? false : "PGLIT
     assert.equal((await baca(ids[0].id)).berlaku_sampai, null);
   });
 
-  it("migrasi 3a: skenario H1-H10 GAGAL di kode lama, dua kali jalan, semua DRY-RUN lama + baru lulus, rollback pulih, bisa dipasang lagi", async () => {
+  it("migrasi 3a: skenario H1-H11 GAGAL di kode lama, dua kali jalan, semua DRY-RUN lama + baru lulus, rollback pulih, bisa dipasang lagi", async () => {
     const skenario = baca("db/test_latihan_3a_DRYRUN.sql");
     const [pembuka, ...blok] = skenario.split(/^(?=-- =+ H\d+ )/m);
-    assert.equal(blok.length, 10, "sepuluh skenario H1-H10");
+    assert.equal(blok.length, 11, "sebelas skenario H1-H11");
     const lama = ["akses", "akses_selamanya", "paket_daftar"].map((n) => baca(`db/test_latihan_${n}_DRYRUN.sql`));
 
 

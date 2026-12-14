@@ -20,6 +20,8 @@
 --                        (f) per subtes terpisah; pencabutan Admin tidak menghidupkan kembali
 --                 H10 (j) bonus habis dan tanpa akses bayar: jatah gratis dipakai; jatah gratis habis / tingkat eksplisit =
 --                        kuota_bonus_habis; akses bayar menang; siswa tanpa kelas identik
+--                 H11 (k) refund TIDAK memperpendek masa: alasan_keluar+tanggal_keluar, payments.refunded, batal, alasan tanpa tanggal ->
+--                        sisa tetap 0 sesudah 31+ hari dan kelas B; keluar wajar (bukan refund) tetap kuota baru
 -- Harapan: satu NOTICE "PAKET 3A DRY-RUN [v5] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.tg_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
@@ -613,6 +615,58 @@ BEGIN
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u2, s, 5, 1)->>'status', 'kuota_habis', 'd: tanpa kelas: kuota_habis');
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u2, s, 5, 1, NULL, 'reguler')->>'status', 'tanpa_akses', 'd: tingkat eksplisit tanpa akses');
     RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H10: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= H11 (k): refund TIDAK memperpendek masa bonus =======================
+-- Satu siswa memakai 30 soal di kelas A (40 hari lalu), A keluar karena refund lewat salah satu jalur, 31+ hari berlalu, lalu kelas B
+-- dibeli (5 hari lalu). Semua jalur refund: sisa TETAP 0 (kode lama: jalur alasan_keluar + tanggal_keluar mengembalikan 30).
+CREATE FUNCTION pg_temp.tg_h11(p_varian TEXT, p_s UUID) RETURNS TEXT LANGUAGE plpgsql AS $$
+DECLARE u UUID; e_a UUID; e_b UUID;
+BEGIN
+    SELECT p_user, p_enrollment INTO u, e_a FROM pg_temp.tg_siswa_bonus();
+    PERFORM latihan_mulai('siswa', u, p_s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM latihan_mulai('siswa', u, p_s, 5, 7); PERFORM pg_temp.tg_selesai(u);
+    PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, p_s)::text, '0', p_varian || ': 30 soal terpakai di kelas A');
+    UPDATE latihan_akses SET mulai_pada = now() - interval '40 days' WHERE enrollment_id = e_a;
+    UPDATE latihan_sesi SET dibuat_pada = now() - interval '39 days', selesai_pada = now() - interval '39 days' WHERE pemilik_id = u;
+    IF p_varian = 'alasan_keluar+tanggal_keluar' THEN
+        PERFORM pg_temp.tg_atur(e_a, 40, 38, 'refund');
+    ELSIF p_varian = 'payments.refunded' THEN
+        PERFORM pg_temp.tg_atur(e_a, 40);
+        INSERT INTO payments (user_id, item_type, item_id, jumlah_sebelum_diskon, jumlah, status)
+        SELECT u, 'kelas', kelas_id, 10000, 10000, 'refunded' FROM enrollments WHERE id = e_a;
+    ELSIF p_varian = 'status batal' THEN
+        PERFORM pg_temp.tg_atur(e_a, 40);
+        UPDATE enrollments SET status_pembayaran = 'batal' WHERE id = e_a;
+    ELSIF p_varian = 'alasan refund tanpa tanggal' THEN
+        PERFORM pg_temp.tg_atur(e_a, 40, NULL, 'refund');
+    ELSIF p_varian = 'keluar wajar' THEN
+        PERFORM pg_temp.tg_atur(e_a, 40, 38, 'lainnya');
+    END IF;
+    e_b := pg_temp.tg_enrollment(u, 10);
+    PERFORM pg_temp.tg_atur(e_b, 5);
+    PERFORM pg_temp.tg_cek(latihan_beri_akses_bonus_kelas(e_b)->>'status', 'ok', p_varian || ': bonus kelas B tercatat');
+    UPDATE latihan_akses SET mulai_pada = now() - interval '5 days' WHERE enrollment_id = e_b;
+    RETURN latihan_bonus_sisa(u, p_s)::text || '/' || (latihan_mulai('siswa', u, p_s, 5, 0)->>'status');
+END $$;
+
+DO $$
+DECLARE adm UUID; s UUID;
+BEGIN
+  -- skenario: H11 refund (empat jalur) tidak mengembalikan kuota; keluar wajar (bukan refund) tetap mengembalikannya sesudah jeda
+  BEGIN
+    adm := pg_temp.tg_akun('admin');
+    s := pg_temp.tg_ss(adm, 'DRYRUN H11', 20);
+    PERFORM pg_temp.tg_cek(pg_temp.tg_h11('alasan_keluar+tanggal_keluar', s), '0/kuota_bonus_habis', 'refund lewat alasan_keluar + tanggal_keluar, 31+ hari: sisa TETAP 0');
+    PERFORM pg_temp.tg_cek(pg_temp.tg_h11('payments.refunded', s), '0/kuota_bonus_habis', 'refund lewat payments.refunded: sisa tetap 0');
+    PERFORM pg_temp.tg_cek(pg_temp.tg_h11('status batal', s), '0/kuota_bonus_habis', 'pendaftaran batal: sisa tetap 0');
+    PERFORM pg_temp.tg_cek(pg_temp.tg_h11('alasan refund tanpa tanggal', s), '0/kuota_bonus_habis', 'alasan refund tanpa tanggal: sisa tetap 0');
+    -- Pembanding: keluar wajar (bukan refund) 38 hari lalu -> bonus berakhir 8 hari lalu, jeda 3 hari, kelas B = kuota baru.
+    PERFORM pg_temp.tg_cek(pg_temp.tg_h11('keluar wajar', s), '30/dimulai', 'keluar wajar (bukan refund) lalu jeda: kuota baru 30');
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H11: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
