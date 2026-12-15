@@ -20,6 +20,7 @@
 --                 P11 (k) pembayaran 'lainnya' lama dan 'paket_latihan' sama-sama dikenali pada cek "pernah dipakai"
 --                 P12 (l) beli ulang kelas setelah refund: aktif di kueri dashboard, kuota bonus tetap 0, batas 120 hari tetap
 --                 P13     anomali idempoten/selesai, hapus akun menganonimkan refund + log
+-- Skenario tambahan sesudah review: P14 bayar ganda lalu refund pertama; P15 pembayaran kedua dengan refund aktif/akun lain/refunded tidak dihidupkan; P16 jumlah dana >= 1; P17 anomali tutup otomatis.
 -- Harapan: satu NOTICE "PAKET 3B1 DRY-RUN [v6] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.tg_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
@@ -733,6 +734,161 @@ BEGIN
     PERFORM pg_temp.tg_cek((SELECT (nilai_baru->>'user_id' IS NULL)::text FROM log_paket_latihan WHERE aksi = 'beri_akses_bayar' AND nilai_baru->>'payment_id' = p::text),
                            'true', 'log akses bayar dianonimkan');
     RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P13: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- Pembantu: ajukan lalu setujui refund; mengembalikan hasil refund_putuskan.
+CREATE FUNCTION pg_temp.tp_refund(p_adm UUID, p_user UUID, p_payment UUID, p_dana NUMERIC DEFAULT 100) RETURNS JSONB LANGUAGE plpgsql AS $$
+DECLARE r JSONB;
+BEGIN
+    r := refund_ajukan(p_payment, p_user, 'uji');
+    PERFORM pg_temp.tg_cek(r->>'status', 'ok', 'ajukan refund uji');
+    RETURN refund_putuskan((r->>'permintaan_id')::uuid, p_adm, true, 'lainnya', p_dana, 'uji');
+END $$;
+
+-- ======================= P14: bayar ganda lalu refund pembayaran PERTAMA -> akses terjaga lewat pembayaran kedua =======================
+DO $$
+DECLARE adm UUID; u UUID; a UUID; p1 UUID; p2 UUID; r JSONB;
+BEGIN
+  -- skenario: P14 refund pembayaran pertama menghidupkan pembayaran kedua (anomali bayar_ganda ditutup sistem); refund kedua mencabut akses
+  BEGIN
+    adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P14a');
+    p1 := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
+    p2 := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
+    r := latihan_fulfill_pembayaran(p2);
+    PERFORM pg_temp.tg_cek(r->>'dilewati', '1', 'pembayaran kedua dilewati (bayar ganda)');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(p2), '0', 'pembayaran kedua belum punya akses');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p2, 'bayar_ganda'), '1', 'anomali bayar_ganda terbuka');
+
+    r := pg_temp.tp_refund(adm, u, p1);
+    PERFORM pg_temp.tg_cek(r->>'status', 'ok', 'refund pertama disetujui');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(p1), '0', 'akses pembayaran pertama dicabut');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(p2), '1', 'akses terjaga lewat pembayaran kedua');
+    PERFORM pg_temp.tg_cek(latihan_sumber_akses(u, a, 'reguler'), 'berbayar', 'siswa tetap punya akses berbayar');
+    PERFORM pg_temp.tg_cek(jsonb_array_length(r->'payment_dihidupkan_ulang')::text, '1', 'hasil memuat pembayaran yang dihidupkan');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p2, 'bayar_ganda'), '0', 'anomali bayar_ganda ditutup');
+    PERFORM pg_temp.tg_cek((SELECT (selesai_oleh IS NULL)::text || '/' || (selesai_pada IS NOT NULL)::text FROM pembayaran_anomali
+                            WHERE payment_id = p2 AND jenis = 'bayar_ganda'), 'true/true', 'ditutup oleh sistem (selesai_oleh NULL)');
+    PERFORM pg_temp.tg_cek((SELECT status::text FROM payments WHERE id = p2), 'berhasil', 'pembayaran kedua tetap berhasil');
+
+    r := pg_temp.tp_refund(adm, u, p2);
+    PERFORM pg_temp.tg_cek(r->>'status', 'ok', 'refund kedua disetujui');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(p2), '0', 'refund kedua mencabut akses');
+    PERFORM pg_temp.tg_cek(latihan_sumber_akses(u, a, 'reguler'), NULL, 'tidak ada akses berbayar tersisa');
+    PERFORM pg_temp.tg_cek(jsonb_array_length(r->'payment_dihidupkan_ulang')::text, '0', 'tidak ada yang dihidupkan lagi');
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P14: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= P15: pembayaran kedua dengan permintaan refund aktif / user lain / sudah refunded tidak dihidupkan =======================
+DO $$
+DECLARE adm UUID; u UUID; v UUID; a UUID; p1 UUID; p2 UUID; q1 UUID; q2 UUID; r JSONB; s1 UUID; s2 UUID;
+BEGIN
+  -- skenario: P15 pembayaran kedua dengan permintaan refund aktif tidak dihidupkan; akun lain dan pembayaran refunded tidak tersentuh
+  BEGIN
+    adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student'); v := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P15a');
+    p1 := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
+    p2 := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
+    PERFORM latihan_fulfill_pembayaran(p2);
+    PERFORM pg_temp.tg_cek(refund_ajukan(p2, u, 'saya minta refund yang kedua')->>'status', 'ok', 'permintaan refund aktif untuk pembayaran kedua');
+    -- akun lain dengan bayar ganda sendiri
+    q1 := pg_temp.tp_beli(v, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
+    q2 := pg_temp.tp_bayar(v, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
+    PERFORM latihan_fulfill_pembayaran(q2);
+
+    r := pg_temp.tp_refund(adm, u, p1);
+    PERFORM pg_temp.tg_cek(r->>'status', 'ok', 'refund pertama disetujui');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(p2), '0', 'pembayaran kedua dengan permintaan refund aktif TIDAK dihidupkan');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p2, 'bayar_ganda'), '1', 'anomalinya tetap terbuka');
+    PERFORM pg_temp.tg_cek(jsonb_array_length(r->'payment_dihidupkan_ulang')::text, '0', 'tidak ada yang dihidupkan');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(q2), '0', 'akun lain tidak tersentuh');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(q1), '1', 'akses akun lain utuh');
+
+    -- permintaan kedua ditolak: pembayaran kedua tetap tanpa akses sampai ada refund pertama berikutnya; pembayaran 'refunded' tidak dihidupkan
+    s1 := pg_temp.tp_beli(v, pg_temp.tp_snap('subtes', 'hots', ARRAY[a]));
+    s2 := pg_temp.tp_bayar(v, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('subtes', 'hots', ARRAY[a]));
+    PERFORM latihan_fulfill_pembayaran(s2);
+    UPDATE payments SET status = 'refunded' WHERE id = s2;
+    r := pg_temp.tp_refund(adm, v, s1);
+    PERFORM pg_temp.tg_cek(pg_temp.tp_n(s2), '0', 'pembayaran refunded tidak dihidupkan');
+    PERFORM pg_temp.tg_cek(jsonb_array_length(r->'payment_dihidupkan_ulang')::text, '0', 'refunded tidak dihitung');
+
+    -- refund KELAS tidak menjalankan fulfillment apa pun
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P15: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= P16: jumlah dana refund minimal 1 (setelah pembulatan) =======================
+DO $$
+DECLARE adm UUID; u UUID; a UUID; p UUID; r JSONB; rid UUID;
+BEGIN
+  -- skenario: P16 jumlah_dana di bawah 1 setelah pembulatan 2 desimal ditolak dengan status jelas, bukan galat CHECK
+  BEGIN
+    adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P16a');
+    p := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
+    r := refund_ajukan(p, u, 'uji'); rid := (r->>'permintaan_id')::uuid;
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 0.001, 'x')->>'status', 'jumlah_tidak_valid', '0,001 ditolak');
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 0.994, 'x')->>'status', 'jumlah_tidak_valid', '0,994 -> 0,99 ditolak');
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 0, 'x')->>'status', 'jumlah_tidak_valid', '0 ditolak');
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', -5, 'x')->>'status', 'jumlah_tidak_valid', 'negatif ditolak');
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 'NaN'::numeric, 'x')->>'status', 'jumlah_tidak_valid', 'NaN ditolak');
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 50000.004, 'x')->>'status', 'ok', '50000,004 -> 50000,00 = jumlah bayar: boleh');
+    PERFORM pg_temp.tg_cek((SELECT status::text FROM payments WHERE id = p), 'refunded', 'yang valid berlaku');
+
+    p := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'hots', ARRAY[a]));
+    rid := (refund_ajukan(p, u, 'uji')->>'permintaan_id')::uuid;
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 50000.01, 'x')->>'status', 'jumlah_tidak_valid', 'di atas jumlah bayar ditolak');
+    PERFORM pg_temp.tg_cek((SELECT status::text || '/' || pg_temp.tp_n(p) FROM payments WHERE id = p), 'berhasil/1', 'penolakan tidak mengubah payment/akses');
+    PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 1234.567, 'x')->>'status', 'ok', 'pecahan dibulatkan lalu disetujui');
+    PERFORM pg_temp.tg_cek((SELECT jumlah_dana::text FROM permintaan_refund WHERE id = rid), '1234.57', 'jumlah tersimpan dibulatkan 2 desimal');
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P16: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= P17: anomali yang teratasi ditutup sistem; yang butuh keputusan manusia tidak =======================
+DO $$
+DECLARE u UUID; a UUID; p UUID; q UUID; r JSONB;
+BEGIN
+  -- skenario: P17 fulfillment_gagal tertutup otomatis setelah fulfillment berhasil; bayar_ganda tetap terbuka; nominal_beda hanya ditutup bila payment berhasil
+  BEGIN
+    u := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P17a');
+    p := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', '{"cakupan": "subtes", "tingkat": "reguler"}'::jsonb);
+    PERFORM pg_temp.tg_cek(latihan_fulfill_pembayaran(p)->>'status', 'snapshot_tidak_valid', 'snapshot rusak');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p, 'fulfillment_gagal'), '1', 'anomali fulfillment_gagal terbuka');
+    PERFORM catat_pembayaran_anomali(p, 'bayar_ganda', 'dicatat manual untuk uji');
+    PERFORM catat_pembayaran_anomali(p, 'promo_melebihi_batas', 'uji');
+    PERFORM catat_pembayaran_anomali(p, 'lunas_setelah_refund', 'uji');
+
+    UPDATE payments SET item_snapshot = pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]) WHERE id = p;
+    r := latihan_fulfill_pembayaran(p);
+    PERFORM pg_temp.tg_cek(r->>'status', 'ok', 'fulfillment ulang berhasil');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p, 'fulfillment_gagal'), '0', 'fulfillment_gagal ditutup');
+    PERFORM pg_temp.tg_cek((SELECT (selesai_oleh IS NULL)::text || '/' || (selesai_pada IS NOT NULL)::text FROM pembayaran_anomali
+                            WHERE payment_id = p AND jenis = 'fulfillment_gagal'), 'true/true', 'ditutup sistem');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p, 'bayar_ganda') || pg_temp.tp_anomali(p, 'promo_melebihi_batas') || pg_temp.tp_anomali(p, 'lunas_setelah_refund'),
+                           '111', 'jenis yang butuh keputusan manusia tidak ditutup');
+    PERFORM pg_temp.tg_cek(latihan_fulfill_pembayaran(p)->>'status', 'ok', 'fulfillment ketiga idempoten');
+    PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p, 'bayar_ganda'), '1', 'bayar_ganda tetap terbuka');
+
+    -- pembantu: hanya dua jenis, hanya payment berhasil
+    PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(p, 'bayar_ganda')->>'status', 'input_tidak_valid', 'bayar_ganda ditolak pembantu');
+    PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(p, 'lunas_setelah_refund')->>'status', 'input_tidak_valid', 'lunas_setelah_refund ditolak pembantu');
+    PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(NULL, 'nominal_beda')->>'status', 'input_tidak_valid', 'payment kosong');
+    q := pg_temp.tp_bayar(u, 'kelas', gen_random_uuid(), 'menunggu');
+    PERFORM catat_pembayaran_anomali(q, 'nominal_beda', 'uji');
+    PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(q, 'nominal_beda')->>'ditutup', '0', 'nominal_beda belum ditutup selagi payment menunggu');
+    UPDATE payments SET status = 'berhasil' WHERE id = q;
+    PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(q, 'nominal_beda')->>'ditutup', '1', 'nominal_beda ditutup saat payment berhasil');
+    PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(q, 'nominal_beda')->>'ditutup', '0', 'idempoten');
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P17: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;

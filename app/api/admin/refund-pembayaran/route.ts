@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     }
     const jumlah = body.jumlahDana;
     if (!(JENIS_SAH as readonly unknown[]).includes(body.jenis)) return galat("Pilih jenis refund.", 400);
-    if (typeof jumlah !== "number" || !Number.isFinite(jumlah) || jumlah <= 0 || jumlah > 1_000_000_000) {
+    if (typeof jumlah !== "number" || !Number.isFinite(jumlah) || Math.round(jumlah * 100) / 100 < 1 || jumlah > 1_000_000_000) {
       return galat(PESAN_REFUND_ADMIN.jumlah_tidak_valid[0], 400);
     }
     return jalankan("refund_putuskan", {

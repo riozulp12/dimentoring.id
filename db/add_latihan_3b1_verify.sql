@@ -16,7 +16,7 @@ FROM pg_class c WHERE c.relname IN ('permintaan_refund', 'pembayaran_anomali', '
 UNION ALL
 SELECT 'fungsi ' || f, CASE WHEN (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                                   WHERE n.nspname = 'public' AND p.proname = f) = 1 THEN 'OK' ELSE 'KURANG/GANDA' END
-FROM unnest(ARRAY['catat_pembayaran_anomali', 'pembayaran_anomali_selesai', 'pakai_kode_promo', 'latihan_promo_berlaku',
+FROM unnest(ARRAY['catat_pembayaran_anomali', 'pembayaran_anomali_selesai', 'tutup_anomali_otomatis', 'pakai_kode_promo', 'latihan_promo_berlaku',
                   'latihan_fulfill_pembayaran', 'refund_ajukan', 'refund_putuskan', 'refund_tandai_selesai',
                   'enrollment_aktifkan_ulang', 'latihan_hapus_produk', 'latihan_sambungan', 'latihan_akhir_bonus',
                   'latihan_akhir_bonus_asli', 'latihan_anonimkan_akun']) AS f
@@ -25,7 +25,7 @@ SELECT 'EXECUTE tertutup ' || p.proname, CASE WHEN has_function_privilege('anon'
                                                    OR has_function_privilege('authenticated', p.oid, 'EXECUTE') THEN 'TERBUKA' ELSE 'OK' END
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public' AND p.proname IN ('latihan_fulfill_pembayaran', 'refund_ajukan', 'refund_putuskan', 'refund_tandai_selesai',
-                                             'pakai_kode_promo', 'catat_pembayaran_anomali', 'enrollment_aktifkan_ulang')
+                                             'pakai_kode_promo', 'catat_pembayaran_anomali', 'tutup_anomali_otomatis', 'enrollment_aktifkan_ulang')
 UNION ALL
 SELECT 'indeks ' || i, CASE WHEN to_regclass('public.' || i) IS NOT NULL THEN 'OK' ELSE 'KURANG' END
 FROM unnest(ARRAY['uq_permintaan_refund_aktif', 'uq_pembayaran_anomali_terbuka', 'uq_latihan_akses_payment_subtes']) AS i

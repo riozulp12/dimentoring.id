@@ -214,6 +214,18 @@ async function tambahPemakaianPromoCaraLama(kodePromoId: string | null): Promise
   }
 }
 
+/** true = pendaftaran lama keluar karena refund; false = pendaftaran baru / bukan bekas refund; "tidak_tahu" = gagal membaca. */
+async function pendaftaranBekasRefund(payment: PaymentRow): Promise<boolean | "tidak_tahu"> {
+  const { data, error } = await supabaseServer
+    .from("enrollments")
+    .select("alasan_keluar")
+    .eq("user_id", payment.user_id)
+    .eq("kelas_id", payment.item_id)
+    .maybeSingle();
+  if (error) return "tidak_tahu";
+  return data?.alasan_keluar === "refund";
+}
+
 /** Langkah yang aman diulang — error apa pun dilempar sebagai PascaLunasError. */
 async function pastikanEnrollment(payment: PaymentRow): Promise<{
   subtesIds: string[];
@@ -221,15 +233,26 @@ async function pastikanEnrollment(payment: PaymentRow): Promise<{
   sesi: GenerateSesiResult | "tanpa_sesi";
 }> {
   // Beli ulang setelah refund: pendaftaran lama (alasan_keluar='refund') dijadikan aktif sepenuhnya SEBELUM upsert di bawah.
-  // RPC belum ada (migrasi belum jalan) = perilaku lama; galat lain = run gagal supaya dicoba ulang.
+  // RPC belum ada (migrasi belum jalan) = perilaku lama. Galat lain: untuk pendaftaran bekas refund run gagal supaya dicoba ulang
+  // (kalau dilanjutkan, siswa tampil "sudah keluar"); untuk pendaftaran BARU hanya dicatat (log + anomali) dan pembayaran diproses seperti dulu.
   const { error: ulangError } = await supabaseServer.rpc("enrollment_aktifkan_ulang", {
     p_user_id: payment.user_id,
     p_kelas_id: payment.item_id,
     p_payment_id: payment.id,
   });
   if (ulangError) {
-    if (!rpcTidakTersedia(ulangError)) throw new PascaLunasError("enrollment_aktifkan_ulang", ulangError);
-    console.warn("[fulfillPayment] RPC enrollment_aktifkan_ulang belum ada; memakai perilaku lama.");
+    if (rpcTidakTersedia(ulangError)) {
+      console.warn("[fulfillPayment] RPC enrollment_aktifkan_ulang belum ada; memakai perilaku lama.");
+    } else {
+      // Tidak bisa memastikan "bukan bekas refund" -> perlakukan sebagai bekas refund (gagal keras, aman untuk diulang).
+      if ((await pendaftaranBekasRefund(payment)) !== false) throw new PascaLunasError("enrollment_aktifkan_ulang", ulangError);
+      console.error(`[fulfillPayment] enrollment_aktifkan_ulang gagal (kode ${ulangError.code ?? "?"}) untuk pendaftaran baru; dilanjutkan.`);
+      await catatAnomaliPembayaran(
+        payment.id,
+        "fulfillment_gagal",
+        `Pengecekan beli-ulang-setelah-refund gagal (kode ${ulangError.code ?? "?"}); pendaftaran baru tetap diproses.`,
+      );
+    }
   }
 
   const { data: enrollment, error: enrollmentError } = await supabaseServer

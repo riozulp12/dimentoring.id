@@ -160,10 +160,25 @@ describe("jalankanPascaLunas: kelas (regresi)", () => {
     assert.deepEqual(fake.rpcLog[i].args, { p_user_id: SISWA, p_kelas_id: KELAS, p_payment_id: PAY });
   });
 
-  it("enrollment_aktifkan_ulang galat (bukan 'fungsi tak ada'): run gagal supaya dicoba ulang", async () => {
-    fake.rpcHandlers.enrollment_aktifkan_ulang = () => ({ data: null, error: { message: "x", code: "XX000" } });
+  it("enrollment_aktifkan_ulang galat pada BEKAS REFUND: run gagal supaya dicoba ulang, pendaftaran tidak disentuh", async () => {
+    db.enrollments.push({ user_id: SISWA, kelas_id: KELAS, alasan_keluar: "refund" });
+    fake.rpcHandlers.enrollment_aktifkan_ulang = () => ({ data: null, error: { message: "x", code: "42501" } });
     await assert.rejects(fulfill.jalankanPascaLunas(bayarKelas(), { pertamaKali: true }), /enrollment_aktifkan_ulang/);
     assert.equal(fake.log.filter((l) => l.table === "enrollments").length, 0);
+    assert.deepEqual(anomaliDicatat(), []);
+  });
+
+  it("enrollment_aktifkan_ulang galat pada pendaftaran BARU: dicatat (anomali) dan DILANJUTKAN seperti dulu (upsert pendaftaran dicoba)", async () => {
+    fake.rpcHandlers.enrollment_aktifkan_ulang = () => ({ data: null, error: { message: "x", code: "42501" } });
+    await assert.rejects(fulfill.jalankanPascaLunas(bayarKelas(), { pertamaKali: true }), /upsert enrollments/); // tiruan: upsert tanpa balikan
+    assert.deepEqual(anomaliDicatat(), ["fulfillment_gagal"]);
+    assert.ok(rpcNama().includes("konversi_referral"));
+  });
+
+  it("enrollment_aktifkan_ulang galat dan status pendaftaran tidak terbaca: diperlakukan sebagai bekas refund (gagal keras)", async () => {
+    fake.rpcHandlers.enrollment_aktifkan_ulang = () => ({ data: null, error: { message: "x", code: "42501" } });
+    fake.gagal.add("enrollments");
+    await assert.rejects(fulfill.jalankanPascaLunas(bayarKelas(), { pertamaKali: true }), /enrollment_aktifkan_ulang/);
   });
 });
 
@@ -176,6 +191,15 @@ describe("anomali.ts", () => {
     assert.equal(anomali.jenisAnomaliLunasTerlambat("gagal", jam(25), sekarang), "lunas_setelah_kedaluwarsa");
     assert.equal(anomali.jenisAnomaliLunasTerlambat("menunggu", jam(1), sekarang), null);
     assert.equal(anomali.jenisAnomaliLunasTerlambat("berhasil", jam(1), sekarang), null);
+  });
+
+  it("tutupAnomaliOtomatis: hanya memanggil RPC-nya, diam bila fungsi SQL belum ada, tidak pernah melempar", async () => {
+    await anomali.tutupAnomaliOtomatis(PAY, "nominal_beda");
+    assert.deepEqual(fake.rpcLog.map((c) => [c.nama, c.args.p_jenis]), [["tutup_anomali_otomatis", "nominal_beda"]]);
+    fake.rpcHandlers.tutup_anomali_otomatis = () => {
+      throw new Error("putus");
+    };
+    await anomali.tutupAnomaliOtomatis(PAY, "fulfillment_gagal");
   });
 
   it("catatAnomaliPembayaran tidak pernah melempar, juga bila RPC melempar", async () => {
@@ -330,6 +354,8 @@ describe("POST /api/admin/refund-pembayaran (Admin)", () => {
       { ...setuju, permintaanId: "x" },
       { ...setuju, jenis: "bebas" },
       { ...setuju, jumlahDana: 0 },
+      { ...setuju, jumlahDana: 0.5 },
+      { ...setuju, jumlahDana: 0.994 },
       { ...setuju, jumlahDana: -5 },
       { ...setuju, jumlahDana: "90000" },
       { ...setuju, setujui: "ya" },

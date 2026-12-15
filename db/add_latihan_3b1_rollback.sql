@@ -29,6 +29,7 @@ DROP FUNCTION IF EXISTS refund_tandai_selesai(uuid, uuid, text);
 DROP FUNCTION IF EXISTS pakai_kode_promo(uuid, uuid);
 DROP FUNCTION IF EXISTS latihan_promo_berlaku(uuid, uuid);
 DROP FUNCTION IF EXISTS pembayaran_anomali_selesai(uuid, uuid, text);
+DROP FUNCTION IF EXISTS tutup_anomali_otomatis(uuid, text);
 DROP FUNCTION IF EXISTS catat_pembayaran_anomali(uuid, text, text);
 
 -- Versi lama (sebelum PR 3b-1).

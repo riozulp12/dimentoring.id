@@ -330,7 +330,11 @@ export default function RefundPembayaranClient({
               <Button variant="secondary" size="sm" disabled={sibuk} onClick={() => setDialog(null)}>
                 Batal
               </Button>
-              <Button type="submit" size="sm" disabled={sibuk || (dialog.tipe === "putuskan" && !setujui && catatan.trim() === "")}>
+              <Button type="submit" size="sm" disabled={
+                  sibuk ||
+                  (dialog.tipe === "putuskan" && !setujui && catatan.trim() === "") ||
+                  (dialog.tipe === "putuskan" && setujui && !(Math.round(Number(jumlah) * 100) / 100 >= 1))
+                }>
                 {sibuk ? "Menyimpan..." : "Simpan"}
               </Button>
             </div>

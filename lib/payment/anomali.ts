@@ -28,6 +28,21 @@ export async function catatAnomaliPembayaran(paymentId: string, jenis: JenisAnom
 }
 
 /**
+ * Tutup otomatis (oleh sistem) anomali yang teratasi dengan sendirinya. Hanya 'nominal_beda' dan 'fulfillment_gagal' yang diizinkan
+ * oleh SQL (tutup_anomali_otomatis); jenis lain butuh keputusan manusia. Tidak pernah melempar; fungsi SQL belum ada = diam.
+ */
+export async function tutupAnomaliOtomatis(paymentId: string, jenis: "nominal_beda" | "fulfillment_gagal"): Promise<void> {
+  try {
+    const { error } = await supabaseServer.rpc("tutup_anomali_otomatis", { p_payment_id: paymentId, p_jenis: jenis });
+    if (error && error.code !== "PGRST202" && error.code !== "42883") {
+      console.error(`[anomali] tutup ${jenis} untuk payment ${paymentId} gagal (kode ${error.code ?? "?"}).`);
+    }
+  } catch (error) {
+    console.error(`[anomali] tutup ${jenis} untuk payment ${paymentId} gagal:`, (error as Error).message);
+  }
+}
+
+/**
  * Jenis anomali untuk pembayaran yang SUDAH berstatus final di sisi kita padahal gateway melaporkan lunas.
  * 'gagal' yang sudah lewat masa berlaku tagihan = kedaluwarsa. null = bukan anomali (mis. masih 'menunggu').
  */

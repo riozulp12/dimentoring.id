@@ -7170,6 +7170,30 @@ BEGIN
     RETURN jsonb_build_object('status', 'ok', 'anomali_id', v_id);
 END $$;
 
+-- Penutupan OTOMATIS oleh sistem, hanya untuk dua jenis yang selesai dengan sendirinya (masalahnya hilang): 'fulfillment_gagal' (akses
+-- akhirnya diberikan) dan 'nominal_beda' (pembayaran akhirnya lunas dengan nominal cocok). Hanya bila payment 'berhasil'. Jenis lain
+-- (bayar_ganda, lunas_setelah_refund, promo_melebihi_batas, ...) butuh keputusan manusia dan DITOLAK di sini. selesai_oleh NULL = sistem.
+CREATE OR REPLACE FUNCTION tutup_anomali_otomatis(p_payment_id UUID, p_jenis TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_n INT;
+BEGIN
+    IF p_payment_id IS NULL OR p_jenis IS NULL OR p_jenis NOT IN ('fulfillment_gagal', 'nominal_beda') THEN
+        RETURN jsonb_build_object('status', 'input_tidak_valid');
+    END IF;
+    UPDATE pembayaran_anomali a
+    SET selesai_pada = clock_timestamp(), selesai_oleh = NULL,
+        catatan_selesai = 'Ditutup otomatis oleh sistem: masalahnya sudah teratasi.'
+    WHERE a.payment_id = p_payment_id AND a.jenis = p_jenis AND a.selesai_pada IS NULL
+      AND EXISTS (SELECT 1 FROM payments p WHERE p.id = p_payment_id AND p.status::text = 'berhasil');
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN jsonb_build_object('status', 'ok', 'ditutup', v_n);
+END $$;
+
 CREATE OR REPLACE FUNCTION pembayaran_anomali_selesai(p_anomali_id UUID, p_oleh UUID, p_catatan TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -7397,6 +7421,10 @@ BEGIN
             CASE WHEN v_lewat_semua THEN 'semua subtes' ELSE cardinality(v_lewat)::text || ' subtes' END ||
             ' (' || v_tingkat || '). Tidak ada akses ganda dibuat. Pertimbangkan refund dana penuh untuk pembayaran ini.');
     END IF;
+    -- Fulfillment berhasil (akses baru atau sudah ada): anomali 'fulfillment_gagal' yang terbuka untuk payment ini sudah teratasi.
+    IF cardinality(v_beri) + v_ada > 0 THEN
+        PERFORM tutup_anomali_otomatis(p_payment_id, 'fulfillment_gagal');
+    END IF;
     RETURN jsonb_build_object('status', 'ok', 'diberikan', cardinality(v_beri), 'sudah_ada', v_ada,
                               'dilewati', cardinality(v_lewat) + CASE WHEN v_lewat_semua THEN 1 ELSE 0 END, 'grup_id', v_grup);
 END $$;
@@ -7456,6 +7484,10 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_pid UUID;
+    v_user UUID;
+    v_lain UUID;
+    v_r JSONB;
+    v_hidup JSONB := '[]'::jsonb;
     v_pay payments;
     v_req permintaan_refund;
     v_cat TEXT;
@@ -7471,6 +7503,10 @@ BEGIN
     IF NOT FOUND THEN
         RETURN jsonb_build_object('status', 'tidak_ditemukan');
     END IF;
+    SELECT r.user_id INTO v_user FROM permintaan_refund r WHERE r.id = p_permintaan_id;
+    -- Urutan kunci sama dengan latihan_fulfill_pembayaran (kunci user dulu, baru baris payments), karena persetujuan paket menjalankan
+    -- fulfillment untuk payment lain milik user ini; tanpa ini dua persetujuan serempak bisa saling menunggu.
+    PERFORM pg_advisory_xact_lock(hashtextextended('latihan:akses:' || v_user::text, 0));
     PERFORM pg_advisory_xact_lock(hashtextextended('refund:' || v_pid::text, 0));
     SELECT * INTO v_pay FROM payments WHERE id = v_pid FOR UPDATE;
     SELECT * INTO v_req FROM permintaan_refund WHERE id = p_permintaan_id FOR UPDATE;
@@ -7501,7 +7537,7 @@ BEGIN
     IF p_jenis IS NULL OR p_jenis NOT IN ('kesalahan_kami', 'lainnya') THEN
         RETURN jsonb_build_object('status', 'input_tidak_valid');
     END IF;
-    IF p_jumlah_dana IS NULL OR p_jumlah_dana <= 0 OR p_jumlah_dana > v_pay.jumlah THEN
+    IF p_jumlah_dana IS NULL OR round(p_jumlah_dana, 2) < 1 OR round(p_jumlah_dana, 2) > v_pay.jumlah THEN
         RETURN jsonb_build_object('status', 'jumlah_tidak_valid');
     END IF;
 
@@ -7516,18 +7552,41 @@ BEGIN
             WHERE payment_id = v_pid AND dicabut_pada IS NULL
             RETURNING id)
         SELECT coalesce(array_agg(id), ARRAY[]::UUID[]) INTO v_dicabut FROM dicabut;
+
+        -- Bayar ganda lalu refund pembayaran PERTAMA: pembayaran lain milik siswa ini yang tadinya dilewati (anomali 'bayar_ganda' terbuka)
+        -- dijalankan fulfillment-nya SEKARANG, supaya siswa tidak kehilangan akses. Dilewati: payment yang punya permintaan refund aktif
+        -- (diajukan/disetujui) dan yang sudah refunded/belum lunas. Anomali ditutup hanya bila TIDAK ada subtes yang masih dilewati.
+        FOR v_lain IN
+            SELECT q.id FROM payments q
+            WHERE q.user_id = v_req.user_id AND q.id <> v_pid AND q.item_type::text = 'paket_latihan' AND q.status::text = 'berhasil'
+              AND EXISTS (SELECT 1 FROM pembayaran_anomali a
+                          WHERE a.payment_id = q.id AND a.jenis = 'bayar_ganda' AND a.selesai_pada IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM permintaan_refund x
+                              WHERE x.payment_id = q.id AND x.status IN ('diajukan', 'disetujui'))
+            ORDER BY q.tanggal_lunas NULLS LAST, q.id
+        LOOP
+            v_r := latihan_fulfill_pembayaran(v_lain);
+            IF v_r->>'status' = 'ok' AND coalesce((v_r->>'dilewati')::int, 1) = 0
+               AND coalesce((v_r->>'diberikan')::int, 0) + coalesce((v_r->>'sudah_ada')::int, 0) > 0 THEN
+                UPDATE pembayaran_anomali a
+                SET selesai_pada = clock_timestamp(), selesai_oleh = NULL,
+                    catatan_selesai = 'Ditutup otomatis oleh sistem: akses diberikan setelah pembayaran lain di-refund.'
+                WHERE a.payment_id = v_lain AND a.jenis = 'bayar_ganda' AND a.selesai_pada IS NULL;
+                v_hidup := v_hidup || to_jsonb(v_lain);
+            END IF;
+        END LOOP;
     END IF;
 
     UPDATE permintaan_refund
-    SET status = 'disetujui', jenis_refund = p_jenis, jumlah_dana = p_jumlah_dana, alasan_admin = v_cat,
+    SET status = 'disetujui', jenis_refund = p_jenis, jumlah_dana = round(p_jumlah_dana, 2), alasan_admin = v_cat,
         eksekusi_manual_diperlukan = (v_req.item_type = 'kelas'), diputuskan_oleh = p_oleh, diputuskan_pada = clock_timestamp()
     WHERE id = p_permintaan_id;
     INSERT INTO log_paket_latihan (oleh, aksi, nilai_baru)
     VALUES (p_oleh, 'refund_disetujui', jsonb_build_object('user_id', v_req.user_id, 'payment_id', v_pid,
-            'permintaan_id', p_permintaan_id, 'item_type', v_req.item_type, 'jenis_refund', p_jenis, 'jumlah_dana', p_jumlah_dana,
-            'akses_dicabut', to_jsonb(coalesce(v_dicabut, ARRAY[]::UUID[])), 'alasan', v_cat));
+            'permintaan_id', p_permintaan_id, 'item_type', v_req.item_type, 'jenis_refund', p_jenis, 'jumlah_dana', round(p_jumlah_dana, 2),
+            'akses_dicabut', to_jsonb(coalesce(v_dicabut, ARRAY[]::UUID[])), 'payment_dihidupkan_ulang', v_hidup, 'alasan', v_cat));
     RETURN jsonb_build_object('status', 'ok', 'hasil', 'disetujui', 'permintaan_id', p_permintaan_id,
-                              'akses_dicabut', cardinality(coalesce(v_dicabut, ARRAY[]::UUID[])),
+                              'akses_dicabut', cardinality(coalesce(v_dicabut, ARRAY[]::UUID[])), 'payment_dihidupkan_ulang', v_hidup,
                               'eksekusi_manual_diperlukan', v_req.item_type = 'kelas');
 END $$;
 
@@ -7858,7 +7917,7 @@ BEGIN
     FOR f IN
         SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.proname IN (
-            'catat_pembayaran_anomali', 'pembayaran_anomali_selesai', 'pakai_kode_promo', 'latihan_promo_berlaku',
+            'catat_pembayaran_anomali', 'pembayaran_anomali_selesai', 'tutup_anomali_otomatis', 'pakai_kode_promo', 'latihan_promo_berlaku',
             'latihan_fulfill_pembayaran', 'refund_ajukan', 'refund_putuskan', 'refund_tandai_selesai',
             'latihan_hapus_produk', 'enrollment_aktifkan_ulang', 'latihan_sambungan', 'latihan_akhir_bonus',
             'latihan_akhir_bonus_asli', 'latihan_anonimkan_akun')

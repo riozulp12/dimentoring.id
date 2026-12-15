@@ -60,7 +60,7 @@ export const PESAN_REFUND_ADMIN: Record<string, [string, number]> = {
   tidak_ditemukan: ["Data tidak ditemukan.", 404],
   alasan_wajib: ["Alasan penolakan wajib diisi.", 400],
   input_tidak_valid: ["Isian tidak valid.", 400],
-  jumlah_tidak_valid: ["Jumlah dana harus lebih dari 0 dan tidak lebih dari jumlah pembayaran.", 400],
+  jumlah_tidak_valid: ["Jumlah dana minimal Rp1 dan tidak boleh lebih dari jumlah pembayaran.", 400],
   status_pembayaran_tidak_valid: ["Status pembayaran tidak memungkinkan keputusan ini.", 409],
   sudah_disetujui: ["Permintaan ini sudah disetujui.", 409],
   sudah_ditolak: ["Permintaan ini sudah ditolak.", 409],

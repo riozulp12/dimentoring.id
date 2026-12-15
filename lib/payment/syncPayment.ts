@@ -3,7 +3,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { getPaymentProvider } from "@/lib/payment/provider";
 import { checkAmount, decideRecheckAction, type MayarStatus } from "@/lib/payment/mayarLogic";
 import { tandaiLunasDanProses } from "@/lib/payment/fulfillPayment";
-import { catatAnomaliPembayaran, jenisAnomaliLunasTerlambat } from "@/lib/payment/anomali";
+import { catatAnomaliPembayaran, jenisAnomaliLunasTerlambat, tutupAnomaliOtomatis } from "@/lib/payment/anomali";
 
 /**
  * Cocokkan satu baris payments dengan status ASLI di gateway (GET ke API,
@@ -65,8 +65,11 @@ export async function syncPaymentDariGateway(
     }
 
     const outcome = await tandaiLunasDanProses(payment.id, { metode: gateway.metode });
-    if (outcome === "diproses") return { ...base, outcome: "lunas_diproses" };
-    if (outcome === "sudah_lunas") return { ...base, outcome: "sudah_lunas" };
+    if (outcome === "diproses" || outcome === "sudah_lunas") {
+      // Nominal akhirnya cocok dan payment lunas: anomali 'nominal_beda' (kalau pernah dicatat) sudah teratasi.
+      await tutupAnomaliOtomatis(payment.id, "nominal_beda");
+      return { ...base, outcome: outcome === "diproses" ? "lunas_diproses" : "sudah_lunas" };
+    }
     console.error(`[syncPayment] gateway paid tapi payment order ${payment.order_id} tidak 'menunggu' — cek manual.`);
     await catatAnomaliLunasTerlambat(payment);
     return { ...base, outcome: "bukan_menunggu" };
