@@ -1,0 +1,11 @@
+-- Migration PR 3b-1 (BAGIAN 1 dari 2): nilai enum payment_item_type baru 'paket_latihan'.
+-- Keputusan Rio 15 Des 2026: Paket Latihan memakai item_type sendiri, bukan 'lainnya'.
+--
+-- WAJIB DIJALANKAN LEBIH DULU dan HARUS ter-COMMIT sebelum db/add_latihan_3b1.sql: PostgreSQL tidak membolehkan nilai
+-- enum yang baru ditambahkan dipakai di transaksi yang sama. Karena itu file ini TIDAK memakai BEGIN/ROLLBACK (satu
+-- pernyataan, otomatis commit). Nilai enum tidak bisa dihapus lagi: ini satu-satunya bagian PR 3b-1 yang tidak bisa
+-- dibatalkan, dan tidak berbahaya (tidak ada baris yang memakainya; kode lama tidak pernah menulisnya).
+-- Idempoten: aman dijalankan berulang. Kompatibel mundur: kode lama (kelas) tidak terpengaruh.
+--
+-- Urutan rilis: (1) file ini, COMMIT; (2) db/add_latihan_3b1.sql; (3) deploy kode.
+ALTER TYPE payment_item_type ADD VALUE IF NOT EXISTS 'paket_latihan';
