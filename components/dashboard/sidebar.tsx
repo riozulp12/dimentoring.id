@@ -3,7 +3,6 @@
 import { useState, type ComponentType } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Inter } from "next/font/google";
 import Logo from "@/components/ui/Logo";
 import LogoutConfirmModal from "@/components/shared/LogoutConfirmModal";
 import LencanaSegera from "@/components/ui/LencanaSegera";
@@ -28,8 +27,6 @@ import {
   type SidebarIconKey,
   type SidebarRole,
 } from "./sidebarMenuConfig";
-
-const inter = Inter({ subsets: ["latin"], weight: ["400", "600"] });
 
 const ICONS: Record<SidebarIconKey, ComponentType<{ className?: string }>> = {
   dashboard: DashboardIcon,
@@ -166,7 +163,7 @@ export default function Sidebar({
       />
 
       <aside
-        className={`${inter.className} fixed inset-y-0 left-0 z-50 flex h-screen w-64 shrink-0 flex-col items-center gap-6 bg-white px-4 py-6 shadow-[1px_2px_4px_rgba(0,0,0,0.1)] transition-[transform,width] duration-200 ease-in-out lg:translate-x-0 ${
+        className={`font-inter fixed inset-y-0 left-0 z-50 flex h-screen w-64 shrink-0 flex-col items-center gap-6 bg-white px-4 py-6 shadow-[1px_2px_4px_rgba(0,0,0,0.1)] transition-[transform,width] duration-200 ease-in-out lg:translate-x-0 ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         } ${collapsed ? "lg:w-20" : "lg:w-64"}`}
       >

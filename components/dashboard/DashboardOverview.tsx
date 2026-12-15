@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Inter } from "next/font/google";
 import {
   HREF_KELAS_SISWA,
   HREF_REFERRAL_SISWA,
@@ -13,8 +12,6 @@ import KartuLatihan from "@/components/latihan/KartuLatihan";
 import KartuHasilSnbt from "@/components/dashboard/KartuHasilSnbt";
 import type { HasilSnbtTerakhir } from "@/lib/dashboard/getSiswaDashboardData";
 import type { DataKartuLatihan } from "@/lib/latihan/halaman";
-
-const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
 // Server Component ini sengaja tidak import Button (client component, punya
 // onClick) supaya tidak perlu jadi "use client" cuma buat 2 CTA link — style
@@ -234,7 +231,7 @@ export default function DashboardOverview({
 }: DashboardOverviewProps) {
   return (
     <div
-      className={`${inter.className} mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:gap-10 lg:p-10`}
+      className={`font-inter mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:gap-10 lg:p-10`}
     >
       <div className="flex flex-col gap-1 sm:gap-2">
         <h1 className="text-2xl font-bold tracking-[-0.02em] text-black sm:text-3xl">

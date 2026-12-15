@@ -1,9 +1,6 @@
 "use client";
 
-import { Inter } from "next/font/google";
 import AccountMenu, { type AccountMenuItem } from "./AccountMenu";
-
-const inter = Inter({ subsets: ["latin"], weight: ["400", "600"] });
 
 type HeaderProps = {
   title: string;
@@ -33,7 +30,7 @@ export default function Header({
 }: HeaderProps) {
   return (
     <header
-      className={`${inter.className} fixed inset-x-0 top-0 z-30 flex h-[var(--tinggi-navbar)] items-center justify-between bg-white px-4 shadow-[1px_2px_4px_rgba(0,0,0,0.1)] transition-[left] duration-200 sm:px-5 ${collapsed ? "lg:left-20" : "lg:left-64"}`}
+      className={`font-inter fixed inset-x-0 top-0 z-30 flex h-[var(--tinggi-navbar)] items-center justify-between bg-white px-4 shadow-[1px_2px_4px_rgba(0,0,0,0.1)] transition-[left] duration-200 sm:px-5 ${collapsed ? "lg:left-20" : "lg:left-64"}`}
     >
       <div className="flex items-center gap-3">
         <button
