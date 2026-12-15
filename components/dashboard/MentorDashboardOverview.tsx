@@ -1,14 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Inter } from "next/font/google";
 import type { MentorKelasSiswaProgress, MentorKelasTerdaftar, MentorStats } from "@/lib/mentor/dashboardData";
 import type { BeasiswaEventItem } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { formatJadwal } from "@/lib/shared/formatJadwal";
 import { HREF_KELAS_SAYA_MENTOR, HREF_SISWA_BINAAN, hrefEvent, hrefKelasMentor } from "@/lib/shared/dashboardLinks";
 import BarisKlik from "@/components/dashboard/BarisKlik";
 import IsiBarisDuaKolom from "@/components/dashboard/IsiBarisDuaKolom";
-
-const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
 /**
  * Dashboard Mentor — PRD Bagian 7.5.1/7.7 (revisi) & Bagian 8 BR-27.
@@ -107,7 +104,7 @@ export default function MentorDashboardOverview({
 }: MentorDashboardOverviewProps) {
   return (
     <div
-      className={`${inter.className} mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:gap-10 lg:p-10`}
+      className={`font-inter mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:gap-10 lg:p-10`}
     >
       <div className="flex flex-col gap-1 sm:gap-2">
         <h1 className="text-2xl font-bold tracking-[-0.02em] text-black sm:text-3xl">
