@@ -5,10 +5,12 @@ import {
   notifyPembayaranBerhasil,
   notifyMentorsSiswaBaruDaftar,
   notifyMentorOfflineSiswaBaruDaftar,
+  notifyAksesLatihanAktif,
 } from "@/lib/notifikasi/notify";
 import { formatJadwalRingkas } from "@/lib/shared/formatJadwal";
 import { generateSesiKelasUntukEnrollment, type GenerateSesiResult } from "@/lib/absensi/generateSesiKelas";
 import { kabariSiswaPembayaranBerhasil } from "@/lib/notifikasi/pembayaranBerhasil";
+import { catatAnomaliPembayaran } from "@/lib/payment/anomali";
 
 /**
  * Alur pasca-lunas BERSAMA — PRD Bagian 8 BR-19 (status cuma berubah lewat
@@ -21,6 +23,9 @@ import { kabariSiswaPembayaranBerhasil } from "@/lib/notifikasi/pembayaranBerhas
  * aman diulang, jadi dijalankan lagi tiap ada notifikasi untuk payment yang
  * sudah 'berhasil' — kalau run sebelumnya gagal di tengah (HTTP 500 -> Mayar
  * kirim ulang), run berikutnya melengkapinya tanpa membuat data ganda.
+ *
+ * item_type 'paket_latihan' (db/add_latihan_3b1.sql): akses dibuat oleh RPC latihan_fulfill_pembayaran dari SNAPSHOT pembelian
+ * (satu transaksi, idempoten per payment+subtes). Referral SENGAJA dilewati (hanya pembayaran kelas yang memicu referral).
  */
 
 const PAYMENT_COLUMNS =
@@ -77,9 +82,15 @@ export async function tandaiLunasDanProses(paymentId: string, opts: { metode: st
  * Dipakai juga webhook Midtrans lama (yang punya kunci idempotensinya sendiri).
  */
 export async function jalankanPascaLunas(payment: PaymentRow, opts: { pertamaKali: boolean }): Promise<void> {
+  if (payment.item_type === "paket_latihan") {
+    // Pemakaian promo idempoten per payment di database, jadi aman di setiap run (run ulang melengkapi yang gagal).
+    await pakaiKodePromoPaket(payment);
+    await berikanAksesPaketLatihan(payment);
+    return; // TANPA referral: dilewati secara eksplisit.
+  }
   if (opts.pertamaKali) {
     // Sekali jalan & tidak bergantung pada enrollment — gagal di sini cukup di-log.
-    await tambahPemakaianPromo(payment.kode_promo_id as string | null);
+    await pakaiKodePromoKelas(payment);
   }
   // Idempoten di database, jadi ikut diulang saat pembayaran diproses ulang.
   await convertReferralOnPayment(payment.id);
@@ -115,7 +126,74 @@ export async function jalankanPascaLunas(payment: PaymentRow, opts: { pertamaKal
   }
 }
 
-async function tambahPemakaianPromo(kodePromoId: string | null): Promise<void> {
+/** Status pakai_kode_promo yang berarti "sudah ditangani di database"; selain ini (fungsi belum ada/tak dikenal) kelas memakai cara lama. */
+const STATUS_PROMO_SELESAI = ["dihitung", "sudah_dihitung", "melebihi_batas", "tanpa_promo"];
+
+/** Fungsi SQL belum ada (migrasi belum dijalankan): kode lama tetap harus berjalan. */
+function rpcTidakTersedia(error: { code?: string } | null): boolean {
+  return error?.code === "PGRST202" || error?.code === "42883";
+}
+
+/**
+ * Kelas: hitung lewat RPC atomik pakai_kode_promo (satu UPDATE bersyarat, idempoten per payment). Pembayaran tidak boleh gagal
+ * gara-gara promo: bila RPC tidak bisa dipakai, jatuh ke cara lama (baca lalu tulis) seperti sebelum PR 3b-1.
+ */
+async function pakaiKodePromoKelas(payment: PaymentRow): Promise<void> {
+  const kodePromoId = (payment.kode_promo_id as string | null) ?? null;
+  if (!kodePromoId) return;
+  try {
+    const { data, error } = await supabaseServer.rpc("pakai_kode_promo", { p_kode_promo_id: kodePromoId, p_payment_id: payment.id });
+    const status = (data as { status?: string } | null)?.status ?? "";
+    if (!error && STATUS_PROMO_SELESAI.includes(status)) {
+      if (status === "melebihi_batas") console.warn(`[fulfillPayment] kuota promo penuh saat payment ${payment.id} lunas; kelas tetap diberikan.`);
+      return;
+    }
+    console.warn(`[fulfillPayment] RPC pakai_kode_promo tidak bisa dipakai (${error ? `kode ${error.code ?? "?"}` : `status ${status || "kosong"}`}); memakai cara lama.`);
+  } catch (error) {
+    console.warn("[fulfillPayment] RPC pakai_kode_promo gagal; memakai cara lama:", (error as Error).message);
+  }
+  await tambahPemakaianPromoCaraLama(kodePromoId);
+}
+
+/** Paket Latihan: promo wajib lewat RPC atomik; galat = run gagal supaya webhook dikirim ulang (idempoten). */
+async function pakaiKodePromoPaket(payment: PaymentRow): Promise<void> {
+  const kodePromoId = (payment.kode_promo_id as string | null) ?? null;
+  if (!kodePromoId) return;
+  const { data, error } = await supabaseServer.rpc("pakai_kode_promo", { p_kode_promo_id: kodePromoId, p_payment_id: payment.id });
+  const status = (data as { status?: string } | null)?.status ?? "";
+  if (error || !STATUS_PROMO_SELESAI.includes(status)) {
+    await catatAnomaliPembayaran(payment.id, "fulfillment_gagal", "Pemakaian kode promo gagal dicatat; akan dicoba lagi saat webhook dikirim ulang.");
+    throw new PascaLunasError("pakai_kode_promo", error);
+  }
+}
+
+/**
+ * Akses Paket Latihan dari snapshot pembelian. 'refunded' (lunas terlambat setelah refund) TIDAK menghidupkan akses dan
+ * bukan galat yang bisa diulang (anomali sudah dicatat di SQL). Selain 'ok', run gagal -> HTTP 500 + anomali.
+ */
+async function berikanAksesPaketLatihan(payment: PaymentRow): Promise<void> {
+  const { data, error } = await supabaseServer.rpc("latihan_fulfill_pembayaran", { p_payment_id: payment.id });
+  const hasil = (data ?? null) as { status?: string; diberikan?: number } | null;
+  if (error || !hasil?.status) {
+    await catatAnomaliPembayaran(payment.id, "fulfillment_gagal", "Akses Paket Latihan gagal diberikan; webhook akan dikirim ulang.");
+    throw new PascaLunasError("latihan_fulfill_pembayaran", error);
+  }
+  if (hasil.status === "refunded") {
+    console.warn(`[fulfillPayment] payment ${payment.id} sudah refunded; akses paket tidak diberikan.`);
+    return;
+  }
+  if (hasil.status !== "ok") {
+    // snapshot_tidak_valid sudah dicatat sebagai anomali oleh SQL; status lain (tidak lazim) dicatat di sini.
+    if (hasil.status !== "snapshot_tidak_valid") {
+      await catatAnomaliPembayaran(payment.id, "fulfillment_gagal", `Fulfillment Paket Latihan berstatus '${hasil.status}'.`);
+    }
+    throw new PascaLunasError(`latihan_fulfill_pembayaran (${hasil.status})`, null);
+  }
+  // Pemberitahuan singkat "akses aktif" hanya saat akses benar-benar baru dibuat (bukan run ulang).
+  if ((hasil.diberikan ?? 0) > 0) await notifyAksesLatihanAktif(payment.user_id);
+}
+
+async function tambahPemakaianPromoCaraLama(kodePromoId: string | null): Promise<void> {
   if (!kodePromoId) return;
   const { data: promo, error: fetchError } = await supabaseServer
     .from("kode_promo")
@@ -136,12 +214,47 @@ async function tambahPemakaianPromo(kodePromoId: string | null): Promise<void> {
   }
 }
 
+/** true = pendaftaran lama keluar karena refund; false = pendaftaran baru / bukan bekas refund; "tidak_tahu" = gagal membaca. */
+async function pendaftaranBekasRefund(payment: PaymentRow): Promise<boolean | "tidak_tahu"> {
+  const { data, error } = await supabaseServer
+    .from("enrollments")
+    .select("alasan_keluar")
+    .eq("user_id", payment.user_id)
+    .eq("kelas_id", payment.item_id)
+    .maybeSingle();
+  if (error) return "tidak_tahu";
+  return data?.alasan_keluar === "refund";
+}
+
 /** Langkah yang aman diulang — error apa pun dilempar sebagai PascaLunasError. */
 async function pastikanEnrollment(payment: PaymentRow): Promise<{
   subtesIds: string[];
   kelas: Record<string, unknown> | null;
   sesi: GenerateSesiResult | "tanpa_sesi";
 }> {
+  // Beli ulang setelah refund: pendaftaran lama (alasan_keluar='refund') dijadikan aktif sepenuhnya SEBELUM upsert di bawah.
+  // RPC belum ada (migrasi belum jalan) = perilaku lama. Galat lain: untuk pendaftaran bekas refund run gagal supaya dicoba ulang
+  // (kalau dilanjutkan, siswa tampil "sudah keluar"); untuk pendaftaran BARU hanya dicatat (log + anomali) dan pembayaran diproses seperti dulu.
+  const { error: ulangError } = await supabaseServer.rpc("enrollment_aktifkan_ulang", {
+    p_user_id: payment.user_id,
+    p_kelas_id: payment.item_id,
+    p_payment_id: payment.id,
+  });
+  if (ulangError) {
+    if (rpcTidakTersedia(ulangError)) {
+      console.warn("[fulfillPayment] RPC enrollment_aktifkan_ulang belum ada; memakai perilaku lama.");
+    } else {
+      // Tidak bisa memastikan "bukan bekas refund" -> perlakukan sebagai bekas refund (gagal keras, aman untuk diulang).
+      if ((await pendaftaranBekasRefund(payment)) !== false) throw new PascaLunasError("enrollment_aktifkan_ulang", ulangError);
+      console.error(`[fulfillPayment] enrollment_aktifkan_ulang gagal (kode ${ulangError.code ?? "?"}) untuk pendaftaran baru; dilanjutkan.`);
+      await catatAnomaliPembayaran(
+        payment.id,
+        "fulfillment_gagal",
+        `Pengecekan beli-ulang-setelah-refund gagal (kode ${ulangError.code ?? "?"}); pendaftaran baru tetap diproses.`,
+      );
+    }
+  }
+
   const { data: enrollment, error: enrollmentError } = await supabaseServer
     .from("enrollments")
     .upsert(

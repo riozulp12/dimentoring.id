@@ -19,14 +19,14 @@ declare global {
 /** Awal path (segmen pertama) yang tidak boleh dikirim ke Pixel. */
 const PREFIX_PRIVAT = [
   // area login
-  "dashboard", "pengaturan", "profil", "checkout", "payment-status", "referral",
+  "dashboard", "pengaturan", "profil", "checkout", "payment-status", "pembayaran", "referral",
   // mentor
   "honor", "kelas-saya", "review-konten", "siswa-binaan", "studio-soal",
   // admin
   "analytics", "approval-mentor", "bank-soal", "kelola-assessment", "kelola-kelas", "kelola-konten",
   "kelola-paket-latihan",
   "impor-soal", "kode-promo", "leads", "manajemen-siswa", "penugasan-studio-soal", "riwayat-transaksi",
-  "referral-tinjauan", "sesi-review", "undang-admin",
+  "referral-tinjauan", "refund-pembayaran", "sesi-review", "undang-admin",
   // auth & API
   "login", "daftar", "daftar-admin", "forgot-password", "lengkapi-profil", "reset-password",
   "verifikasi", "auth", "api", "r",
