@@ -64,6 +64,7 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
         { icon: "kelas", label: "Kelas Saya", href: "/kelas" },
         { icon: "assessment", label: "Latihan Soal", href: "/latihan-soal", butuhLatihan: true },
         { icon: "tryout", label: "Try Out", href: "/tryout", fiturId: "tryout" },
+        { icon: "referral", label: "Pembayaran Saya", href: "/pembayaran" },
       ],
     },
     {
@@ -118,6 +119,7 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
       items: [
         { icon: "beasiswa", label: "Kelola Konten", href: "/kelola-konten" },
         { icon: "referral", label: "Riwayat Transaksi", href: "/riwayat-transaksi" },
+        { icon: "referral", label: "Refund & Anomali", href: "/refund-pembayaran" },
         { icon: "promo", label: "Kode Promo", href: "/kode-promo" },
         { icon: "analytics", label: "Analytics", href: "/analytics" },
         { icon: "referral", label: "Leads", href: "/leads" },

@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { getPaymentProvider } from "@/lib/payment/provider";
 import { checkAmount, decideRecheckAction, type MayarStatus } from "@/lib/payment/mayarLogic";
 import { tandaiLunasDanProses } from "@/lib/payment/fulfillPayment";
+import { catatAnomaliPembayaran, jenisAnomaliLunasTerlambat } from "@/lib/payment/anomali";
 
 /**
  * Cocokkan satu baris payments dengan status ASLI di gateway (GET ke API,
@@ -55,6 +56,11 @@ export async function syncPaymentDariGateway(
       console.error(
         `[syncPayment] nominal ${amount} untuk order ${payment.order_id}: tagihan=${Number(payment.jumlah)} gateway=${gateway.amount} biayaDitanggungPembeli=${gateway.feeBorneByCustomer}`,
       );
+      await catatAnomaliPembayaran(
+        payment.id,
+        "nominal_beda",
+        `Nominal di Mayar (${gateway.amount}) tidak sama dengan tagihan (${Number(payment.jumlah)}); tidak dilunasi otomatis.`,
+      );
       return { ...base, outcome: amount === "ragu" ? "nominal_ragu" : "nominal_tidak_cocok" };
     }
 
@@ -62,6 +68,7 @@ export async function syncPaymentDariGateway(
     if (outcome === "diproses") return { ...base, outcome: "lunas_diproses" };
     if (outcome === "sudah_lunas") return { ...base, outcome: "sudah_lunas" };
     console.error(`[syncPayment] gateway paid tapi payment order ${payment.order_id} tidak 'menunggu' — cek manual.`);
+    await catatAnomaliLunasTerlambat(payment);
     return { ...base, outcome: "bukan_menunggu" };
   }
 
@@ -84,4 +91,21 @@ export async function syncPaymentDariGateway(
   }
 
   return { ...base, outcome: payment.status === "menunggu" ? "menunggu" : "bukan_menunggu" };
+}
+
+/**
+ * Mayar bilang lunas, tetapi payment kita sudah gagal/kedaluwarsa/refunded (semua item_type): TIDAK dilunasi dan TIDAK
+ * memberi akses, hanya dicatat untuk Admin. Status dibaca ulang (bukan dari baris yang dibaca di awal webhook).
+ */
+async function catatAnomaliLunasTerlambat(payment: SyncablePayment): Promise<void> {
+  const { data, error } = await supabaseServer.from("payments").select("status").eq("id", payment.id).maybeSingle();
+  if (error || !data) return;
+  const jenis = jenisAnomaliLunasTerlambat(data.status as string, payment.dibuat_pada);
+  if (jenis) {
+    await catatAnomaliPembayaran(
+      payment.id,
+      jenis,
+      `Mayar melaporkan lunas, tetapi status pembayaran kita '${data.status}'. Tidak dilunasi otomatis; cek manual.`,
+    );
+  }
 }

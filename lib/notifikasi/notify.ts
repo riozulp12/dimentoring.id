@@ -136,6 +136,47 @@ export async function notifyPembayaranBerhasil(userId: string, kelasId: string, 
   ]);
 }
 
+/** Paket Latihan lunas (PR 3b-1): pemberitahuan singkat di lonceng bahwa akses latihan sudah aktif. */
+export async function notifyAksesLatihanAktif(userId: string) {
+  await insertNotifikasi([
+    {
+      user_id: userId,
+      tipe: "sistem",
+      judul: "Paket Latihan aktif!",
+      pesan: "Pembayaran berhasil. Akses latihan soalmu sudah aktif.",
+      link_tujuan: "/latihan-soal",
+    },
+  ]);
+}
+
+/**
+ * Siswa mengajukan refund (PR 3b-1): lonceng ke SEMUA Admin aktif, dasar antrean "Refund dan anomali pembayaran".
+ * Tanpa nama siswa di lonceng (privasi anak), cukup jenis item dan tautan ke antreannya.
+ */
+export async function notifyAdminRefundDiajukan(jenisItem: "kelas" | "paket_latihan") {
+  const { data: adminRows, error } = await supabaseServer
+    .from("user_roles")
+    .select("user_id")
+    .eq("role_type", "admin")
+    .eq("status", "active");
+
+  if (error) {
+    console.error("[notifikasi] query user_roles (refund_diajukan) failed:", error);
+    return;
+  }
+  if (!adminRows || adminRows.length === 0) return;
+
+  await insertNotifikasi(
+    adminRows.map((row) => ({
+      user_id: row.user_id as string,
+      tipe: "sistem" as const,
+      judul: "Ada permintaan refund baru",
+      pesan: `Permintaan refund ${jenisItem === "kelas" ? "kelas" : "Paket Latihan"} menunggu dicek.`,
+      link_tujuan: "/refund-pembayaran",
+    })),
+  );
+}
+
 /**
  * Penerimaan siswa per subtes (lib/shared/penerimaanSiswa.ts): untuk tiap mentor, nama
  * subtes (siswa ini) yang PERLU DITERIMA = dipegang >=2 mentor aktif. Hanya mengubah

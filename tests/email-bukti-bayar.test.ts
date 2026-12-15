@@ -178,6 +178,11 @@ before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
   (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: (t: string) => FakeQuery }).from = (table: string) => new FakeQuery(table);
+  // Fungsi SQL (rpc) tidak ada di tiruan ini: meniru database yang belum menjalankan migrasi (PGRST202), jadi kode memakai jalur lama.
+  (supabaseServer as unknown as { rpc: () => Promise<unknown> }).rpc = async () => ({
+    data: null,
+    error: { code: "PGRST202", message: "Could not find the function" },
+  });
   globalThis.fetch = fakeFetch as typeof fetch;
   webhook = await import("@/app/api/payment/webhook/mayar/route");
   fulfill = await import("@/lib/payment/fulfillPayment");

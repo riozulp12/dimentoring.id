@@ -1,0 +1,159 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import Button from "@/components/ui/Button";
+import { HREF_KEBIJAKAN_REFUND } from "@/lib/shared/kebijakan";
+import { formatRupiah } from "@/lib/shared/paymentLabels";
+import {
+  ALASAN_REFUND_MAKS,
+  LABEL_ITEM_REFUND,
+  teksStatusRefundSiswa,
+  type PembayaranSiswaItem,
+  type StatusRefund,
+} from "@/lib/shared/refund";
+
+/**
+ * Riwayat pembayaran lunas + tombol "Ajukan refund". Alur: siswa mengajukan -> Admin mengecek -> Admin mentransfer manual
+ * (Mayar tidak punya fitur refund) -> Admin menandai selesai. Siswa di bawah 18 tahun boleh mengajukan sendiri.
+ */
+
+function tanggal(iso: string): string {
+  return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+}
+
+type Refund = PembayaranSiswaItem["refund"];
+
+function BarisPembayaran({ item, onTerkirim }: { item: PembayaranSiswaItem; onTerkirim: (id: string, refund: Refund) => void }) {
+  const [buka, setBuka] = useState(false);
+  const [alasan, setAlasan] = useState("");
+  const [sibuk, setSibuk] = useState(false);
+  const [galat, setGalat] = useState<string | null>(null);
+
+  // Boleh mengajukan: belum pernah, atau permintaan sebelumnya ditolak. Yang sedang diproses/selesai tidak.
+  const bolehAjukan = item.status === "berhasil" && (!item.refund || item.refund.status === "ditolak");
+
+  async function kirim() {
+    setSibuk(true);
+    setGalat(null);
+    try {
+      const res = await fetch("/api/pembayaran/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentId: item.paymentId, alasan }),
+      });
+      const json = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null;
+      if (!res.ok || !json?.success) {
+        setGalat(json?.error ?? "Gagal mengirim permintaan. Coba lagi nanti.");
+        return;
+      }
+      onTerkirim(item.paymentId, { status: "diajukan", alasanAdmin: null });
+      setBuka(false);
+      setAlasan("");
+    } catch {
+      setGalat("Gagal mengirim permintaan. Coba lagi nanti.");
+    } finally {
+      setSibuk(false);
+    }
+  }
+
+  return (
+    <li className="flex flex-col gap-3 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
+          <p className="text-base font-semibold text-black">{item.namaItem}</p>
+          <p className="text-sm text-[#7E7C7C]">
+            {LABEL_ITEM_REFUND[item.itemType] ?? item.itemType} · {tanggal(item.tanggal)} · {formatRupiah(item.jumlah)}
+          </p>
+        </div>
+        {item.status === "refunded" && <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-[#7E7C7C]">Sudah di-refund</span>}
+      </div>
+
+      {item.refund && (
+        <p className="text-sm text-black" role="status">
+          Refund: {teksStatusRefundSiswa(item.refund.status as StatusRefund, item.refund.alasanAdmin)}
+        </p>
+      )}
+
+      {bolehAjukan && !buka && (
+        <div>
+          <Button variant="secondary" size="sm" onClick={() => setBuka(true)}>
+            Ajukan refund
+          </Button>
+        </div>
+      )}
+
+      {bolehAjukan && buka && (
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`alasan-${item.paymentId}`} className="text-sm font-medium text-black">
+            Ceritakan kenapa kamu minta refund
+          </label>
+          <textarea
+            id={`alasan-${item.paymentId}`}
+            value={alasan}
+            maxLength={ALASAN_REFUND_MAKS}
+            rows={4}
+            onChange={(e) => setAlasan(e.target.value)}
+            className="w-full rounded-[12px] border-[0.8px] border-[#E3E3E3] px-3 py-2 text-sm"
+          />
+          {galat && (
+            <p className="text-sm text-[#E70A0A]" role="alert">
+              {galat}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button size="sm" disabled={sibuk || alasan.trim().length === 0} onClick={kirim}>
+              {sibuk ? "Mengirim..." : "Kirim permintaan"}
+            </Button>
+            <Button variant="secondary" size="sm" disabled={sibuk} onClick={() => setBuka(false)}>
+              Batal
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export default function PembayaranSayaClient({ items }: { items: PembayaranSiswaItem[] | null }) {
+  const [daftar, setDaftar] = useState<PembayaranSiswaItem[]>(items ?? []);
+
+  function setRefund(paymentId: string, refund: Refund) {
+    setDaftar((prev) => prev.map((d) => (d.paymentId === paymentId ? { ...d, refund } : d)));
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 text-sm text-black sm:px-6">
+        <p>
+          Kalau pembayaranmu bermasalah karena kesalahan dari pihak kami, atau kamu terbayar dua kali, uangmu dikembalikan penuh. Di luar
+          itu, Paket Latihan yang sudah dibayar tidak bisa di-refund. Aturan refund kelas ada di{" "}
+          <Link href={HREF_KEBIJAKAN_REFUND} className="text-[#081EEA] underline">
+            Kebijakan Refund
+          </Link>
+          .
+        </p>
+        <p className="text-[#7E7C7C]">
+          Setelah kamu mengajukan, tim kami mengecek dulu. Kalau disetujui, uangmu kami transfer sendiri. Kami akan memberi kabar di sini. Kamu
+          boleh mengajukan sendiri. Kalau kamu masih di bawah 18 tahun, orang tua atau wali boleh menemanimu.
+        </p>
+      </div>
+
+      {items === null ? (
+        <p className="text-sm text-[#E70A0A]" role="alert">
+          Gagal memuat pembayaranmu. Coba muat ulang halaman ini.
+        </p>
+      ) : daftar.length === 0 ? (
+        <div className="rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-12 text-center text-base text-[#7E7C7C]">
+          Belum ada pembayaran yang berhasil.
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {daftar.map((item) => (
+            <BarisPembayaran key={item.paymentId} item={item} onTerkirim={setRefund} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

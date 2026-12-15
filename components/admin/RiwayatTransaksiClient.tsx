@@ -32,6 +32,7 @@ const STATUS_OPTIONS: { label: string; value: StatusFilter }[] = [
 const ITEM_TYPE_LABEL: Record<string, string> = {
   kelas: "Kelas",
   tryout: "Tryout",
+  paket_latihan: "Paket Latihan",
   lainnya: "Lainnya",
 };
 

@@ -309,6 +309,10 @@ class FakeQuery implements PromiseLike<Result> {
 /** Respons Mayar tiruan per gateway_reference. */
 let mayarPayments: Record<string, { status: string; amount: number; trx?: { id: string; status: string; amount: number } }>;
 let mayarCalls: string[];
+/** Panggilan rpc() — pencatatan anomali (db/add_latihan_3b1.sql) diperiksa dari sini. */
+const rpcCalls: { nama: string; args: Record<string, unknown> }[] = [];
+let anomaliGagal = false;
+const anomaliDicatat = () => rpcCalls.filter((c) => c.nama === "catat_pembayaran_anomali").map((c) => `${c.args.p_payment_id}:${c.args.p_jenis}`);
 
 async function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = String(input);
@@ -365,7 +369,11 @@ before(async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
   (await import("./helpers/sesiUji")).izinkanSesiUji(supabaseServer);
   (supabaseServer as unknown as { from: (t: string) => FakeQuery }).from = (table: string) => new FakeQuery(table);
-  (supabaseServer as unknown as { rpc: () => Promise<unknown> }).rpc = async () => ({ data: { status: "tidak_ada" }, error: null });
+  (supabaseServer as unknown as { rpc: (n: string, a: Record<string, unknown>) => Promise<unknown> }).rpc = async (nama, args) => {
+    rpcCalls.push({ nama, args });
+    if (nama === "catat_pembayaran_anomali" && anomaliGagal) return { data: null, error: { code: "XX000", message: "gagal tiruan" } };
+    return { data: { status: "tidak_ada" }, error: null };
+  };
   globalThis.fetch = fakeFetch as typeof fetch;
 
   webhookRoute = await import("@/app/api/payment/webhook/mayar/route");
@@ -501,6 +509,41 @@ describe("webhook Mayar", () => {
 
     assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
     assert.equal(db.notifikasi.length, 1);
+  });
+
+  it("anomali: paid di Mayar tapi payment 'gagal' / 'refunded' / kedaluwarsa -> dicatat, status TIDAK berubah", async () => {
+    rpcCalls.length = 0;
+    const p = db.payments.find((x) => x.id === "p-lunas")!;
+    p.status = "gagal";
+    assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
+    p.status = "refunded";
+    assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
+    p.status = "gagal";
+    p.dibuat_pada = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
+    assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
+    assert.deepEqual(anomaliDicatat(), ["p-lunas:lunas_setelah_gagal", "p-lunas:lunas_setelah_refund", "p-lunas:lunas_setelah_kedaluwarsa"]);
+    assert.equal(p.status, "gagal");
+    assert.equal(db.enrollments.length, 0);
+  });
+
+  it("anomali: nominal Mayar tidak cocok -> nominal_beda dicatat dan TIDAK dilunasi; pembayaran normal tidak mencatat anomali", async () => {
+    rpcCalls.length = 0;
+    assert.equal((await postWebhook({ data: { productId: "mayar-kurang" } })).status, 200);
+    assert.deepEqual(anomaliDicatat(), ["p-kurang:nominal_beda"]);
+    assert.equal(db.payments.find((x) => x.id === "p-kurang")!.status, "menunggu");
+    rpcCalls.length = 0;
+    assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
+    assert.deepEqual(anomaliDicatat(), []);
+  });
+
+  it("anomali: pencatatan anomali yang gagal TIDAK menggagalkan webhook", async () => {
+    anomaliGagal = true;
+    try {
+      db.payments.find((x) => x.id === "p-lunas")!.status = "gagal";
+      assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
+    } finally {
+      anomaliGagal = false;
+    }
   });
 
   it("payment yang sudah 'gagal' tidak dihidupkan lagi oleh webhook", async () => {
