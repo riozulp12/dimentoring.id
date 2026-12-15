@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
-import { getCampaignOptions, getKelasOptions, getKodePromoList } from "@/lib/admin/getKodePromoData";
+import { getCampaignOptions, getKelasOptions, getKodePromoList, getPromoPaketData } from "@/lib/admin/getKodePromoData";
 import PageTitle from "@/components/dashboard/PageTitle";
 import KodePromoClient from "@/components/admin/KodePromoClient";
 
@@ -15,10 +15,11 @@ export default async function KodePromoPage() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const [kodePromoList, campaignOptions, kelasOptions] = await Promise.all([
+  const [kodePromoList, campaignOptions, kelasOptions, promoPaket] = await Promise.all([
     getKodePromoList(),
     getCampaignOptions(),
     getKelasOptions(),
+    getPromoPaketData(),
   ]);
 
   return (
@@ -29,6 +30,7 @@ export default async function KodePromoPage() {
           initialKodePromoList={kodePromoList}
           campaignOptions={campaignOptions}
           kelasOptions={kelasOptions}
+          promoPaket={promoPaket}
         />
       </div>
     </>

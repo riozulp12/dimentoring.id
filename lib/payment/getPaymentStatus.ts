@@ -18,12 +18,22 @@ export interface PaymentStatusData {
   status: "menunggu" | "berhasil" | "gagal" | "refunded";
   itemId: string;
   kelasNama: string | null;
+  /** 'kelas' | 'tryout' | 'lainnya' | 'paket_latihan' (payment_item_type). */
+  itemType: string;
+  /** Paket Latihan: nama dari item_snapshot saat tagihan dibuat. */
+  namaPaket: string | null;
+  /** Paket Latihan: menunggu lebih dari 24 jam (sama dengan expiredAt tagihan) = kedaluwarsa. */
+  kedaluwarsa: boolean;
+  /** Paket Latihan berhasil: akses latihan dari pembayaran ini sudah ada (fulfillment selesai). */
+  aksesAktif: boolean;
 }
+
+const KEDALUWARSA_MS = 24 * 60 * 60 * 1000;
 
 export async function getPaymentStatusForUser(orderId: string, userId: string): Promise<PaymentStatusData | null> {
   const { data: payment, error } = await supabaseServer
     .from("payments")
-    .select("order_id, status, item_id, item_type")
+    .select("id, order_id, status, item_id, item_type, item_snapshot, dibuat_pada")
     .eq("order_id", orderId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -44,10 +54,27 @@ export async function getPaymentStatusForUser(orderId: string, userId: string): 
     kelasNama = (kelas?.nama as string | undefined) ?? null;
   }
 
+  const paket = payment.item_type === "paket_latihan";
+  const snapshot = (payment.item_snapshot ?? null) as { nama_paket?: unknown } | null;
+  const status = payment.status as PaymentStatusData["status"];
+  let aksesAktif = false;
+  if (paket && status === "berhasil") {
+    const { count } = await supabaseServer
+      .from("latihan_akses")
+      .select("id", { count: "exact", head: true })
+      .eq("payment_id", payment.id as string)
+      .is("dicabut_pada", null);
+    aksesAktif = (count ?? 0) > 0;
+  }
+
   return {
     orderId: payment.order_id as string,
-    status: payment.status as PaymentStatusData["status"],
+    status,
     itemId: payment.item_id as string,
     kelasNama,
+    itemType: payment.item_type as string,
+    namaPaket: paket && typeof snapshot?.nama_paket === "string" ? snapshot.nama_paket : null,
+    kedaluwarsa: paket && status === "menunggu" && Date.now() - new Date(payment.dibuat_pada as string).getTime() > KEDALUWARSA_MS,
+    aksesAktif,
   };
 }

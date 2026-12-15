@@ -4,6 +4,7 @@ import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
 import KodePromoForm from "./KodePromoForm";
+import PromoPaketLatihanPanel from "./PromoPaketLatihanPanel";
 import {
   PROMO_STATUS_BADGE_CLASS,
   PROMO_STATUS_LABEL,
@@ -12,7 +13,13 @@ import {
   formatNilaiDiskon,
   formatPeriode,
 } from "@/lib/shared/kodePromoLabels";
-import type { CampaignOption, KelasOption, KodePromoListItem } from "@/lib/admin/getKodePromoData";
+import type {
+  CampaignOption,
+  KelasOption,
+  KodePromoListItem,
+  ProdukPaketOption,
+  PromoPaketScope,
+} from "@/lib/admin/getKodePromoData";
 
 /**
  * List + Tambah/Edit (Modal + KodePromoForm, klik baris langsung buka form
@@ -21,15 +28,24 @@ import type { CampaignOption, KelasOption, KodePromoListItem } from "@/lib/admin
  * ke form edit sesuai spec fitur ini.
  */
 
+function ringkasPaket(scope: PromoPaketScope | undefined): string {
+  if (!scope || !scope.berlaku) return "Tidak";
+  return scope.produkIds.length === 0 ? "Semua paket" : `${scope.produkIds.length} paket`;
+}
+
 export default function KodePromoClient({
   initialKodePromoList,
   campaignOptions,
   kelasOptions,
+  promoPaket = null,
 }: {
   initialKodePromoList: KodePromoListItem[];
   campaignOptions: CampaignOption[];
   kelasOptions: KelasOption[];
+  /** Cakupan Paket Latihan per kode + daftar paket; null = belum tersedia (migrasi belum jalan), kolomnya disembunyikan. */
+  promoPaket?: { scope: Record<string, PromoPaketScope>; produk: ProdukPaketOption[] } | null;
 }) {
+  const [paketTarget, setPaketTarget] = useState<KodePromoListItem | null>(null);
   const [kodePromoList, setKodePromoList] = useState(initialKodePromoList);
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<KodePromoListItem | null>(null);
@@ -108,6 +124,7 @@ export default function KodePromoClient({
                 <th className="px-4 py-3 font-medium">Kuota</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Berlaku untuk</th>
+                {promoPaket ? <th className="px-4 py-3 font-medium">Paket Latihan</th> : null}
                 <th className="px-4 py-3 font-medium">Sekolah</th>
                 <th className="px-4 py-3 font-medium">Campaign Terkait</th>
                 <th className="px-4 py-3 font-medium">Aksi</th>
@@ -142,6 +159,20 @@ export default function KodePromoClient({
                   <td className="px-4 py-3 whitespace-nowrap text-[#7E7C7C]">
                     {formatBerlakuUntuk(item.berlakuSemuaKelas, item.kelasNama)}
                   </td>
+                  {promoPaket ? (
+                    <td className="px-4 py-3 whitespace-nowrap text-[#7E7C7C]">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setPaketTarget(item);
+                        }}
+                        className="rounded-lg border border-[#E3E3E3] px-3 py-1.5 text-sm font-medium text-black transition-colors hover:bg-gray-50"
+                      >
+                        {ringkasPaket(promoPaket.scope[item.id])}
+                      </button>
+                    </td>
+                  ) : null}
                   <td className="px-4 py-3 text-[#7E7C7C]">{item.labelSekolah ?? "-"}</td>
                   <td className="px-4 py-3 text-[#7E7C7C]">{item.campaignTerkaitNama ?? "-"}</td>
                   <td className="px-4 py-3">
@@ -171,6 +202,19 @@ export default function KodePromoClient({
           onSuccess={handleFormSuccess}
           onCancel={() => setFormOpen(false)}
         />
+      </Modal>
+
+      <Modal open={paketTarget !== null && promoPaket !== null} onClose={() => setPaketTarget(null)}>
+        {paketTarget && promoPaket ? (
+          <PromoPaketLatihanPanel
+            key={paketTarget.id}
+            kodePromoId={paketTarget.id}
+            kode={paketTarget.kode}
+            awal={promoPaket.scope[paketTarget.id] ?? { berlaku: false, produkIds: [] }}
+            produk={promoPaket.produk}
+            onTutup={() => setPaketTarget(null)}
+          />
+        ) : null}
       </Modal>
 
       <Modal open={deleteTarget !== null} onClose={() => setDeleteTarget(null)}>

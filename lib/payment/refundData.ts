@@ -27,8 +27,11 @@ async function namaKelas(ids: string[]): Promise<Map<string, string> | null> {
 
 function namaDariSnapshot(snapshot: unknown): string {
   if (snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)) {
-    const nama = (snapshot as Record<string, unknown>)[KOLOM_PAKET];
-    if (typeof nama === "string" && nama.trim()) return nama.trim();
+    // nama_paket = kunci snapshot dari latihan_siapkan_tagihan (PR 3b-2); "nama" = cadangan untuk snapshot lama.
+    for (const kunci of ["nama_paket", KOLOM_PAKET]) {
+      const nama = (snapshot as Record<string, unknown>)[kunci];
+      if (typeof nama === "string" && nama.trim()) return nama.trim();
+    }
   }
   return "Paket Latihan";
 }

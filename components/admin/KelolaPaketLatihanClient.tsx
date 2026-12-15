@@ -772,6 +772,65 @@ function FormCabut({ akses, selesai }: { akses: PemegangAkses; selesai: () => vo
   );
 }
 
+/** Pengaturan pembayaran: harga minimum, pembatasan metode murah, batas tagihan menunggu. Validasi di server dan SQL. */
+function PengaturanBayar({ awal }: { awal: DataPaketLatihan["pengaturanBayar"] }) {
+  const simpan = useSimpan();
+  const [minimum, setMinimum] = useState(String(awal.hargaBayarMinimum));
+  const [ambang, setAmbang] = useState(String(awal.ambangMetodeMurah));
+  const [maks, setMaks] = useState(String(awal.maksTagihanMenunggu));
+  const [batasi, setBatasi] = useState(awal.batasiMetodeMurah);
+  const [galat, setGalat] = useState<string | null>(null);
+  const bulat = (teks: string) => (/^\d{1,9}$/.test(teks.trim()) ? Number(teks.trim()) : null);
+
+  async function kirim() {
+    const a = bulat(minimum);
+    const b = bulat(ambang);
+    const c = bulat(maks);
+    if (a === null || a < 1 || a > 10_000_000) return setGalat("Harga minimum diisi 1 sampai 10.000.000.");
+    if (b === null || b > 100_000_000) return setGalat("Ambang metode murah diisi 0 sampai 100.000.000.");
+    if (c === null || c < 1 || c > 20) return setGalat("Batas tagihan menunggu diisi 1 sampai 20.");
+    setGalat(null);
+    await simpan.simpan({ aksi: "pengaturan_bayar", hargaBayarMinimum: a, ambangMetodeMurah: b, maksTagihanMenunggu: c, batasiMetodeMurah: batasi });
+  }
+
+  return (
+    <section className={`${BUNGKUS} flex flex-col gap-3 px-4 py-3`}>
+      <h2 className="text-base font-semibold text-black">Pengaturan pembayaran</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm text-black">
+          Harga minimum (Rp)
+          <input inputMode="numeric" value={minimum} onChange={(e) => setMinimum(e.target.value)} className="rounded-[12px] border border-[#E3E3E3] px-3 py-2" />
+          <span className="text-xs text-muted">Harga akhir setelah diskon tidak boleh di bawah ini.</span>
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-black">
+          Ambang metode murah (Rp)
+          <input inputMode="numeric" value={ambang} onChange={(e) => setAmbang(e.target.value)} className="rounded-[12px] border border-[#E3E3E3] px-3 py-2" />
+          <span className="text-xs text-muted">Tagihan di bawah ini dibatasi ke QRIS dan e-wallet bila pembatasan menyala.</span>
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-black">
+          Maks. tagihan menunggu
+          <input inputMode="numeric" value={maks} onChange={(e) => setMaks(e.target.value)} className="rounded-[12px] border border-[#E3E3E3] px-3 py-2" />
+          <span className="text-xs text-muted">Per siswa, belum dibayar dan belum kedaluwarsa.</span>
+        </label>
+      </div>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-sm font-medium text-black">Batasi metode untuk tagihan kecil</h3>
+          <Toggle checked={batasi} disabled={simpan.sibuk} onChange={() => setBatasi((v) => !v)} label="Batasi metode untuk tagihan kecil" />
+        </div>
+        <p className="text-xs text-danger">Aktifkan hanya setelah pembelian kecil sungguhan terbukti. Bila penyedia pembayaran menolak, tagihan dibatalkan dan tidak diulang tanpa pembatasan.</p>
+      </div>
+      {galat ? <p role="alert" className="text-sm text-danger">{galat}</p> : null}
+      <Pesan pesan={simpan.pesan} />
+      <div>
+        <Button size="sm" onClick={kirim} disabled={simpan.sibuk}>
+          {simpan.sibuk ? "Menyimpan..." : "Simpan pengaturan"}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 /** `bukaAwal`: keadaan buka/tutup awal bagian (bawaan: Produk dan harga terbuka, sisanya tertutup). Keadaannya disimpan di sini. */
 export default function KelolaPaketLatihanClient({
   data,
@@ -804,9 +863,13 @@ export default function KelolaPaketLatihanClient({
             label="Penjualan aktif"
           />
         </div>
-        <p className="text-xs text-muted">Siswa belum bisa membeli sampai halaman pembayaran paket tersedia.</p>
+        <p className="text-xs text-muted">
+          Mati: siswa hanya melihat &quot;Segera hadir&quot; di halaman paket. Admin tetap bisa menguji pembelian dari halaman itu.
+        </p>
         <Pesan pesan={penjualan.pesan} />
       </section>
+
+      <PengaturanBayar awal={data.pengaturanBayar} />
 
       <Lipat
         id="bagian-produk"

@@ -16,6 +16,10 @@ export interface CreatePaymentInput {
   /** Judul tagihan yang tampil di halaman pembayaran (nama kelas). */
   title: string;
   email: string | null;
+  /** Nama pembeli untuk "Kepada" di halaman gateway. Kosong = memakai title (perilaku lama, dipakai checkout kelas). */
+  customerName?: string | null;
+  /** Pembatasan metode bayar (Mayar paymentMethod). Kosong = tanpa pembatasan. Bila gateway menolak, TIDAK diulang tanpa pembatasan. */
+  paymentMethods?: readonly string[];
   description: string;
   redirectUrl: string | null;
   expiredAt: string;

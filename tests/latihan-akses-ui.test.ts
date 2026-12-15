@@ -63,6 +63,7 @@ const produkGab: Produk = { ...isian, id: P_GAB, nama: "Paket PU dan PM", cakupa
 const data = (p: Produk[] = [produkSubtes, produkSemua], akses: unknown[] = []) => ({
   produk: p,
   penjualanAktif: false,
+  pengaturanBayar: { hargaBayarMinimum: 10000, ambangMetodeMurah: 50000, batasiMetodeMurah: false, maksTagihanMenunggu: 3 },
   subtes: [
     { id: S1, nama: "Penalaran Umum", jumlahSoalPaket: 30, terbit: { mudah: 40, sedang: 40, hots: 40 } },
     { id: S2, nama: "Penalaran Matematika", jumlahSoalPaket: null, terbit: { mudah: 40, sedang: 40, hots: 40 } },

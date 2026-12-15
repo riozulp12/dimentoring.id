@@ -128,3 +128,37 @@ export async function getKelasOptions(): Promise<KelasOption[]> {
   }
   return (data ?? []).map((row) => ({ id: row.id as string, nama: row.nama as string }));
 }
+
+export interface PromoPaketScope {
+  berlaku: boolean;
+  /** Kosong + berlaku = semua Paket Latihan; berisi = hanya produk itu. */
+  produkIds: string[];
+}
+
+export interface ProdukPaketOption {
+  id: string;
+  nama: string;
+  tingkat: string;
+}
+
+/**
+ * Cakupan promo untuk Paket Latihan (db/add_latihan_3b1.sql: berlaku_paket_latihan + kode_promo_paket_produk) dan daftar produk yang bisa dipilih.
+ * Dipisah dari getKodePromoList supaya halaman Kode Promo tetap jalan bila kolom/tabel belum ada; null = tidak tersedia (UI menyembunyikan panelnya).
+ */
+export async function getPromoPaketData(): Promise<{ scope: Record<string, PromoPaketScope>; produk: ProdukPaketOption[] } | null> {
+  const [promo, baris, produk] = await Promise.all([
+    supabaseServer.from("kode_promo").select("id, berlaku_paket_latihan"),
+    supabaseServer.from("kode_promo_paket_produk").select("kode_promo_id, produk_id"),
+    supabaseServer.from("paket_latihan_produk").select("id, nama, tingkat").is("diarsipkan_pada", null).order("nama", { ascending: true }),
+  ]);
+  if (promo.error || baris.error || produk.error) {
+    console.error("[getPromoPaketData] query gagal (kode " + (promo.error?.code ?? baris.error?.code ?? produk.error?.code ?? "?") + ").");
+    return null;
+  }
+  const scope: Record<string, PromoPaketScope> = {};
+  for (const p of (promo.data ?? []) as { id: string; berlaku_paket_latihan: boolean }[]) {
+    scope[p.id] = { berlaku: p.berlaku_paket_latihan === true, produkIds: [] };
+  }
+  for (const b of (baris.data ?? []) as { kode_promo_id: string; produk_id: string }[]) scope[b.kode_promo_id]?.produkIds.push(b.produk_id);
+  return { scope, produk: ((produk.data ?? []) as ProdukPaketOption[]).map((p) => ({ id: p.id, nama: p.nama, tingkat: p.tingkat })) };
+}

@@ -94,6 +94,35 @@ export async function POST(request: NextRequest) {
     return jalankan("latihan_simpan_penjualan", { p_admin_id, p_aktif: body.aktif });
   }
 
+  if (body.aksi === "pengaturan_bayar") {
+    // Angka bulat dalam batas yang sama dengan CHECK di basis data; SQL memeriksa ulang dan mencatat log. Hanya kunci yang dikirim diubah.
+    const batas: Record<string, [number, number]> = {
+      hargaBayarMinimum: [1, 10_000_000],
+      ambangMetodeMurah: [0, 100_000_000],
+      maksTagihanMenunggu: [1, 20],
+    };
+    const kolom: Record<string, string> = {
+      hargaBayarMinimum: "harga_bayar_minimum",
+      ambangMetodeMurah: "ambang_metode_murah",
+      maksTagihanMenunggu: "maks_tagihan_menunggu",
+    };
+    const data: Record<string, unknown> = {};
+    for (const [kunci, [min, maks]] of Object.entries(batas)) {
+      if (body[kunci] === undefined) continue;
+      const v = body[kunci];
+      if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > maks) {
+        return galat(`Nilai ${kunci} harus bilangan bulat ${min} sampai ${maks}.`, 400);
+      }
+      data[kolom[kunci]] = v;
+    }
+    if (body.batasiMetodeMurah !== undefined) {
+      if (typeof body.batasiMetodeMurah !== "boolean") return galat("Isian tidak valid.", 400);
+      data.batasi_metode_murah = body.batasiMetodeMurah;
+    }
+    if (Object.keys(data).length === 0) return galat("Tidak ada pengaturan yang dikirim.", 400);
+    return jalankan("latihan_simpan_pengaturan_bayar", { p_admin_id, p_data: data });
+  }
+
   if (body.aksi === "jumlah_soal") {
     const { subtesId, jumlah } = body;
     const sah = jumlah === null || (Number.isInteger(jumlah) && (jumlah as number) >= 1 && (jumlah as number) <= 50);

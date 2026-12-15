@@ -5,6 +5,7 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getPaymentStatusForUser } from "@/lib/payment/getPaymentStatus";
 import PageTitle from "@/components/dashboard/PageTitle";
 import PaymentStatusPoller from "@/components/siswa/PaymentStatusPoller";
+import PaymentStatusPaketLatihan from "@/components/siswa/PaymentStatusPaketLatihan";
 
 /**
  * "Menunggu Konfirmasi" — PRD Bagian 13 (payments.status, order_id). Dituju
@@ -22,11 +23,36 @@ export default async function PaymentStatusPage({
   const cookieStore = await cookies();
   const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
-  if (session.role !== "student") {
+  // Admin boleh melihat tagihan UJI Paket Latihan miliknya sendiri; peran lain tetap diarahkan ke dasbornya.
+  if (session.role !== "student" && session.role !== "admin") {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
   const payment = await getPaymentStatusForUser(orderId, session.userId);
+  if (session.role === "admin" && payment?.itemType !== "paket_latihan") {
+    redirect(ROLE_DASHBOARD_PATH[session.role]);
+  }
+
+  // Paket Latihan: halaman hasil sendiri (status dari server; polling; tidak pernah menandai lunas dari klien).
+  if (payment?.itemType === "paket_latihan") {
+    return (
+      <>
+        <PageTitle value="Status Pembayaran" />
+        <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:p-10">
+          <PaymentStatusPaketLatihan
+            orderId={orderId}
+            awal={{
+              status: payment.status,
+              namaPaket: payment.namaPaket,
+              kedaluwarsa: payment.kedaluwarsa,
+              aksesAktif: payment.aksesAktif,
+            }}
+          />
+        </div>
+      </>
+    );
+  }
+
   if (!payment) {
     redirect(`/kelas?error=${encodeURIComponent("Transaksi tidak ditemukan.")}`);
   }
