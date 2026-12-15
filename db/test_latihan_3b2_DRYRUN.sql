@@ -3,7 +3,7 @@
 -- sub-transaksi yang SELALU dibatalkan. Berdiri sendiri (fungsi bantu berawalan tq_).
 --
 -- Jalankan SESUDAH db/add_latihan_3b1_enum.sql, db/add_latihan_3b1.sql, dan migrasi baru, DAN SESUDAH test_latihan_3b1_DRYRUN.sql (tetap lulus).
--- Tanpa migrasi baru, SETIAP skenario Q1-Q15 harus GAGAL (itulah buktinya skenario ini bermakna).
+-- Tanpa migrasi baru, SETIAP skenario Q1-Q19 harus GAGAL (itulah buktinya skenario ini bermakna).
 --
 -- Peta skenario:  Q1  sukses satuan / pilihan / semua (baris payments, snapshot lengkap, fulfillment menerima snapshot)
 --                 Q2  produk tidak ada / nonaktif / diarsipkan / harga kosong
@@ -20,6 +20,10 @@
 --                 Q13 latihan_simpan_pengaturan_bayar (admin, validasi, log) + metode_dibatasi
 --                 Q14 latihan_atur_promo_paket
 --                 Q15 EXECUTE anon/authenticated tertutup, kunci advisory dipegang, pratinjau tanpa efek samping
+--                 Q16 persetujuan wajib (tanpa versi = tidak ada tagihan), snapshot memuat persetujuan, fulfillment tetap membaca snapshot
+--                 Q17 pratinjau/hitung harga hanya untuk produk yang sedang dijual (nonaktif, arsip, di luar jendela = tidak ada)
+--                 Q18 cakupan promo tidak melebar ke semua paket saat produk terakhirnya dihapus
+--                 Q19 tagihan_menunggu memuat jumlah lama dan penanda kode_diabaikan
 -- Harapan: satu NOTICE "PAKET 3B2 DRY-RUN [v1] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.tq_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
@@ -66,7 +70,7 @@ CREATE FUNCTION pg_temp.tq_st(r JSONB) RETURNS TEXT LANGUAGE sql AS $$ SELECT r-
 
 -- Tagihan siswa (penjualan sudah dinyalakan oleh pemanggil).
 CREATE FUNCTION pg_temp.tq_tagih(p_user UUID, p_produk UUID, p_kode TEXT DEFAULT NULL) RETURNS JSONB LANGUAGE sql AS $$
-    SELECT latihan_siapkan_tagihan(p_user, p_produk, p_kode, false);
+    SELECT latihan_siapkan_tagihan(p_user, p_produk, p_kode, false, 'pl-v1');
 $$;
 
 -- Tagihan -> dilunasi (seolah webhook) -> fulfillment. Mengembalikan payment_id.
@@ -157,8 +161,8 @@ BEGIN
     PERFORM pg_temp.tq_jual(true);
     a := pg_temp.tq_s('DRYRUN Q2a'); u := pg_temp.tq_akun('student');
     PERFORM pg_temp.tq_cek(pg_temp.tq_st(pg_temp.tq_tagih(u, gen_random_uuid())), 'produk_tidak_ditemukan', 'produk tak ada');
-    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(NULL, NULL, NULL, false)), 'input_tidak_valid', 'input null');
-    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(gen_random_uuid(), gen_random_uuid(), NULL, false)), 'akun_tidak_ditemukan', 'akun tak ada');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(NULL, NULL, NULL, false, 'pl-v1')), 'input_tidak_valid', 'input null');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(gen_random_uuid(), gen_random_uuid(), NULL, false, 'pl-v1')), 'akun_tidak_ditemukan', 'akun tak ada');
     p1 := pg_temp.tq_produk('Nonaktif', 'subtes', ARRAY[a], 50000, 'reguler', false);
     PERFORM pg_temp.tq_cek(pg_temp.tq_st(pg_temp.tq_tagih(u, p1)), 'produk_tidak_aktif', 'produk nonaktif');
     p2 := pg_temp.tq_produk('Arsip', 'subtes', ARRAY[a], 50000);
@@ -207,17 +211,17 @@ BEGIN
     a := pg_temp.tq_s('DRYRUN Q4a'); p := pg_temp.tq_produk('Uji', 'subtes', ARRAY[a]);
     s := pg_temp.tq_akun('student'); adm := pg_temp.tq_akun('admin'); mentor := pg_temp.tq_akun('mentor');
     PERFORM pg_temp.tq_jual(false);
-    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(s, p, NULL, false)), 'penjualan_nonaktif', 'siswa ditolak');
-    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(s, p, NULL, true)), 'penjualan_nonaktif', 'siswa dengan p_admin_uji=true tetap ditolak');
-    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(mentor, p, NULL, true)), 'penjualan_nonaktif', 'mentor dengan p_admin_uji=true ditolak');
-    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(adm, p, NULL, false)), 'penjualan_nonaktif', 'admin tanpa p_admin_uji ditolak');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(s, p, NULL, false, 'pl-v1')), 'penjualan_nonaktif', 'siswa ditolak');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(s, p, NULL, true, 'pl-v1')), 'penjualan_nonaktif', 'siswa dengan p_admin_uji=true tetap ditolak');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(mentor, p, NULL, true, 'pl-v1')), 'penjualan_nonaktif', 'mentor dengan p_admin_uji=true ditolak');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(adm, p, NULL, false, 'pl-v1')), 'penjualan_nonaktif', 'admin tanpa p_admin_uji ditolak');
     PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM payments WHERE user_id IN (s, mentor, adm)), '0', 'tidak ada tagihan dibuat');
-    r := latihan_siapkan_tagihan(adm, p, NULL, true);
+    r := latihan_siapkan_tagihan(adm, p, NULL, true, 'pl-v1');
     PERFORM pg_temp.tq_cek(r->>'status', 'ok', 'admin dengan p_admin_uji lolos');
     PERFORM pg_temp.tq_cek((SELECT (item_snapshot->>'uji_admin') FROM payments WHERE id = (r->>'payment_id')::uuid), 'true', 'tagihan uji ditandai');
     PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM log_paket_latihan WHERE aksi = 'tagihan_uji_admin' AND oleh = adm), '1', 'tagihan uji dilog');
     PERFORM pg_temp.tq_jual(true);
-    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(s, p, NULL, false)), 'ok', 'penjualan hidup: siswa lolos');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(s, p, NULL, false, 'pl-v1')), 'ok', 'penjualan hidup: siswa lolos');
     RAISE NOTICE 'PAKET 3B2 DRY-RUN [v1] Q4: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
@@ -356,7 +360,7 @@ BEGIN
     PERFORM pg_temp.tq_cek((SELECT jumlah_terpakai::text FROM kode_promo WHERE id = k), '0', 'kuota belum dihitung saat tagihan dibuat');
     -- Huruf kecil dan spasi diterima.
     u := pg_temp.tq_akun('student');
-    PERFORM pg_temp.tq_cek(latihan_siapkan_tagihan(u, pa, '  q8persen ', false)->>'jumlah', '75000', 'huruf kecil + spasi');
+    PERFORM pg_temp.tq_cek(latihan_siapkan_tagihan(u, pa, '  q8persen ', false, 'pl-v1')->>'jumlah', '75000', 'huruf kecil + spasi');
     -- Nominal dibatasi harga.
     u := pg_temp.tq_akun('student');
     PERFORM pg_temp.tq_promo('Q8NOMINAL', 'nominal', 30000);
@@ -554,7 +558,7 @@ BEGIN
     u := pg_temp.tq_akun('student');
     PERFORM pg_temp.tq_cek(pg_temp.tq_tagih(u, murah)->>'metode_dibatasi', 'true', 'di bawah ambang + bendera hidup: dibatasi');
     PERFORM pg_temp.tq_cek(pg_temp.tq_tagih(u, mahal)->>'metode_dibatasi', 'false', 'tepat di ambang: tidak dibatasi');
-    r := (SELECT latihan_siapkan_tagihan(pg_temp.tq_akun('student'), murah, NULL, false));
+    r := (SELECT latihan_siapkan_tagihan(pg_temp.tq_akun('student'), murah, NULL, false, 'pl-v1'));
     PERFORM pg_temp.tq_cek((r->>'batasi_metode_murah') || '/' || (r->>'ambang_metode_murah'), 'true/50000', 'respons memuat bendera dan ambang untuk route');
     PERFORM pg_temp.tq_cek(latihan_simpan_pengaturan_bayar(adm, '{"batasi_metode_murah": false}')->>'status', 'ok', 'matikan pembatasan');
     u := pg_temp.tq_akun('student');
@@ -602,8 +606,8 @@ DO $$
 DECLARE f TEXT; u UUID; a UUID; p UUID; n INT; kunci INT;
 BEGIN
   BEGIN
-    FOREACH f IN ARRAY ARRAY['latihan_hitung_harga(uuid,text)', 'latihan_sudah_punya(uuid,uuid)', 'latihan_produk_dimiliki(uuid)', 'latihan_siapkan_tagihan(uuid,uuid,text,boolean)', 'latihan_catat_tagihan_gateway(uuid,text,text)',
-                             'latihan_gagalkan_tagihan(uuid,text)', 'latihan_simpan_pengaturan_bayar(uuid,jsonb)', 'latihan_atur_promo_paket(uuid,uuid,boolean,uuid[])'] LOOP
+    FOREACH f IN ARRAY ARRAY['latihan_hitung_harga(uuid,text)', 'latihan_sudah_punya(uuid,uuid)', 'latihan_produk_dimiliki(uuid)', 'latihan_siapkan_tagihan(uuid,uuid,text,boolean,text)', 'latihan_catat_tagihan_gateway(uuid,text,text)',
+                             'latihan_gagalkan_tagihan(uuid,text)', 'latihan_simpan_pengaturan_bayar(uuid,jsonb)', 'latihan_atur_promo_paket(uuid,uuid,boolean,uuid[])', 'kode_promo_paket_jaga_cakupan()'] LOOP
         PERFORM pg_temp.tq_cek(has_function_privilege('anon', f, 'EXECUTE')::text, 'false', 'anon tidak boleh EXECUTE ' || f);
         PERFORM pg_temp.tq_cek(has_function_privilege('authenticated', f, 'EXECUTE')::text, 'false', 'authenticated tidak boleh EXECUTE ' || f);
         PERFORM pg_temp.tq_cek(has_function_privilege('service_role', f, 'EXECUTE')::text, 'true', 'service_role boleh EXECUTE ' || f);
@@ -623,6 +627,151 @@ BEGIN
     PERFORM pg_temp.tq_tagih(u, p);
     PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM payments WHERE user_id = u), '1', 'dua panggilan berurutan: satu tagihan');
     RAISE NOTICE 'PAKET 3B2 DRY-RUN [v1] Q15: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= Q16: persetujuan wajib dan tercatat =======================
+DO $$
+DECLARE u UUID; a UUID; p UUID; r JSONB; n INT; v UUID; snap JSONB;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.tq_jual(true);
+    a := pg_temp.tq_s('DRYRUN Q16a'); p := pg_temp.tq_produk('A', 'subtes', ARRAY[a], 60000);
+    u := pg_temp.tq_akun('student');
+    n := (SELECT count(*) FROM payments WHERE user_id = u);
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(u, p, NULL, false, NULL)), 'persetujuan_diperlukan', 'versi NULL');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(u, p, NULL, false, '')), 'persetujuan_diperlukan', 'versi kosong');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(u, p, NULL, false, '   ')), 'persetujuan_diperlukan', 'versi spasi');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(u, p, NULL, false, repeat('x', 41))), 'persetujuan_diperlukan', 'versi terlalu panjang');
+    PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM payments WHERE user_id = u), n::text, 'tanpa persetujuan: tidak ada tagihan');
+    r := latihan_siapkan_tagihan(u, p, NULL, false, ' pl-v1 ');
+    PERFORM pg_temp.tq_cek(r->>'status', 'ok', 'dengan versi: tagihan dibuat');
+    v := (r->>'payment_id')::uuid;
+    snap := (SELECT item_snapshot FROM payments WHERE id = v);
+    PERFORM pg_temp.tq_cek(jsonb_typeof(snap->'persetujuan'), 'object', 'snapshot memuat persetujuan');
+    PERFORM pg_temp.tq_cek(snap->'persetujuan'->>'versi', 'pl-v1', 'versi dipangkas dan dicatat');
+    PERFORM pg_temp.tq_cek((abs(extract(epoch FROM (now() - (snap->'persetujuan'->>'waktu')::timestamptz))) < 120)::text, 'true', 'waktu persetujuan = waktu server');
+    -- Kunci tambahan tidak merusak fulfillment.
+    UPDATE payments SET status = 'berhasil', tanggal_lunas = clock_timestamp() WHERE id = v;
+    PERFORM pg_temp.tq_cek(latihan_fulfill_pembayaran(v)->>'status', 'ok', 'fulfillment membaca snapshot dengan kunci persetujuan');
+    PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM latihan_akses WHERE payment_id = v AND dicabut_pada IS NULL), '1', 'akses dibuat');
+    -- Penjualan mati: tetap 'penjualan_nonaktif' (bukan soal persetujuan).
+    PERFORM pg_temp.tq_jual(false);
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(latihan_siapkan_tagihan(pg_temp.tq_akun('student'), p, NULL, false, NULL)), 'penjualan_nonaktif', 'penjualan mati didahulukan');
+    RAISE NOTICE 'PAKET 3B2 DRY-RUN [v1] Q16: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= Q17: hitung harga hanya untuk produk yang dijual =======================
+DO $$
+DECLARE a UUID; p UUID; pn UUID; pa UUID; r JSONB; hari DATE := (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.tq_jual(true);
+    a := pg_temp.tq_s('DRYRUN Q17a');
+    PERFORM pg_temp.tq_promo('Q17KODE', 'persen', 10);
+    p := pg_temp.tq_produk('Dijual', 'subtes', ARRAY[a], 60000);
+    r := latihan_hitung_harga(p, 'Q17KODE');
+    PERFORM pg_temp.tq_cek(r->>'status', 'ok', 'produk dijual: ok');
+    pn := pg_temp.tq_produk('Nonaktif', 'subtes', ARRAY[a], 60000, 'reguler', false);
+    r := latihan_hitung_harga(pn, 'Q17KODE');
+    PERFORM pg_temp.tq_cek(r->>'status', 'produk_tidak_ditemukan', 'nonaktif');
+    PERFORM pg_temp.tq_cek((r ? 'harga_sebelum_diskon')::text, 'false', 'nonaktif: harga tidak bocor');
+    UPDATE paket_latihan_produk SET dijual_mulai = hari + 1 WHERE id = p;
+    r := latihan_hitung_harga(p, NULL);
+    PERFORM pg_temp.tq_cek(r->>'status', 'produk_tidak_ditemukan', 'belum mulai dijual');
+    PERFORM pg_temp.tq_cek((r ? 'harga_sebelum_diskon')::text, 'false', 'belum mulai: harga tidak bocor');
+    UPDATE paket_latihan_produk SET dijual_mulai = NULL, dijual_sampai = hari - 1 WHERE id = p;
+    PERFORM pg_temp.tq_cek(latihan_hitung_harga(p, NULL)->>'status', 'produk_tidak_ditemukan', 'sudah lewat');
+    UPDATE paket_latihan_produk SET dijual_sampai = NULL, aktif = false, diarsipkan_pada = clock_timestamp() WHERE id = p;
+    PERFORM pg_temp.tq_cek(latihan_hitung_harga(p, NULL)->>'status', 'produk_tidak_ditemukan', 'diarsipkan');
+    PERFORM pg_temp.tq_cek(latihan_hitung_harga(gen_random_uuid(), 'Q17KODE')->>'status', 'produk_tidak_ditemukan', 'tidak ada');
+    RAISE NOTICE 'PAKET 3B2 DRY-RUN [v1] Q17: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= Q18: cakupan promo tidak melebar saat produk dihapus =======================
+DO $$
+DECLARE adm UUID; s UUID; a UUID; b UUID; c UUID; pa UUID; pb UUID; pc UUID; k UUID; k2 UUID; k3 UUID;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.tq_jual(true);
+    UPDATE pengaturan_latihan SET maks_tagihan_menunggu = 20 WHERE satu;
+    adm := pg_temp.tq_akun('admin'); s := pg_temp.tq_akun('student');
+    a := pg_temp.tq_s('DRYRUN Q18a'); b := pg_temp.tq_s('DRYRUN Q18b'); c := pg_temp.tq_s('DRYRUN Q18c');
+    pa := pg_temp.tq_produk('A', 'subtes', ARRAY[a]); pb := pg_temp.tq_produk('B', 'subtes', ARRAY[b]); pc := pg_temp.tq_produk('C', 'subtes', ARRAY[c]);
+
+    -- Kode terbatas ke A saja; A dihapus -> flag mati (tidak melebar ke B dan C), tercatat di log.
+    k := pg_temp.tq_promo('Q18KODE1', 'persen', 20, false);
+    PERFORM pg_temp.tq_cek(latihan_atur_promo_paket(adm, k, true, ARRAY[pa])->>'status', 'ok', 'batasi ke A');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(pg_temp.tq_tagih(s, pb, 'Q18KODE1')), 'kode_tidak_berlaku_paket', 'B ditolak sebelum A dihapus');
+    DELETE FROM paket_latihan_produk WHERE id = pa;
+    PERFORM pg_temp.tq_cek((SELECT berlaku_paket_latihan::text FROM kode_promo WHERE id = k), 'false', 'flag dimatikan setelah produk terakhir dihapus');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(pg_temp.tq_tagih(pg_temp.tq_akun('student'), pb, 'Q18KODE1')), 'kode_tidak_berlaku_paket', 'B tetap ditolak (tidak melebar)');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(pg_temp.tq_tagih(pg_temp.tq_akun('student'), pc, 'Q18KODE1')), 'kode_tidak_berlaku_paket', 'C tetap ditolak (tidak melebar)');
+    PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM log_paket_latihan WHERE aksi = 'promo_paket_dimatikan' AND nilai_baru->>'kode_promo_id' = k::text), '1', 'dilog');
+
+    -- Kode terbatas ke B dan C; B dihapus -> masih terbatas ke C, flag tetap hidup.
+    k2 := pg_temp.tq_promo('Q18KODE2', 'persen', 20, false);
+    PERFORM pg_temp.tq_cek(latihan_atur_promo_paket(adm, k2, true, ARRAY[pb, pc])->>'status', 'ok', 'batasi ke B dan C');
+    DELETE FROM paket_latihan_produk WHERE id = pb;
+    PERFORM pg_temp.tq_cek((SELECT berlaku_paket_latihan::text FROM kode_promo WHERE id = k2), 'true', 'masih ada cakupan: flag tetap');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(pg_temp.tq_tagih(pg_temp.tq_akun('student'), pc, 'Q18KODE2')), 'ok', 'C lolos');
+
+    -- Kode "semua paket" yang diatur Admin (flag hidup, tanpa baris) tidak terpengaruh penggantian cakupan.
+    k3 := pg_temp.tq_promo('Q18KODE3', 'persen', 20, false);
+    PERFORM pg_temp.tq_cek(latihan_atur_promo_paket(adm, k3, true, ARRAY[pc])->>'status', 'ok', 'batasi ke C');
+    PERFORM pg_temp.tq_cek(latihan_atur_promo_paket(adm, k3, true, NULL)->>'status', 'ok', 'ganti ke semua paket');
+    PERFORM pg_temp.tq_cek((SELECT berlaku_paket_latihan::text FROM kode_promo WHERE id = k3), 'true', 'semua paket: flag tetap hidup setelah penggantian Admin');
+    PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM kode_promo_paket_produk WHERE kode_promo_id = k3), '0', 'tanpa baris');
+    -- Penggantian Admin tidak meninggalkan setelan transaksi yang mematikan penjaga.
+    PERFORM pg_temp.tq_cek(coalesce(current_setting('latihan.atur_promo', true), ''), '', 'setelan transaksi dibersihkan');
+    -- Menghapus kode promo sendiri (cascade) tidak galat.
+    k2 := pg_temp.tq_promo('Q18KODE4', 'persen', 20, false);
+    PERFORM pg_temp.tq_cek(latihan_atur_promo_paket(adm, k2, true, ARRAY[pc])->>'status', 'ok', 'batasi ke C');
+    DELETE FROM kode_promo WHERE id = k2;
+    PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM kode_promo_paket_produk WHERE kode_promo_id = k2), '0', 'cascade dari kode berjalan');
+    RAISE NOTICE 'PAKET 3B2 DRY-RUN [v1] Q18: LULUS';
+    RAISE EXCEPTION USING ERRCODE = 'SIDR2';
+  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
+  END;
+END $$;
+
+-- ======================= Q19: tagihan_menunggu memuat jumlah lama dan kode_diabaikan =======================
+DO $$
+DECLARE u UUID; a UUID; p UUID; r JSONB; k UUID;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.tq_jual(true);
+    a := pg_temp.tq_s('DRYRUN Q19a'); p := pg_temp.tq_produk('A', 'subtes', ARRAY[a], 60000);
+    k := pg_temp.tq_promo('Q19KODE', 'persen', 50);
+    u := pg_temp.tq_akun('student');
+    r := pg_temp.tq_tagih(u, p);
+    PERFORM pg_temp.tq_cek(r->>'status', 'ok', 'tagihan pertama tanpa kode');
+    r := pg_temp.tq_tagih(u, p);
+    PERFORM pg_temp.tq_cek(r->>'status', 'tagihan_menunggu', 'ulang tanpa kode');
+    PERFORM pg_temp.tq_cek(r->>'jumlah', '60000', 'jumlah tagihan lama');
+    PERFORM pg_temp.tq_cek(r->>'kode_diabaikan', 'false', 'tanpa kode baru: tidak ada yang diabaikan');
+    r := pg_temp.tq_tagih(u, p, 'q19kode');
+    PERFORM pg_temp.tq_cek(r->>'status', 'tagihan_menunggu', 'ulang dengan kode baru');
+    PERFORM pg_temp.tq_cek(r->>'jumlah', '60000', 'jumlah tetap harga lama (kode tidak diterapkan)');
+    PERFORM pg_temp.tq_cek(r->>'kode_diabaikan', 'true', 'kode baru diabaikan');
+    PERFORM pg_temp.tq_cek((SELECT count(*)::text FROM payments WHERE user_id = u), '1', 'tetap satu tagihan');
+
+    -- Tagihan lama sudah memakai kode yang sama: tidak ada yang diabaikan.
+    u := pg_temp.tq_akun('student');
+    PERFORM pg_temp.tq_cek(pg_temp.tq_st(pg_temp.tq_tagih(u, p, 'Q19KODE')), 'ok', 'tagihan dengan kode');
+    r := pg_temp.tq_tagih(u, p, ' q19kode ');
+    PERFORM pg_temp.tq_cek(r->>'status', 'tagihan_menunggu', 'ulang dengan kode yang sama');
+    PERFORM pg_temp.tq_cek(r->>'jumlah', '30000', 'jumlah tagihan lama berdiskon');
+    PERFORM pg_temp.tq_cek(r->>'kode_diabaikan', 'false', 'kode sama: tidak diabaikan');
+    RAISE NOTICE 'PAKET 3B2 DRY-RUN [v1] Q19: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;

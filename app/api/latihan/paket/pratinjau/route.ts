@@ -3,8 +3,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { bacaBody, tolakLintasSitus } from "@/lib/latihan/http";
-import { pesanStatusTagihan } from "@/lib/payment/latihanTagihan";
-import { cekRateLimit } from "@/lib/shared/rateLimit";
+import { adalahStatusKode, pesanStatusTagihan, statusUntukKlien } from "@/lib/payment/latihanTagihan";
+import { ambilIp, cekRateLimit, hashIp } from "@/lib/shared/rateLimit";
 
 /**
  * Pratinjau harga + kode promo Paket Latihan sebelum bayar. Hanya MEMBACA (latihan_hitung_harga di SQL: perhitungan yang sama dengan
@@ -13,6 +13,8 @@ import { cekRateLimit } from "@/lib/shared/rateLimit";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BATAS_PRATINJAU_PER_JAM = 60;
+/** Per IP (HMAC): satu jaringan/pelaku tidak bisa menebak kode lewat banyak akun. Lebih longgar dari per akun karena IP bisa dipakai bersama (sekolah). */
+const BATAS_PRATINJAU_PER_IP_JAM = 120;
 const HEADER = { "Cache-Control": "private, no-store" };
 
 const gagal = (error: string, status: number, isi: Record<string, unknown> = {}) =>
@@ -33,7 +35,11 @@ export async function POST(request: NextRequest) {
   const kode = body.kode_promo;
   if (kode !== undefined && kode !== null && (typeof kode !== "string" || kode.length > 50)) return gagal("Kode promo tidak valid.", 400);
 
-  const rate = await cekRateLimit([{ kunci: `pratinjau-paket:${session.userId}`, batas: BATAS_PRATINJAU_PER_JAM }]);
+  const ip = ambilIp(request);
+  const rate = await cekRateLimit([
+    { kunci: `pratinjau-paket:${session.userId}`, batas: BATAS_PRATINJAU_PER_JAM },
+    ...(ip ? [{ kunci: `pratinjau-paket-ip:${hashIp(ip)}`, batas: BATAS_PRATINJAU_PER_IP_JAM }] : []),
+  ]);
   if (rate === "gagal") return gagal("Gagal memproses. Coba lagi nanti.", 500);
   if (!rate) return gagal("Terlalu banyak percobaan. Coba lagi nanti.", 429);
 
@@ -47,8 +53,10 @@ export async function POST(request: NextRequest) {
   }
   const h = data as { status?: string; harga_sebelum_diskon?: number; diskon?: number; harga_akhir?: number; kode?: string | null };
   if (h.status !== "ok") {
+    // Rincian sebab hanya di log server; klien menerima pesan dan status yang sama untuk semua sebab kode gagal.
+    if (adalahStatusKode(h.status)) console.warn("[latihan/paket/pratinjau] kode tidak bisa dipakai: " + h.status);
     const { pesan, http } = pesanStatusTagihan(h.status);
-    return gagal(pesan, http, { status: h.status });
+    return gagal(pesan, http, { status: statusUntukKlien(h.status) });
   }
   return NextResponse.json(
     { success: true, harga_sebelum_diskon: h.harga_sebelum_diskon, diskon: h.diskon ?? 0, harga_akhir: h.harga_akhir, kode: h.kode ?? null },

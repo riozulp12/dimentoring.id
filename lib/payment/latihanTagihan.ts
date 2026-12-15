@@ -35,6 +35,10 @@ export function deskripsiTagihanPaket(namaPaket: string, orderId: string): strin
   return `Paket Latihan Dimentoring: ${namaPaket} (${orderId})`.slice(0, 250);
 }
 
+export const PESAN_KODE_GENERIK = "Kode tidak bisa dipakai.";
+export const PESAN_PERSETUJUAN_DIPERLUKAN =
+  "Centang persetujuan ketentuan Paket Latihan dulu (produk digital dan ketentuan pengembalian dana) sebelum membayar.";
+
 const PESAN: Record<string, [string, number]> = {
   input_tidak_valid: ["Permintaan tidak valid.", 400],
   akun_tidak_ditemukan: ["Akun tidak ditemukan. Silakan masuk lagi.", 401],
@@ -47,16 +51,27 @@ const PESAN: Record<string, [string, number]> = {
   sudah_punya: ["Kamu sudah memiliki akses ke seluruh isi paket ini.", 409],
   tagihan_menunggu: ["Kamu masih punya tagihan untuk paket ini yang belum dibayar.", 409],
   terlalu_banyak_tagihan: ["Kamu punya terlalu banyak tagihan yang belum dibayar. Selesaikan atau tunggu kedaluwarsa (24 jam).", 429],
-  kode_tidak_valid: ["Kode promo tidak valid.", 400],
-  kode_tidak_aktif: ["Kode promo tidak aktif.", 400],
-  kode_belum_berlaku: ["Kode promo belum berlaku.", 400],
-  kode_kedaluwarsa: ["Kode promo sudah kedaluwarsa.", 400],
-  kode_kuota_habis: ["Kuota kode promo sudah habis.", 400],
-  kode_tidak_berlaku_paket: ["Kode promo tidak berlaku untuk paket ini.", 400],
+  persetujuan_diperlukan: [PESAN_PERSETUJUAN_DIPERLUKAN, 400],
+  // Semua sebab kode tidak bisa dipakai dijadikan SATU pesan, supaya tidak bisa dipakai menebak kode yang ada. Rinciannya hanya di log server.
+  kode_tidak_valid: [PESAN_KODE_GENERIK, 400],
+  kode_tidak_aktif: [PESAN_KODE_GENERIK, 400],
+  kode_belum_berlaku: [PESAN_KODE_GENERIK, 400],
+  kode_kedaluwarsa: [PESAN_KODE_GENERIK, 400],
+  kode_kuota_habis: [PESAN_KODE_GENERIK, 400],
+  kode_tidak_berlaku_paket: [PESAN_KODE_GENERIK, 400],
   harga_di_bawah_minimum: ["Harga setelah diskon di bawah batas minimum pembayaran. Coba tanpa kode promo atau hubungi admin.", 400],
 };
 
 const PESAN_UMUM: [string, number] = ["Gagal menyiapkan tagihan. Coba lagi nanti.", 500];
+
+/** Status `kode_*` (kode promo tidak bisa dipakai, apa pun sebabnya). */
+export const adalahStatusKode = (status: unknown): boolean => typeof status === "string" && status.startsWith("kode_");
+
+/** Status yang boleh dikirim ke klien: semua sebab kode gagal disamarkan jadi satu nilai. */
+export function statusUntukKlien(status: unknown): string {
+  if (adalahStatusKode(status)) return "kode_tidak_bisa_dipakai";
+  return typeof status === "string" ? status : "gagal";
+}
 
 /** Status SQL (latihan_siapkan_tagihan / latihan_hitung_harga) -> [pesan Indonesia, kode HTTP]. Status tak dikenal -> pesan umum 500. */
 export function pesanStatusTagihan(status: unknown): { pesan: string; http: number } {

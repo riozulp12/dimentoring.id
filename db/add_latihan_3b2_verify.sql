@@ -11,14 +11,16 @@ UNION ALL
 SELECT 'fungsi ' || f, CASE WHEN (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                                   WHERE n.nspname = 'public' AND p.proname = f) = 1 THEN 'OK' ELSE 'KURANG/GANDA' END
 FROM unnest(ARRAY['latihan_hitung_harga', 'latihan_sudah_punya', 'latihan_produk_dimiliki', 'latihan_siapkan_tagihan', 'latihan_catat_tagihan_gateway', 'latihan_gagalkan_tagihan',
-                  'latihan_simpan_pengaturan_bayar', 'latihan_atur_promo_paket']) AS f
+                  'latihan_simpan_pengaturan_bayar', 'latihan_atur_promo_paket', 'kode_promo_paket_jaga_cakupan']) AS f
 UNION ALL
 SELECT 'EXECUTE tertutup ' || p.proname, CASE WHEN has_function_privilege('anon', p.oid, 'EXECUTE')
                                                    OR has_function_privilege('authenticated', p.oid, 'EXECUTE')
                                                    OR NOT has_function_privilege('service_role', p.oid, 'EXECUTE') THEN 'TERBUKA/TAK ADA service_role' ELSE 'OK' END
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public' AND p.proname IN ('latihan_hitung_harga', 'latihan_sudah_punya', 'latihan_produk_dimiliki', 'latihan_siapkan_tagihan', 'latihan_catat_tagihan_gateway',
-                                             'latihan_gagalkan_tagihan', 'latihan_simpan_pengaturan_bayar', 'latihan_atur_promo_paket')
+                                             'latihan_gagalkan_tagihan', 'latihan_simpan_pengaturan_bayar', 'latihan_atur_promo_paket', 'kode_promo_paket_jaga_cakupan')
+UNION ALL
+SELECT 'trigger penjaga cakupan promo', CASE WHEN EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_kode_promo_paket_jaga_cakupan' AND NOT tgisinternal) THEN 'OK' ELSE 'KURANG' END
 UNION ALL
 SELECT 'bendera aman: ' || b.k, CASE WHEN b.v THEN 'PERIKSA: menyala' ELSE 'OK' END
 FROM (SELECT 'penjualan_aktif' AS k, coalesce((SELECT penjualan_aktif FROM pengaturan_latihan LIMIT 1), false) AS v

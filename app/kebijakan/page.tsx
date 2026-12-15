@@ -9,7 +9,6 @@ import Footer from "@/components/sections/Footer";
 import {
   KEBIJAKAN_EMAIL_KONTAK as EMAIL_KONTAK,
   KEBIJAKAN_PAKET_LATIHAN,
-  KEBIJAKAN_PAKET_LATIHAN_STATUS,
   KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU,
   KEBIJAKAN_PRIVASI_VERSI,
   KEBIJAKAN_REFUND,
@@ -296,7 +295,6 @@ export default async function KebijakanPage() {
               <h2 id="judul-paket-latihan" className={h2Class}>
                 Ketentuan Paket Latihan
               </h2>
-              <p className={metaClass}>{KEBIJAKAN_PAKET_LATIHAN_STATUS}</p>
             </div>
 
             <div className="flex flex-col gap-8 sm:gap-10">

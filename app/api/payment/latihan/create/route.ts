@@ -8,14 +8,18 @@ import { MayarError, MayarMetodeDitolakError } from "@/lib/payment/mayar";
 import { computeExpiredAt } from "@/lib/payment/mayarLogic";
 import {
   PESAN_GAGAL_MAYAR,
+  PESAN_PERSETUJUAN_DIPERLUKAN,
   PESAN_MAYAR_TERLALU_CEPAT,
   PESAN_METODE_DITOLAK,
   PESAN_TAGIHAN_SEDANG_DIBUAT,
   deskripsiTagihanPaket,
   namaPelangganMayar,
+  adalahStatusKode,
   pesanStatusTagihan,
   pilihMetodeBayar,
+  statusUntukKlien,
 } from "@/lib/payment/latihanTagihan";
+import { VERSI_PERSETUJUAN_PAKET_LATIHAN } from "@/lib/shared/latihan/persetujuan";
 import { basisUrlTautan } from "@/lib/shared/basisUrlTautan";
 import { cekRateLimit } from "@/lib/shared/rateLimit";
 
@@ -54,6 +58,8 @@ export async function POST(request: NextRequest) {
 
   const produkId = body.produk_id;
   if (typeof produkId !== "string" || !UUID_RE.test(produkId)) return gagal("Paket tidak valid.", 400);
+  // Persetujuan produk digital wajib dan dicatat (versi teks + waktu server) di snapshot tagihan. Hanya boolean true yang berlaku.
+  if (body.setuju_ketentuan !== true) return gagal(PESAN_PERSETUJUAN_DIPERLUKAN, 400, { status: "persetujuan_diperlukan" });
   const kodeMentah = body.kode_promo;
   if (kodeMentah !== undefined && kodeMentah !== null && (typeof kodeMentah !== "string" || kodeMentah.length > 50)) {
     return gagal("Kode promo tidak valid.", 400);
@@ -76,6 +82,7 @@ export async function POST(request: NextRequest) {
     p_produk_id: produkId,
     p_kode_promo: kode || null,
     p_admin_uji: session.role === "admin",
+    p_persetujuan_versi: VERSI_PERSETUJUAN_PAKET_LATIHAN,
   });
   if (rpcError || !hasil || typeof hasil !== "object") {
     console.error("[payment/latihan/create] siapkan tagihan gagal (kode " + (rpcError?.code ?? "tanpa hasil") + ").");
@@ -85,10 +92,17 @@ export async function POST(request: NextRequest) {
   const status = (hasil as { status?: string }).status;
 
   if (status === "tagihan_menunggu") {
-    const lama = hasil as { tautan_bayar?: string | null; order_id?: string };
+    const lama = hasil as { tautan_bayar?: string | null; order_id?: string; jumlah?: number; kode_diabaikan?: boolean };
     if (lama.tautan_bayar) {
       return NextResponse.json(
-        { success: true, payment_url: lama.tautan_bayar, order_id: lama.order_id, tagihan_lama: true },
+        {
+          success: true,
+          payment_url: lama.tautan_bayar,
+          order_id: lama.order_id,
+          tagihan_lama: true,
+          jumlah_lama: Number(lama.jumlah),
+          kode_diabaikan: lama.kode_diabaikan === true,
+        },
         { headers: HEADER },
       );
     }
@@ -96,9 +110,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (status !== "ok") {
+    if (adalahStatusKode(status)) console.warn("[payment/latihan/create] kode tidak bisa dipakai: " + status);
     const { pesan, http } = pesanStatusTagihan(status);
     const info = hasil as { maksimum?: number; harga_minimum?: number };
-    return gagal(pesan, http, { status, ...(info.maksimum ? { maksimum: info.maksimum } : {}), ...(info.harga_minimum ? { harga_minimum: info.harga_minimum } : {}) });
+    return gagal(pesan, http, { status: statusUntukKlien(status), ...(info.maksimum ? { maksimum: info.maksimum } : {}), ...(info.harga_minimum ? { harga_minimum: info.harga_minimum } : {}) });
   }
 
   const tagihan = hasil as {

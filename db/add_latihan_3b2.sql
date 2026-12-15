@@ -96,6 +96,11 @@ BEGIN
     IF v_produk.harga_normal IS NULL THEN
         RETURN jsonb_build_object('status', 'harga_belum_diisi');
     END IF;
+    -- Hanya produk yang sedang dijual (aktif, tidak diarsipkan, dalam jendela jual): produk lain diperlakukan seperti tidak ada,
+    -- supaya pratinjau tidak membocorkan harga produk yang belum/tidak dijual.
+    IF NOT EXISTS (SELECT 1 FROM latihan_produk_dijual() d WHERE d.produk_id = v_produk.id) THEN
+        RETURN jsonb_build_object('status', 'produk_tidak_ditemukan');
+    END IF;
     v_harga := coalesce(v_produk.harga_diskon, v_produk.harga_normal);
     v_min := coalesce((SELECT g.harga_bayar_minimum FROM pengaturan_latihan g LIMIT 1), 10000);
 
@@ -188,7 +193,9 @@ $$;
 -- ok memuat metode_dibatasi + batasi_metode_murah + ambang_metode_murah (route memutuskan whitelist metode dari angka ini).
 -- Status: ok | input_tidak_valid | akun_tidak_ditemukan | penjualan_nonaktif | produk_tidak_ditemukan | produk_tidak_aktif | harga_belum_diisi |
 -- di_luar_jendela_jual | produk_tidak_valid | sudah_punya | tagihan_menunggu | terlalu_banyak_tagihan | kode_* | harga_di_bawah_minimum.
-CREATE OR REPLACE FUNCTION latihan_siapkan_tagihan(p_user_id UUID, p_produk_id UUID, p_kode_promo TEXT, p_admin_uji BOOLEAN)
+-- Tanda tangan lama (4 argumen, sebelum persetujuan wajib) dibuang bila ada.
+DROP FUNCTION IF EXISTS latihan_siapkan_tagihan(uuid, uuid, text, boolean);
+CREATE OR REPLACE FUNCTION latihan_siapkan_tagihan(p_user_id UUID, p_produk_id UUID, p_kode_promo TEXT, p_admin_uji BOOLEAN, p_persetujuan_versi TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -210,6 +217,8 @@ DECLARE
     v_bendera BOOLEAN;
     v_ambang INT;
     v_akhir INT;
+    v_kode_in TEXT := upper(btrim(coalesce(p_kode_promo, '')));
+    v_kode_lama TEXT;
 BEGIN
     IF p_user_id IS NULL OR p_produk_id IS NULL THEN
         RETURN jsonb_build_object('status', 'input_tidak_valid');
@@ -228,6 +237,11 @@ BEGIN
         ELSE
             RETURN jsonb_build_object('status', 'penjualan_nonaktif');
         END IF;
+    END IF;
+
+    -- Persetujuan produk digital wajib (versi teks dicatat di snapshot bersama waktu server). Tanpa itu tidak ada tagihan.
+    IF p_persetujuan_versi IS NULL OR btrim(p_persetujuan_versi) = '' OR length(p_persetujuan_versi) > 40 THEN
+        RETURN jsonb_build_object('status', 'persetujuan_diperlukan');
     END IF;
 
     SELECT * INTO v_produk FROM paket_latihan_produk WHERE id = p_produk_id;
@@ -276,8 +290,11 @@ BEGIN
       AND dibuat_pada > clock_timestamp() - interval '24 hours'
     ORDER BY dibuat_pada DESC LIMIT 1;
     IF FOUND THEN
+        -- kode_diabaikan: siswa mengirim kode, tetapi tagihan lama dibuat tanpa kode itu (harga lama tetap berlaku).
+        v_kode_lama := (SELECT k.kode FROM kode_promo k WHERE k.id = v_lama.kode_promo_id);
         RETURN jsonb_build_object('status', 'tagihan_menunggu', 'payment_id', v_lama.id, 'order_id', v_lama.order_id,
-                                  'jumlah', v_lama.jumlah::int, 'tautan_bayar', v_lama.tautan_bayar);
+                                  'jumlah', v_lama.jumlah::int, 'tautan_bayar', v_lama.tautan_bayar,
+                                  'kode_diabaikan', (v_kode_in <> '' AND v_kode_in IS DISTINCT FROM upper(coalesce(v_kode_lama, ''))));
     END IF;
 
     v_maks := coalesce((SELECT g.maks_tagihan_menunggu FROM pengaturan_latihan g LIMIT 1), 3);
@@ -302,7 +319,8 @@ BEGIN
             jsonb_build_object('versi', 1, 'produk_id', v_produk.id, 'nama_paket', v_produk.nama, 'cakupan', v_produk.cakupan,
                                'tingkat', v_produk.tingkat, 'subtes_ids', to_jsonb(v_targets),
                                'kode_promo_id', nullif(v_h->>'kode_promo_id', '')::uuid,
-                               'harga_sebelum_diskon', (v_h->>'harga_sebelum_diskon')::int, 'harga_akhir', v_akhir)
+                               'harga_sebelum_diskon', (v_h->>'harga_sebelum_diskon')::int, 'harga_akhir', v_akhir,
+                               'persetujuan', jsonb_build_object('versi', btrim(p_persetujuan_versi), 'waktu', to_jsonb(clock_timestamp())))
                 || CASE WHEN v_uji THEN jsonb_build_object('uji_admin', true) ELSE '{}'::jsonb END)
     RETURNING * INTO v_pay;
     IF v_uji THEN
@@ -502,13 +520,44 @@ BEGIN
         RETURN jsonb_build_object('status', 'tidak_berubah');
     END IF;
     UPDATE kode_promo SET berlaku_paket_latihan = p_berlaku WHERE id = p_kode_promo_id;
+    -- Penggantian cakupan oleh Admin: penjaga cakupan (trigger di bawah) tidak boleh mematikan flag selama baris diganti.
+    PERFORM set_config('latihan.atur_promo', '1', true);
     DELETE FROM kode_promo_paket_produk WHERE kode_promo_id = p_kode_promo_id;
     INSERT INTO kode_promo_paket_produk (kode_promo_id, produk_id) SELECT p_kode_promo_id, x FROM unnest(v_baru) AS x;
+    PERFORM set_config('latihan.atur_promo', '', true);
     INSERT INTO log_paket_latihan (oleh, aksi, nilai_lama, nilai_baru)
     VALUES (p_admin_id, 'promo_paket', jsonb_build_object('kode_promo_id', p_kode_promo_id, 'berlaku', v_lama_berlaku, 'produk_ids', to_jsonb(v_lama_produk)),
             jsonb_build_object('kode_promo_id', p_kode_promo_id, 'berlaku', p_berlaku, 'produk_ids', to_jsonb(v_baru)));
     RETURN jsonb_build_object('status', 'ok');
 END $$;
+
+-- ---------------------------------------------------------------- 6. penjaga cakupan promo
+-- Tanpa baris di kode_promo_paket_produk berarti "semua paket". Bila baris cakupan TERAKHIR suatu kode hilang karena produknya dihapus
+-- (ON DELETE CASCADE), kode itu tidak boleh melebar ke semua paket: flag berlaku_paket_latihan dimatikan dan dicatat di log.
+-- Penggantian cakupan oleh Admin (latihan_atur_promo_paket) dikecualikan lewat setelan transaksi 'latihan.atur_promo'.
+CREATE OR REPLACE FUNCTION kode_promo_paket_jaga_cakupan()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF coalesce(current_setting('latihan.atur_promo', true), '') = '1' THEN
+        RETURN NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM kode_promo_paket_produk x WHERE x.kode_promo_id = OLD.kode_promo_id) THEN
+        WITH mati AS (
+            UPDATE kode_promo SET berlaku_paket_latihan = false WHERE id = OLD.kode_promo_id AND berlaku_paket_latihan RETURNING id)
+        INSERT INTO log_paket_latihan (oleh, aksi, nilai_baru)
+        SELECT NULL, 'promo_paket_dimatikan', jsonb_build_object('kode_promo_id', m.id, 'alasan', 'cakupan_produk_habis') FROM mati m;
+    END IF;
+    RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_kode_promo_paket_jaga_cakupan ON kode_promo_paket_produk;
+CREATE TRIGGER trg_kode_promo_paket_jaga_cakupan
+    AFTER DELETE ON kode_promo_paket_produk
+    FOR EACH ROW EXECUTE FUNCTION kode_promo_paket_jaga_cakupan();
 
 -- ---------------------------------------------------------------- hak eksekusi (hanya service_role)
 DO $$
@@ -519,7 +568,7 @@ BEGIN
         SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.proname IN (
             'latihan_hitung_harga', 'latihan_sudah_punya', 'latihan_produk_dimiliki', 'latihan_siapkan_tagihan', 'latihan_catat_tagihan_gateway',
-            'latihan_gagalkan_tagihan', 'latihan_simpan_pengaturan_bayar', 'latihan_atur_promo_paket')
+            'latihan_gagalkan_tagihan', 'latihan_simpan_pengaturan_bayar', 'latihan_atur_promo_paket', 'kode_promo_paket_jaga_cakupan')
     LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f.sig);
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f.sig);
@@ -527,7 +576,7 @@ BEGIN
 END $$;
 
 -- Pemeriksaan cepat.
-SELECT to_regprocedure('public.latihan_siapkan_tagihan(uuid,uuid,text,boolean)') IS NOT NULL AS siapkan_ada,
+SELECT to_regprocedure('public.latihan_siapkan_tagihan(uuid,uuid,text,boolean,text)') IS NOT NULL AS siapkan_ada,
        (SELECT g.penjualan_aktif FROM pengaturan_latihan g LIMIT 1) AS penjualan_aktif_harus_false,
        (SELECT g.batasi_metode_murah FROM pengaturan_latihan g LIMIT 1) AS batasi_metode_harus_false;
 

@@ -82,8 +82,8 @@ export const KEBIJAKAN_REFUND: PoinRefund[] = [
 ];
 
 // Paket Latihan (PR 3b-2). Bagian sendiri di bawah Refund; Refund kelas di atas TIDAK berubah.
-// Angka waktu (3 dan 14 hari kerja) BELUM final: tampil sebagai draf sampai diputuskan.
-export const KEBIJAKAN_PAKET_LATIHAN_STATUS = "Draf: batas waktu respons dan pengembalian dana belum final.";
+
+export { VERSI_PERSETUJUAN_PAKET_LATIHAN } from "@/lib/shared/latihan/persetujuan";
 
 /** Teks persetujuan WAJIB (kotak centang sebelum bayar). Persis; diuji. */
 export const TEKS_PERSETUJUAN_PAKET_LATIHAN =
@@ -108,7 +108,7 @@ export const KEBIJAKAN_PAKET_LATIHAN: PoinRefund[] = [
       "Pembayaran ganda untuk isi paket yang sama.",
     ],
     penutup: [
-      "Setiap permintaan disetujui atau ditolak secara manual oleh admin. Kami menargetkan respons dalam 3 hari kerja dan pengembalian dana dalam 14 hari kerja sejak permintaan disetujui (angka ini belum final).",
+      "Setiap permintaan disetujui atau ditolak secara manual oleh admin. Kami menargetkan respons dalam 3 hari kerja dan pengembalian dana dalam 14 hari kerja sejak permintaan disetujui.",
     ],
   },
   {

@@ -12,10 +12,13 @@ BEGIN
     END IF;
 END $cek$;
 
+DROP TRIGGER IF EXISTS trg_kode_promo_paket_jaga_cakupan ON kode_promo_paket_produk;
+DROP FUNCTION IF EXISTS kode_promo_paket_jaga_cakupan();
 DROP FUNCTION IF EXISTS latihan_atur_promo_paket(uuid, uuid, boolean, uuid[]);
 DROP FUNCTION IF EXISTS latihan_simpan_pengaturan_bayar(uuid, jsonb);
 DROP FUNCTION IF EXISTS latihan_gagalkan_tagihan(uuid, text);
 DROP FUNCTION IF EXISTS latihan_catat_tagihan_gateway(uuid, text, text);
+DROP FUNCTION IF EXISTS latihan_siapkan_tagihan(uuid, uuid, text, boolean, text);
 DROP FUNCTION IF EXISTS latihan_siapkan_tagihan(uuid, uuid, text, boolean);
 DROP FUNCTION IF EXISTS latihan_hitung_harga(uuid, text);
 DROP FUNCTION IF EXISTS latihan_produk_dimiliki(uuid);

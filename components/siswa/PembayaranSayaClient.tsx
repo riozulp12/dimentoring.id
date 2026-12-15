@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
-import { HREF_KEBIJAKAN_REFUND } from "@/lib/shared/kebijakan";
+import { HREF_KEBIJAKAN_PAKET_LATIHAN, HREF_KEBIJAKAN_REFUND } from "@/lib/shared/kebijakan";
 import { formatRupiah } from "@/lib/shared/paymentLabels";
 import {
   ALASAN_REFUND_MAKS,
@@ -122,16 +122,35 @@ export default function PembayaranSayaClient({ items }: { items: PembayaranSiswa
     setDaftar((prev) => prev.map((d) => (d.paymentId === paymentId ? { ...d, refund } : d)));
   }
 
+  // Tautan ketentuan mengikuti jenis pembayaran yang ada: Paket Latihan -> bagian #paket-latihan; kelas -> Kebijakan Refund kelas.
+  const adaKelas = daftar.some((d) => d.itemType === "kelas");
+  const adaPaket = daftar.some((d) => d.itemType === "paket_latihan") || !adaKelas;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 text-sm text-black sm:px-6">
         <p>
-          Kalau pembayaranmu bermasalah karena kesalahan dari pihak kami, atau kamu terbayar dua kali, uangmu dikembalikan penuh. Di luar
-          itu, Paket Latihan yang sudah dibayar tidak bisa di-refund. Aturan refund kelas ada di{" "}
-          <Link href={HREF_KEBIJAKAN_REFUND} className="text-[#081EEA] underline">
-            Kebijakan Refund
-          </Link>
-          .
+          Kalau pembayaranmu bermasalah karena kesalahan dari pihak kami, atau kamu terbayar dua kali, uangmu dikembalikan penuh.
+          {adaPaket ? (
+            <>
+              {" "}
+              Di luar itu, Paket Latihan yang sudah dibayar tidak bisa di-refund. Ketentuan lengkapnya ada di{" "}
+              <Link href={HREF_KEBIJAKAN_PAKET_LATIHAN} className="text-[#081EEA] underline">
+                Ketentuan Paket Latihan
+              </Link>
+              .
+            </>
+          ) : null}
+          {adaKelas ? (
+            <>
+              {" "}
+              Aturan refund kelas ada di{" "}
+              <Link href={HREF_KEBIJAKAN_REFUND} className="text-[#081EEA] underline">
+                Kebijakan Refund
+              </Link>
+              .
+            </>
+          ) : null}
         </p>
         <p className="text-[#7E7C7C]">
           Setelah kamu mengajukan, tim kami mengecek dulu. Kalau disetujui, uangmu kami transfer sendiri. Kami akan memberi kabar di sini. Kamu

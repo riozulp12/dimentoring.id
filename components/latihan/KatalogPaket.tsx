@@ -88,6 +88,8 @@ export default function KatalogPaketView({ katalog, peran }: { katalog: KatalogP
   const [setuju, setSetuju] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
+  /** Server mengembalikan tagihan sebelumnya yang belum dibayar: siswa harus tahu jumlahnya (dan bahwa kode baru tidak dipakai) sebelum lanjut. */
+  const [lama, setLama] = useState<{ url: string; jumlah: number; kodeDiabaikan: boolean } | null>(null);
 
   const tombol: "beli" | "uji" | "segera" | "masuk" | "lain" =
     peran === "tamu"
@@ -107,6 +109,7 @@ export default function KatalogPaketView({ katalog, peran }: { katalog: KatalogP
     setPesanKode(null);
     setSetuju(false);
     setGalat(null);
+    setLama(null);
   };
   const tutup = () => {
     if (!sibuk) setTerpilih(null);
@@ -153,8 +156,19 @@ export default function KatalogPaketView({ katalog, peran }: { katalog: KatalogP
     setGalat(null);
     try {
       // Hanya produk dan kode yang dikirim; jumlah dihitung server.
-      const { ok, json } = await panggil("/api/payment/latihan/create", { produk_id: terpilih.id, kode_promo: pratinjau?.kode ? kode : "" });
+      // Persetujuan dikirim hanya bila kotak dicentang (server menolak tanpa itu dan mencatat versi teksnya).
+      const { ok, json } = await panggil("/api/payment/latihan/create", {
+        produk_id: terpilih.id,
+        kode_promo: pratinjau?.kode ? kode : "",
+        setuju_ketentuan: setuju === true,
+      });
       if (ok && typeof json?.payment_url === "string") {
+        if (json.tagihan_lama === true) {
+          // Jangan langsung ke Mayar: tampilkan dulu jumlah tagihan lama.
+          setLama({ url: json.payment_url, jumlah: Number(json.jumlah_lama), kodeDiabaikan: json.kode_diabaikan === true });
+          setSibuk(false);
+          return;
+        }
         window.location.href = json.payment_url;
         return;
       }
@@ -189,7 +203,32 @@ export default function KatalogPaketView({ katalog, peran }: { katalog: KatalogP
       {tampil("Paket Latihan HOTS", katalog.hots)}
 
       <Modal open={terpilih !== null} onClose={tutup} labelledBy={idJudul}>
-        {terpilih ? (
+        {terpilih && lama ? (
+          <div className="flex w-[min(92vw,480px)] flex-col gap-4 rounded-[20px] bg-white p-5 sm:p-6">
+            <h2 id={idJudul} className="text-lg font-semibold text-black">
+              Tagihan sebelumnya
+            </h2>
+            <p className="text-sm text-black">
+              Kamu masih punya tagihan sebelumnya ({formatRupiah(lama.jumlah)}).
+              {lama.kodeDiabaikan ? " Kode promo baru tidak diterapkan pada tagihan itu." : ""}
+            </p>
+            <p className="text-xs text-[#7E7C7C]">
+              Tagihan itu berlaku sampai 24 jam sejak dibuat. Kalau mau memakai kode promo baru, selesaikan atau tunggu tagihan itu kedaluwarsa.
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="secondary" onClick={() => setLama(null)}>
+                Batal
+              </Button>
+              <Button
+                onClick={() => {
+                  window.location.href = lama.url;
+                }}
+              >
+                Lanjutkan
+              </Button>
+            </div>
+          </div>
+        ) : terpilih ? (
           <div className="flex w-[min(92vw,480px)] flex-col gap-4 rounded-[20px] bg-white p-5 sm:p-6">
             <h2 id={idJudul} className="text-lg font-semibold text-black">
               Konfirmasi pembelian

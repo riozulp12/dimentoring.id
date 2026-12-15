@@ -14,16 +14,24 @@ import { buatFakeSupabase, type Db } from "./_fakeSupabase";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import {
   METODE_BAYAR_MURAH,
+  PESAN_KODE_GENERIK,
   PESAN_METODE_DITOLAK,
   PESAN_TAGIHAN_SEDANG_DIBUAT,
   namaPelangganMayar,
   pesanStatusTagihan,
   pilihMetodeBayar,
+  statusUntukKlien,
 } from "@/lib/payment/latihanTagihan";
 import { isPaymentMethodRejected } from "@/lib/payment/mayarLogic";
 import { hitungHemat, type ProdukHarga } from "@/lib/shared/latihan/hemat";
 import { keadaanPaket } from "@/lib/shared/latihan/statusPaket";
-import { KEBIJAKAN_PAKET_LATIHAN, RINGKASAN_REFUND_PAKET_LATIHAN, TEKS_PERSETUJUAN_PAKET_LATIHAN } from "@/lib/shared/kebijakan";
+import {
+  KEBIJAKAN_PAKET_LATIHAN,
+  RINGKASAN_REFUND_PAKET_LATIHAN,
+  TEKS_PERSETUJUAN_PAKET_LATIHAN,
+  VERSI_PERSETUJUAN_PAKET_LATIHAN,
+} from "@/lib/shared/kebijakan";
+import { hashIp } from "@/lib/shared/rateLimit";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [ADMIN, SISWA, PRODUK, PAYMENT, KODE] = [1, 2, 3, 4, 5].map(uuid);
@@ -45,6 +53,22 @@ describe("pesanStatusTagihan", () => {
       assert.ok(http >= 400 && http < 500, `${s} -> ${http}`);
       assert.doesNotMatch(pesan, /[a-z]+_[a-z]+/, `pesan tidak boleh membocorkan kode internal: ${s}`);
     }
+  });
+
+  it("semua sebab kode tidak bisa dipakai memakai SATU pesan dan SATU status ke klien", () => {
+    const kode = ["kode_tidak_valid", "kode_tidak_aktif", "kode_belum_berlaku", "kode_kedaluwarsa", "kode_kuota_habis", "kode_tidak_berlaku_paket"];
+    for (const s of kode) {
+      assert.deepEqual(pesanStatusTagihan(s), { pesan: PESAN_KODE_GENERIK, http: 400 }, s);
+      assert.equal(statusUntukKlien(s), "kode_tidak_bisa_dipakai", s);
+    }
+    assert.equal(PESAN_KODE_GENERIK, "Kode tidak bisa dipakai.");
+    assert.equal(statusUntukKlien("sudah_punya"), "sudah_punya");
+  });
+
+  it("persetujuan_diperlukan -> 400 berpesan Indonesia", () => {
+    const { pesan, http } = pesanStatusTagihan("persetujuan_diperlukan");
+    assert.equal(http, 400);
+    assert.match(pesan, /persetujuan/i);
   });
 
   it("status tak dikenal / bukan string -> pesan umum 500, bukan kode internal", () => {
@@ -137,6 +161,13 @@ describe("teks persetujuan & kebijakan", () => {
   it("teks persetujuan persis sesuai ketentuan", () => {
     assert.equal(TEKS_PERSETUJUAN_PAKET_LATIHAN, "Paket Latihan adalah produk digital; saya sudah membaca ketentuan pengembalian dana.");
   });
+  it("versi persetujuan adalah konstanta tak kosong yang dicatat di server; kode pembayaran tidak mengimpor modul teks kebijakan", () => {
+    assert.match(VERSI_PERSETUJUAN_PAKET_LATIHAN, /^[a-z0-9-]{1,40}$/);
+    assert.doesNotMatch(readFileSync("app/api/payment/latihan/create/route.ts", "utf8"), /kebijakan/i);
+  });
+  it("halaman kebijakan tidak lagi menampilkan penanda draf", () => {
+    assert.doesNotMatch(readFileSync("app/kebijakan/page.tsx", "utf8"), /KEBIJAKAN_PAKET_LATIHAN_STATUS/);
+  });
   it("komponen katalog memakai konstanta itu dan tombol bayar dikunci sampai dicentang", () => {
     const sumber = readFileSync("components/latihan/KatalogPaket.tsx", "utf8");
     assert.match(sumber, /TEKS_PERSETUJUAN_PAKET_LATIHAN/);
@@ -144,11 +175,12 @@ describe("teks persetujuan & kebijakan", () => {
     // Klien hanya mengirim produk_id dan kode_promo; tidak ada angka harga di badan permintaan.
     assert.doesNotMatch(sumber, /JSON\.stringify\(\{[^}]*(jumlah|amount|harga)/);
   });
-  it("kebijakan: ada bagian Paket Latihan; angka 3 dan 14 hari kerja ditandai belum final; akses tanpa batas + 30 hari", () => {
+  it("kebijakan: ada bagian Paket Latihan; angka 3 dan 14 hari kerja; akses tanpa batas + 30 hari", () => {
     const teks = KEBIJAKAN_PAKET_LATIHAN.flatMap((s) => [s.judul, ...(s.paragraf ?? []), ...(s.butir ?? []), ...(s.penutup ?? [])]).join("\n");
     assert.match(teks, /3 hari kerja/);
     assert.match(teks, /14 hari kerja/);
-    assert.match(teks, /belum final/i);
+    assert.doesNotMatch(teks, /belum final|draf/i, "angka sudah disetujui: tidak lagi ditandai belum final");
+    assert.match(teks, /dalam 3 hari kerja dan pengembalian dana dalam 14 hari kerja/);
     assert.match(teks, /tanpa batas waktu selama layanan Dimentoring tersedia/);
     assert.match(teks, /30 hari/);
     assert.match(teks, /Mayar/);
@@ -236,7 +268,7 @@ afterEach(() => {
 
 const rpcNama = () => fake.rpcLog.map((c) => c.nama);
 
-function kirim(handler: (r: NextRequest) => Promise<Response>, peran: "student" | "admin" | null, body: unknown, userId = SISWA) {
+function kirim(handler: (r: NextRequest) => Promise<Response>, peran: "student" | "admin" | null, body: unknown, userId = SISWA, headerTambahan: Record<string, string> = {}) {
   return handler(
     new NextRequest("http://localhost/api/x", {
       method: "POST",
@@ -245,12 +277,20 @@ function kirim(handler: (r: NextRequest) => Promise<Response>, peran: "student" 
         host: "localhost",
         origin: "http://localhost",
         ...(peran ? { cookie: `${SESSION_COOKIE_NAME}=${createSessionToken({ userId, role: peran })}` } : {}),
+        ...headerTambahan,
       },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
-const beli = (body: unknown, peran: "student" | "admin" | null = "student", userId = SISWA) => kirim(createRoute.POST, peran, body, userId);
+/** Persetujuan dikirim true secara bawaan (seperti klien yang mencentang); tes yang menguji penolakan mengatur sendiri. */
+const beli = (body: unknown, peran: "student" | "admin" | null = "student", userId = SISWA) =>
+  kirim(
+    createRoute.POST,
+    peran,
+    body && typeof body === "object" && !("setuju_ketentuan" in body) && "produk_id" in body ? { ...body, setuju_ketentuan: true } : body,
+    userId,
+  );
 
 describe("POST /api/payment/latihan/create", () => {
   it("tanpa login -> 401; mentor -> 403; produk_id bukan UUID -> 400; tidak ada RPC maupun panggilan Mayar", async () => {
@@ -261,6 +301,49 @@ describe("POST /api/payment/latihan/create", () => {
     assert.equal((await beli({})).status, 400);
     assert.deepEqual(rpcNama(), []);
     assert.equal(mayarBodies.length, 0);
+  });
+
+  it("tanpa setuju_ketentuan === true: 400 berpesan, tidak ada tagihan (RPC), tidak ada panggilan Mayar, tidak ada rate limit terpakai", async () => {
+    fake.rpcHandlers.latihan_siapkan_tagihan = () => ({ data: hasilSiap(), error: null });
+    for (const setuju of [undefined, false, "true", 1, null, "ya", [true]]) {
+      const isi: Record<string, unknown> = { produk_id: PRODUK };
+      if (setuju !== undefined) isi.setuju_ketentuan = setuju;
+      const r = await kirim(createRoute.POST, "student", isi);
+      const json = await r.json();
+      assert.equal(r.status, 400, String(setuju));
+      assert.equal(json.status, "persetujuan_diperlukan");
+      assert.match(json.error, /persetujuan/i);
+    }
+    assert.deepEqual(rpcNama(), []);
+    assert.equal(mayarBodies.length, 0);
+    assert.equal(db.lead_rate_limit.length, 0);
+  });
+
+  it("persetujuan benar: versi teks diteruskan ke SQL (yang mencatat versi + waktu di snapshot)", async () => {
+    fake.rpcHandlers.latihan_siapkan_tagihan = () => ({ data: hasilSiap(), error: null });
+    fake.rpcHandlers.latihan_catat_tagihan_gateway = () => ({ data: { status: "ok" }, error: null });
+    const r = await kirim(createRoute.POST, "student", { produk_id: PRODUK, setuju_ketentuan: true });
+    assert.equal(r.status, 200);
+    assert.equal(fake.rpcLog.find((c) => c.nama === "latihan_siapkan_tagihan")?.args.p_persetujuan_versi, VERSI_PERSETUJUAN_PAKET_LATIHAN);
+  });
+
+  it("SQL menolak persetujuan kosong (pagar kedua): status dipetakan 400", async () => {
+    fake.rpcHandlers.latihan_siapkan_tagihan = () => ({ data: { status: "persetujuan_diperlukan" }, error: null });
+    const r = await beli({ produk_id: PRODUK });
+    assert.equal(r.status, 400);
+    assert.equal(mayarBodies.length, 0);
+  });
+
+  it("kode promo gagal (semua sebab): pesan dan status klien sama, rincian tidak bocor", async () => {
+    for (const s of ["kode_tidak_valid", "kode_tidak_aktif", "kode_kedaluwarsa", "kode_kuota_habis", "kode_tidak_berlaku_paket", "kode_belum_berlaku"]) {
+      fake.rpcHandlers.latihan_siapkan_tagihan = () => ({ data: { status: s, harga_sebelum_diskon: 90000 }, error: null });
+      const r = await beli({ produk_id: PRODUK, kode_promo: "COBA" });
+      const json = await r.json();
+      assert.equal(r.status, 400, s);
+      assert.equal(json.error, PESAN_KODE_GENERIK, s);
+      assert.equal(json.status, "kode_tidak_bisa_dipakai", s);
+      assert.doesNotMatch(JSON.stringify(json), /kedaluwarsa|kuota|aktif|belum_berlaku|tidak_valid|tidak_berlaku/i, s);
+    }
   });
 
   it("lintas situs ditolak sebelum apa pun", async () => {
@@ -283,7 +366,8 @@ describe("POST /api/payment/latihan/create", () => {
     assert.equal(mayarBodies.length, 1);
     assert.equal(mayarBodies[0].amount, 80000);
     const panggilan = fake.rpcLog.find((c) => c.nama === "latihan_siapkan_tagihan");
-    assert.deepEqual(Object.keys(panggilan?.args ?? {}).sort(), ["p_admin_uji", "p_kode_promo", "p_produk_id", "p_user_id"]);
+    assert.deepEqual(Object.keys(panggilan?.args ?? {}).sort(), ["p_admin_uji", "p_kode_promo", "p_persetujuan_versi", "p_produk_id", "p_user_id"]);
+    assert.equal(panggilan?.args.p_persetujuan_versi, VERSI_PERSETUJUAN_PAKET_LATIHAN);
     assert.equal(panggilan?.args.p_kode_promo, "HEMAT");
     assert.equal(panggilan?.args.p_user_id, SISWA);
     assert.equal(panggilan?.args.p_admin_uji, false);
@@ -395,7 +479,7 @@ describe("POST /api/payment/latihan/create", () => {
 
   it("tagihan menunggu yang sama: memakai ulang tautan tersimpan, tidak membuat payment request baru di Mayar", async () => {
     fake.rpcHandlers.latihan_siapkan_tagihan = () => ({
-      data: { status: "tagihan_menunggu", order_id: "DMT-LAMA", tautan_bayar: "https://contoh.myr.id/invoices/lama", jumlah: 80000 },
+      data: { status: "tagihan_menunggu", order_id: "DMT-LAMA", tautan_bayar: "https://contoh.myr.id/invoices/lama", jumlah: 80000, kode_diabaikan: false },
       error: null,
     });
     const r = await beli({ produk_id: PRODUK });
@@ -403,7 +487,32 @@ describe("POST /api/payment/latihan/create", () => {
     assert.equal(r.status, 200);
     assert.equal(json.payment_url, "https://contoh.myr.id/invoices/lama");
     assert.equal(json.tagihan_lama, true);
+    assert.equal(json.jumlah_lama, 80000);
+    assert.equal(json.kode_diabaikan, false);
     assert.equal(mayarBodies.length, 0);
+  });
+
+  it("tagihan menunggu + kode baru diabaikan: jumlah lama dan penanda diteruskan ke klien", async () => {
+    fake.rpcHandlers.latihan_siapkan_tagihan = () => ({
+      data: { status: "tagihan_menunggu", order_id: "DMT-LAMA", tautan_bayar: "https://contoh.myr.id/invoices/lama", jumlah: 90000, kode_diabaikan: true },
+      error: null,
+    });
+    const json = await (await beli({ produk_id: PRODUK, kode_promo: "BARU" })).json();
+    assert.equal(json.jumlah_lama, 90000);
+    assert.equal(json.kode_diabaikan, true);
+    assert.equal(json.tagihan_lama, true);
+    assert.equal(mayarBodies.length, 0);
+  });
+
+  it("katalog: tagihan lama memunculkan pesan + Lanjutkan/Batal sebelum ke Mayar; setuju_ketentuan dikirim hanya bila dicentang", () => {
+    const sumber = readFileSync("components/latihan/KatalogPaket.tsx", "utf8");
+    assert.match(sumber, /Kamu masih punya tagihan sebelumnya \(/);
+    assert.match(sumber, /Kode promo baru tidak diterapkan pada tagihan itu\./);
+    assert.match(sumber, /Lanjutkan/);
+    assert.match(sumber, /setuju_ketentuan: setuju === true/);
+    // Redirect langsung ke Mayar hanya di dua tempat: tagihan baru dan tombol Lanjutkan.
+    assert.equal(sumber.match(/window\.location\.href = /g)?.length, 2);
+    assert.ok(sumber.indexOf("json.tagihan_lama === true") < sumber.indexOf("window.location.href = json.payment_url"));
   });
 
   it("tagihan menunggu yang belum punya tautan -> 409 'sedang dibuat'", async () => {
@@ -450,7 +559,42 @@ describe("POST /api/latihan/paket/pratinjau", () => {
     fake.rpcHandlers.latihan_hitung_harga = () => ({ data: { status: "kode_tidak_berlaku_paket" }, error: null });
     const r = await kirim(pratinjauRoute.POST, "student", { produk_id: PRODUK, kode_promo: "KELAS10" });
     assert.equal(r.status, 400);
-    assert.match((await r.json()).error, /tidak berlaku untuk paket/);
+    assert.equal((await r.json()).error, PESAN_KODE_GENERIK);
+  });
+
+  it("semua jenis kode gagal: respons identik (pesan, status, bentuk), tanpa harga produk", async () => {
+    const hasil = new Set<string>();
+    for (const s of ["kode_tidak_valid", "kode_tidak_aktif", "kode_belum_berlaku", "kode_kedaluwarsa", "kode_kuota_habis", "kode_tidak_berlaku_paket"]) {
+      fake.rpcHandlers.latihan_hitung_harga = () => ({ data: { status: s, harga_sebelum_diskon: 90000 }, error: null });
+      const r = await kirim(pratinjauRoute.POST, "student", { produk_id: PRODUK, kode_promo: "TEBAK" });
+      hasil.add(r.status + JSON.stringify(await r.json()));
+    }
+    assert.equal(hasil.size, 1);
+    const [satu] = [...hasil];
+    assert.doesNotMatch(satu, /90000|harga/);
+    assert.match(satu, /Kode tidak bisa dipakai\./);
+  });
+
+  it("produk yang tidak dijual (SQL: produk_tidak_ditemukan): respons generik 404 tanpa harga", async () => {
+    fake.rpcHandlers.latihan_hitung_harga = () => ({ data: { status: "produk_tidak_ditemukan" }, error: null });
+    const r = await kirim(pratinjauRoute.POST, "student", { produk_id: PRODUK });
+    const json = await r.json();
+    assert.equal(r.status, 404);
+    assert.equal(json.harga_sebelum_diskon, undefined);
+    assert.equal(json.status, "produk_tidak_ditemukan");
+  });
+
+  it("rate limit per IP selain per akun: IP yang sama dari akun lain tetap dibatasi (429, tanpa RPC)", async () => {
+    fake.rpcHandlers.latihan_hitung_harga = () => ({ data: { status: "kode_tidak_valid" }, error: null });
+    const kunciIp = `pratinjau-paket-ip:${hashIp("203.0.113.9")}`;
+    db.lead_rate_limit = Array.from({ length: 120 }, () => ({ kunci: kunciIp, created_at: new Date().toISOString() }));
+    const r = await kirim(pratinjauRoute.POST, "student", { produk_id: PRODUK, kode_promo: "X" }, SISWA, { "x-real-ip": "203.0.113.9" });
+    assert.equal(r.status, 429);
+    assert.deepEqual(rpcNama(), []);
+    // IP lain: lolos.
+    const lain = await kirim(pratinjauRoute.POST, "student", { produk_id: PRODUK, kode_promo: "X" }, SISWA, { "x-real-ip": "198.51.100.7" });
+    assert.equal(lain.status, 400);
+    assert.ok(db.lead_rate_limit.some((b) => b.kunci === `pratinjau-paket-ip:${hashIp("198.51.100.7")}`));
   });
 });
 
@@ -513,6 +657,28 @@ describe("POST /api/admin/promo-paket", () => {
   it("status SQL produk tidak ditemukan -> 400 berpesan", async () => {
     fake.rpcHandlers.latihan_atur_promo_paket = () => ({ data: { status: "produk_tidak_ditemukan" }, error: null });
     assert.equal((await atur({ kodePromoId: KODE, berlaku: true, produkIds: [PRODUK] })).status, 400);
+  });
+});
+
+describe("tampilan: pembayaran saya, halaman hasil, panel promo", () => {
+  it("Pembayaran Saya menaut ke #paket-latihan untuk paket; kalimat refund kelas hanya bila ada pembayaran kelas", () => {
+    const s = readFileSync("components/siswa/PembayaranSayaClient.tsx", "utf8");
+    assert.match(s, /HREF_KEBIJAKAN_PAKET_LATIHAN/);
+    assert.match(s, /adaPaket \? \(/);
+    assert.match(s, /adaKelas \? \(/);
+    assert.match(s, /Aturan refund kelas ada di/);
+    assert.ok(s.indexOf("adaKelas ? (") < s.indexOf("Aturan refund kelas ada di"));
+  });
+  it("halaman hasil paket menampilkan nomor pesanan di semua keadaan dan di petunjuk WA", () => {
+    const s = readFileSync("components/siswa/PaymentStatusPaketLatihan.tsx", "utf8");
+    assert.equal(s.match(/<NomorPesanan orderId=\{orderId\} \/>/g)?.length, 4);
+    assert.match(s, /sebutkan nomor pesanan/);
+  });
+  it("panel promo memperingatkan kode paket yang juga berlaku di kelas", () => {
+    const panel = readFileSync("components/admin/PromoPaketLatihanPanel.tsx", "utf8");
+    assert.match(panel, /berlaku && berlakuSemuaKelas/);
+    assert.match(panel, /kode ini juga akan berlaku di checkout kelas/);
+    assert.match(readFileSync("components/admin/KodePromoClient.tsx", "utf8"), /berlakuSemuaKelas=\{paketTarget\.berlakuSemuaKelas\}/);
   });
 });
 

@@ -14,12 +14,15 @@ export default function PromoPaketLatihanPanel({
   kode,
   awal,
   produk,
+  berlakuSemuaKelas,
   onTutup,
 }: {
   kodePromoId: string;
   kode: string;
   awal: PromoPaketScope;
   produk: ProdukPaketOption[];
+  /** Kode ini berlaku untuk SEMUA kelas di checkout kelas (kode_promo.berlaku_semua_kelas). */
+  berlakuSemuaKelas: boolean;
   onTutup: () => void;
 }) {
   const router = useRouter();
@@ -63,6 +66,12 @@ export default function PromoPaketLatihanPanel({
         <input type="checkbox" checked={berlaku} onChange={(e) => setBerlaku(e.target.checked)} />
         Berlaku untuk Paket Latihan
       </label>
+      {berlaku && berlakuSemuaKelas ? (
+        <p role="note" className="rounded-[12px] bg-[#FFF7E0] px-3 py-2 text-xs text-[#7A5A00]">
+          Peringatan: kode ini juga akan berlaku di checkout kelas, karena &quot;Berlaku untuk&quot; kelasnya masih Semua Kelas. Kalau kode ini
+          khusus Paket Latihan, edit kodenya (klik barisnya) dan batasi ke kelas tertentu sebelum dipakai.
+        </p>
+      ) : null}
       {berlaku ? (
         <div className="flex flex-col gap-2 text-sm text-black">
           <label className="flex items-center gap-2">

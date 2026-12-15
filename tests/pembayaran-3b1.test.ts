@@ -433,10 +433,15 @@ describe("tampilan siswa: Pembayaran Saya", () => {
     const html = render("@/components/siswa/PembayaranSayaClient", { items: [item()] });
     assert.ok(html.includes("Ajukan refund"));
     assert.ok(html.includes("Paket Penalaran Umum"));
-    assert.ok(html.includes("/kebijakan#refund"));
+    // PR 3b-2: pembayaran paket menaut ke ketentuan Paket Latihan; kalimat refund kelas hanya bila ada pembayaran kelas.
+    assert.ok(html.includes("/kebijakan#paket-latihan"));
+    assert.ok(!html.includes("/kebijakan#refund") && !html.includes("Aturan refund kelas"));
     assert.ok(html.includes("dua kali"));
     assert.ok(html.includes("orang tua atau wali"));
     assert.ok(html.includes("Rp90.000"));
+    const kelas = render("@/components/siswa/PembayaranSayaClient", { items: [item({ itemType: "kelas", namaItem: "Kelas SNBT" })] });
+    assert.ok(kelas.includes("/kebijakan#refund") && kelas.includes("Aturan refund kelas"));
+    assert.ok(!kelas.includes("/kebijakan#paket-latihan"));
   });
 
   it("status refund tampil dengan bahasa sehari-hari; yang sedang diproses/selesai TANPA tombol; ditolak boleh mengajukan lagi", () => {

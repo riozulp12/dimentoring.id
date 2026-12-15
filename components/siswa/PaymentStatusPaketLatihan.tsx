@@ -16,6 +16,14 @@ import { keadaanPaket, type StatusPaket, type StatusPembayaran } from "@/lib/sha
 const POLL_INTERVAL_MS = 4000;
 const TIMEOUT_MS = 10 * 60 * 1000;
 
+function NomorPesanan({ orderId }: { orderId: string }) {
+  return (
+    <p className="text-xs text-[#7E7C7C]">
+      Nomor pesanan: <span className="font-mono text-black">{orderId}</span>
+    </p>
+  );
+}
+
 const KOTAK = "flex flex-col items-center gap-4 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-10 text-center";
 
 export default function PaymentStatusPaketLatihan({ orderId, awal }: { orderId: string; awal: StatusPaket }) {
@@ -62,6 +70,7 @@ export default function PaymentStatusPaketLatihan({ orderId, awal }: { orderId: 
         <Link href="/latihan" className={buttonClassName({ size: "md" })}>
           Mulai latihan
         </Link>
+        <NomorPesanan orderId={orderId} />
       </div>
     );
   }
@@ -75,6 +84,7 @@ export default function PaymentStatusPaketLatihan({ orderId, awal }: { orderId: 
         <Link href="/latihan/paket" className={buttonClassName({ size: "md" })}>
           Coba lagi
         </Link>
+        <NomorPesanan orderId={orderId} />
       </div>
     );
   }
@@ -87,6 +97,7 @@ export default function PaymentStatusPaketLatihan({ orderId, awal }: { orderId: 
         <Link href="/pembayaran" className={buttonClassName({ size: "md" })}>
           Lihat Pembayaran Saya
         </Link>
+        <NomorPesanan orderId={orderId} />
       </div>
     );
   }
@@ -101,13 +112,14 @@ export default function PaymentStatusPaketLatihan({ orderId, awal }: { orderId: 
           ? `Pembayaran untuk ${nama} sudah masuk. Halaman ini diperbarui otomatis begitu aksesmu aktif.`
           : `Status diperbarui otomatis begitu pembayaran untuk ${nama} kami terima. Halaman ini tidak perlu di-refresh.`}
       </p>
+      <NomorPesanan orderId={orderId} />
       {habisWaktu ? (
         <p className="text-sm text-[#7E7C7C]">
           Butuh waktu lebih lama dari biasanya? Kalau kamu sudah membayar, hubungi kami lewat{" "}
           <a href={TAUTAN_WA} target="_blank" rel="noopener noreferrer" className="font-medium text-[#081EEA]">
             WhatsApp
-          </a>
-          .
+          </a>{" "}
+          dan sebutkan nomor pesanan <span className="font-mono text-black">{orderId}</span>.
         </p>
       ) : null}
     </div>

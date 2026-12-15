@@ -212,6 +212,7 @@ export default function KodePromoClient({
             kode={paketTarget.kode}
             awal={promoPaket.scope[paketTarget.id] ?? { berlaku: false, produkIds: [] }}
             produk={promoPaket.produk}
+            berlakuSemuaKelas={paketTarget.berlakuSemuaKelas}
             onTutup={() => setPaketTarget(null)}
           />
         ) : null}
