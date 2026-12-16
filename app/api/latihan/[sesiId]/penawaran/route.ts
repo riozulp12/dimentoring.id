@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { bacaPemilik, isUuid } from "@/lib/latihan/identitas";
 import { galatServer, sesiTidakDitemukan, sukses, tahanLaju, tidakAktif } from "@/lib/latihan/http";
-import { bacaLatihan } from "@/lib/latihan/server";
+import { ringkasanSesi } from "@/lib/latihan/server";
 import { muatPenawaranHasil } from "@/lib/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
@@ -20,8 +20,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const tahan = await tahanLaju(request, "baca", pemilik);
   if (tahan) return tahan;
 
-  const sesi = await bacaLatihan(pemilik, sesiId);
+  const sesi = await ringkasanSesi(pemilik, sesiId);
   if (sesi === "gagal") return galatServer();
   if (!sesi) return sesiTidakDitemukan();
-  return sukses({ penawaran: await muatPenawaranHasil(request.cookies, sesi) });
+  return sukses({ penawaran: await muatPenawaranHasil(request.cookies, pemilik, sesi) });
 }

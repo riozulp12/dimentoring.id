@@ -49,7 +49,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
       ? getMentorRoleStatus(session.userId).then((status) => status === "pending")
       : Promise.resolve(false);
 
-  // Menu "Paket Latihan" (siswa): hanya bila penjualan aktif atau admin. Peran lain tidak memakai menu siswa, jadi tak perlu baca.
+  // Menu "Paket Latihan" (siswa): hanya bila penjualan aktif atau admin. Bendera dibaca dari cache singkat (60 detik), jadi tidak ada query tambahan per navigasi.
   const paketAktifPromise = session.role === "student" ? bolehTampilPaketUntuk(session.role) : Promise.resolve(false);
 
   const [mentorPending, accountData, paketAktif] = await Promise.all([

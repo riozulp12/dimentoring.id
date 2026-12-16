@@ -45,6 +45,9 @@ export const MAKS_PAKET_REKOMENDASI = 2;
 /** Ajakan BELI paket hanya bila penjualan aktif, atau pengguna admin (untuk uji). Card kelas tidak memakai ini. */
 export const bolehTampilPaket = (k: { penjualanAktif: boolean; admin: boolean }): boolean => k.penjualanAktif || k.admin;
 
+/** Pencocokan nama subtes tak peka huruf besar dan spasi tepi; dipakai di semua pembanding. */
+const norm = (s: string) => s.trim().toLowerCase();
+
 type AksesRingkas = { cakupan: "subtes" | "semua"; subtes: string | null; tingkat: "reguler" | "hots"; sumber: "bayar" | "bonus_kelas" | "admin" };
 
 /** Siswa punya akses BERBAYAR (beli/admin) sama sekali. Bonus kelas tidak dihitung: itu bukan pembelian paket. */
@@ -57,11 +60,10 @@ export function sudahTercakup(paket: PaketRingkas, akses: readonly AksesRingkas[
   const berbayar = akses.filter((a) => (a.sumber === "bayar" || a.sumber === "admin") && a.tingkat === paket.tingkat);
   if (berbayar.some((a) => a.cakupan === "semua")) return true;
   if (paket.cakupan === "semua" || paket.isi.length === 0) return false;
-  const punyaSubtes = new Set(berbayar.flatMap((a) => (a.subtes ? [a.subtes] : [])));
-  return paket.isi.every((nama) => punyaSubtes.has(nama));
+  const punyaSubtes = new Set(berbayar.flatMap((a) => (a.subtes ? [norm(a.subtes)] : [])));
+  return paket.isi.every((nama) => punyaSubtes.has(norm(nama)));
 }
 
-const norm = (s: string) => s.trim().toLowerCase();
 const mencakup = (isi: readonly string[], subtes: string) => isi.some((n) => norm(n) === norm(subtes));
 
 /** 0 = satu subtes itu, 1 = gabungan yang memuatnya, 2 = semua subtes, 3 = tidak mencakup. */
