@@ -136,6 +136,7 @@ type SidebarProps = {
   onClose?: () => void;
   /** Saklar Latihan Siswa, dibaca server. */
   latihanAktif?: boolean;
+  paketAktif?: boolean;
 };
 
 export default function Sidebar({
@@ -145,9 +146,10 @@ export default function Sidebar({
   collapsed = false,
   onClose,
   latihanAktif = false,
+  paketAktif = false,
 }: SidebarProps) {
   const pathname = usePathname();
-  const groups = menuSidebar(role, { latihanAktif });
+  const groups = menuSidebar(role, { latihanAktif, paketAktif });
   const bottomItems = sidebarBottomMenus[role];
   const groupLabelClass = collapsed ? "lg:hidden" : "";
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);

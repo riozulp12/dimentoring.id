@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import HasilSoal from "@/components/latihan/HasilSoal";
+import { PanelPenawaran, RekomendasiHasil } from "@/components/latihan/PenawaranLatihan";
 import PanelNomor from "@/components/latihan/PanelNomor";
 import TinjauanSoal from "@/components/latihan/TinjauanSoal";
 import TampilanSoal from "@/components/studio-soal/TampilanSoal";
@@ -11,7 +12,7 @@ import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SoalMuatan } from "@/lib/latihan/muatan";
 import type { SesiMuatan } from "@/lib/latihan/server";
 import { jawabanLengkap, kirimJson, PESAN_PUTUS, PESAN_STOK_MENIPIS, type JawabanSiswa } from "@/lib/shared/latihan/klien";
-import { isLatihanBerbayarAktif } from "@/lib/shared/latihanBerbayarFlag";
+import type { PenawaranHasil } from "@/lib/shared/latihan/titikMasuk";
 
 const pertamaBelumDijawab = (soal: SoalMuatan[]) => soal.findIndex((s) => !s.dijawab);
 
@@ -23,11 +24,14 @@ export default function LatihanSesi({
   tautanKonsultasi,
   hrefPilih = "/latihan",
   stokMenipis = false,
+  penawaranAwal = null,
 }: {
   sesi: SesiMuatan;
   tautanKonsultasi: string;
   hrefPilih?: string;
   stokMenipis?: boolean;
+  /** Hanya untuk uji tampilan; di pemakaian nyata penawaran diminta ke server saat layar hasil terbuka. */
+  penawaranAwal?: PenawaranHasil | null;
 }) {
   const [soal, setSoal] = useState(sesi.soal);
   // -1 = layar hasil.
@@ -39,6 +43,23 @@ export default function LatihanSesi({
   const kotakHasil = useRef<HTMLDivElement>(null);
   // Tindakan siswa terakhir: menentukan ke mana fokus dipindah.
   const berpindah = useRef<"jawab" | "pindah" | null>(null);
+
+  // Penawaran paket & kelas: diputuskan server (bendera, peran, kepemilikan), diminta sekali saat layar hasil terbuka.
+  const [penawaran, setPenawaran] = useState<PenawaranHasil | null>(penawaranAwal);
+  const lihatHasil = posisi < 0;
+  useEffect(() => {
+    if (!lihatHasil) return;
+    let batal = false;
+    fetch(`/api/latihan/${sesi.sesiId}/penawaran`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { penawaran?: PenawaranHasil | null } | null) => {
+        if (!batal && j?.penawaran) setPenawaran(j.penawaran);
+      })
+      .catch(() => undefined);
+    return () => {
+      batal = true;
+    };
+  }, [lihatHasil, sesi.sesiId]);
 
   const kini = posisi >= 0 ? soal[posisi] : null;
   const terjawab = kini?.dijawab === true;
@@ -82,8 +103,14 @@ export default function LatihanSesi({
   if (!kini) {
     const benar = soal.filter((s) => s.hasil?.benar).length;
     const salah = soal.filter((s) => !s.hasil?.benar);
+    const adaPanel = penawaran !== null && penawaran.panel.length > 0;
     return (
-      <div className="flex flex-col gap-5">
+      // Dengan panel: hasil di kiri, panel menempel di kanan (lg); di HP panel di bawah hasil.
+      <div
+        {...(adaPanel ? { "data-dua-kolom": "" } : {})}
+        className={adaPanel ? "flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-x-6" : "flex flex-col gap-5"}
+      >
+      <div className="flex min-w-0 flex-col gap-5">
         <div className="flex flex-col items-center gap-1 rounded-[20px] border border-primary-line bg-primary-soft p-6 text-center">
           <h1 ref={judul} tabIndex={-1} className="text-lg font-semibold text-black outline-none">
             Hasil latihan {sesi.subtes.nama}
@@ -109,8 +136,7 @@ export default function LatihanSesi({
 
         <TinjauanSoal soal={soal} />
 
-        {/* Tempat blok penawaran Paket Latihan; kosong sampai produknya ada. */}
-        {isLatihanBerbayarAktif() ? <div data-slot="penawaran-paket-latihan" /> : null}
+        {penawaran ? <RekomendasiHasil penawaran={penawaran} /> : null}
 
         <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4">
           <Link href={hrefPilih} className={buttonClassName({ size: "lg", className: "w-full" })}>
@@ -126,6 +152,8 @@ export default function LatihanSesi({
             Konsultasi lewat WhatsApp
           </a>
         </div>
+      </div>
+      {adaPanel ? <PanelPenawaran penawaran={penawaran} /> : null}
       </div>
     );
   }

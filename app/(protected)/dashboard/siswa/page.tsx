@@ -5,6 +5,7 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getSiswaDashboardData } from "@/lib/dashboard/getSiswaDashboardData";
 import { getUserDisplayName } from "@/lib/dashboard/getUserDisplayName";
 import { muatKartuLatihan } from "@/lib/latihan/halaman";
+import { muatKartuPaketDashboard } from "@/lib/latihan/titikMasuk";
 import PageTitle from "@/components/dashboard/PageTitle";
 import DashboardOverview from "@/components/dashboard/DashboardOverview";
 
@@ -19,16 +20,17 @@ export default async function StudentDashboard() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const [userName, data, latihan] = await Promise.all([
+  const [userName, data, latihan, kartuPaket] = await Promise.all([
     getUserDisplayName(session.userId, "Kamu"),
     getSiswaDashboardData(session.userId),
     muatKartuLatihan(cookieStore),
+    muatKartuPaketDashboard(cookieStore),
   ]);
 
   return (
     <>
       <PageTitle value="Dashboard Siswa" />
-      <DashboardOverview userName={userName} {...data} latihan={latihan} />
+      <DashboardOverview userName={userName} {...data} latihan={latihan} kartuPaket={kartuPaket} />
     </>
   );
 }

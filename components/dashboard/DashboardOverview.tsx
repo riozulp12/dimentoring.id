@@ -9,6 +9,7 @@ import {
 import BarisKlik from "@/components/dashboard/BarisKlik";
 import IsiBarisDuaKolom from "@/components/dashboard/IsiBarisDuaKolom";
 import KartuLatihan from "@/components/latihan/KartuLatihan";
+import KartuPaketLatihan from "@/components/latihan/KartuPaketLatihan";
 import KartuHasilSnbt from "@/components/dashboard/KartuHasilSnbt";
 import type { HasilSnbtTerakhir } from "@/lib/dashboard/getSiswaDashboardData";
 import type { DataKartuLatihan } from "@/lib/latihan/halaman";
@@ -76,6 +77,8 @@ export interface DashboardOverviewProps {
   infoBeasiswa: InfoBeasiswaItem[];
   /** null/kosong = kartu Latihan Soal tidak ditampilkan (lihat muatKartuLatihan). */
   latihan?: DataKartuLatihan | null;
+  /** Card Paket Latihan: true hanya bila penjualan aktif dan siswa belum punya akses berbayar (lihat muatKartuPaketDashboard). */
+  kartuPaket?: boolean;
 }
 
 /** Sama dengan konvensi warna Keketatan di Hasil Assessment (PRD 7.4.3). */
@@ -228,6 +231,7 @@ export default function DashboardOverview({
   kelasTerdaftar,
   infoBeasiswa,
   latihan,
+  kartuPaket = false,
 }: DashboardOverviewProps) {
   return (
     <div
@@ -325,6 +329,8 @@ export default function DashboardOverview({
           </div>
         )}
       </Card>
+
+      {latihan && kartuPaket ? <KartuPaketLatihan /> : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
         <ListCard
