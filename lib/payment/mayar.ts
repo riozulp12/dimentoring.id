@@ -2,6 +2,7 @@ import "server-only";
 import {
   checkMayarBaseUrl,
   isProductionDeployment,
+  isPaymentMethodRejected,
   isRedirectUrlRejected,
   mapMayarStatus,
   type MayarStatus,
@@ -100,14 +101,24 @@ function pickString(obj: Record<string, unknown> | null, keys: string[]): string
   return null;
 }
 
+/** Mayar menolak pembatasan metode bayar. Pemanggil WAJIB menggagalkan tagihan; tidak ada pengulangan tanpa pembatasan. */
+export class MayarMetodeDitolakError extends MayarError {
+  constructor(message: string, httpStatus: number | null) {
+    super(message, httpStatus);
+    this.name = "MayarMetodeDitolakError";
+  }
+}
+
 async function createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult> {
+  const dibatasi = Boolean(input.paymentMethods && input.paymentMethods.length > 0);
   const baseBody = {
-    name: input.title,
+    name: input.customerName?.trim() || input.title,
     amount: input.amount,
     email: input.email ?? undefined,
     description: input.description,
     expiredAt: input.expiredAt,
     extraData: { orderId: input.orderId },
+    ...(dibatasi ? { paymentMethod: [...(input.paymentMethods ?? [])] } : {}),
   };
 
   let redirectUrlAccepted = false;
@@ -122,6 +133,9 @@ async function createPayment(input: CreatePaymentInput): Promise<CreatePaymentRe
     result = await mayarFetch("/payments/create", { method: "POST", body: baseBody });
   }
 
+  if (result.status !== 200 && dibatasi && isPaymentMethodRejected(result.status, result.body)) {
+    throw new MayarMetodeDitolakError(`Mayar menolak pembatasan metode bayar (HTTP ${result.status}): ${mayarMessage(result.body)}`, result.status);
+  }
   if (result.status !== 200) {
     throw new MayarError(`Mayar create gagal (HTTP ${result.status}): ${mayarMessage(result.body)}`, result.status);
   }

@@ -8,6 +8,7 @@ import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/sections/Footer";
 import {
   KEBIJAKAN_EMAIL_KONTAK as EMAIL_KONTAK,
+  KEBIJAKAN_PAKET_LATIHAN,
   KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU,
   KEBIJAKAN_PRIVASI_VERSI,
   KEBIJAKAN_REFUND,
@@ -261,6 +262,43 @@ export default async function KebijakanPage() {
 
             <div className="flex flex-col gap-8 sm:gap-10">
               {KEBIJAKAN_REFUND.map((poin) => (
+                <section key={poin.judul} className="flex flex-col gap-2.5">
+                  <h3 className={h3Class}>{poin.judul}</h3>
+                  {poin.paragraf?.map((teks) => (
+                    <p key={teks} className={pClass}>
+                      {teks}
+                    </p>
+                  ))}
+                  {poin.butir ? (
+                    <ul className={ulClass}>
+                      {poin.butir.map((teks) => (
+                        <li key={teks}>{teks}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {poin.penutup?.map((teks) => (
+                    <p key={teks} className={pClass}>
+                      {teks}
+                    </p>
+                  ))}
+                </section>
+              ))}
+            </div>
+          </section>
+
+          <section
+            id="paket-latihan"
+            aria-labelledby="judul-paket-latihan"
+            className={`${anchorClass} border-t border-[#E3E3E3] pt-10 sm:pt-12`}
+          >
+            <div className="flex flex-col gap-2">
+              <h2 id="judul-paket-latihan" className={h2Class}>
+                Ketentuan Paket Latihan
+              </h2>
+            </div>
+
+            <div className="flex flex-col gap-8 sm:gap-10">
+              {KEBIJAKAN_PAKET_LATIHAN.map((poin) => (
                 <section key={poin.judul} className="flex flex-col gap-2.5">
                   <h3 className={h3Class}>{poin.judul}</h3>
                   {poin.paragraf?.map((teks) => (

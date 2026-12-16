@@ -30,5 +30,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     status: payment.status,
     itemId: payment.itemId,
     kelasNama: payment.kelasNama,
+    itemType: payment.itemType,
+    namaPaket: payment.namaPaket,
+    kedaluwarsa: payment.kedaluwarsa,
+    aksesAktif: payment.aksesAktif,
   });
 }

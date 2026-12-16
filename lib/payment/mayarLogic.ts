@@ -186,6 +186,13 @@ export function isRedirectUrlRejected(status: number, body: unknown): boolean {
   return text.includes("redirecturl") && text.includes("not supported");
 }
 
+/** Mayar menolak field pembatasan metode bayar (paymentMethod) pada payment request. */
+export function isPaymentMethodRejected(status: number, body: unknown): boolean {
+  if (status !== 400 && status !== 422) return false;
+  const text = JSON.stringify(body ?? "").toLowerCase().replace(/[\s_-]/g, "");
+  return text.includes("paymentmethod");
+}
+
 /** APP_BASE_URL (env server) diutamakan; cadangan origin request (Preview). */
 export function resolveAppBaseUrl(envValue: string | undefined, requestOrigin: string): string {
   const raw = envValue?.trim();

@@ -79,9 +79,35 @@ export interface PemegangAkses {
   alasanCabut: string | null;
 }
 
+/** Pengaturan pembayaran Paket Latihan (db/add_latihan_3b2.sql); bawaan dipakai bila kolom belum ada (migrasi belum jalan). */
+export interface PengaturanBayar {
+  hargaBayarMinimum: number;
+  ambangMetodeMurah: number;
+  batasiMetodeMurah: boolean;
+  maksTagihanMenunggu: number;
+}
+
+export const PENGATURAN_BAYAR_BAWAAN: PengaturanBayar = {
+  hargaBayarMinimum: 10000,
+  ambangMetodeMurah: 50000,
+  batasiMetodeMurah: false,
+  maksTagihanMenunggu: 3,
+};
+
+function bacaPengaturanBayar(baris: Record<string, unknown> | null): PengaturanBayar {
+  const angka = (v: unknown, bawaan: number) => (typeof v === "number" && Number.isFinite(v) ? v : bawaan);
+  return {
+    hargaBayarMinimum: angka(baris?.harga_bayar_minimum, PENGATURAN_BAYAR_BAWAAN.hargaBayarMinimum),
+    ambangMetodeMurah: angka(baris?.ambang_metode_murah, PENGATURAN_BAYAR_BAWAAN.ambangMetodeMurah),
+    batasiMetodeMurah: baris?.batasi_metode_murah === true,
+    maksTagihanMenunggu: angka(baris?.maks_tagihan_menunggu, PENGATURAN_BAYAR_BAWAAN.maksTagihanMenunggu),
+  };
+}
+
 export interface DataPaketLatihan {
   produk: Produk[];
   penjualanAktif: boolean;
+  pengaturanBayar: PengaturanBayar;
   subtes: SubtesPaket[];
   /** 200 entri akses terbaru (baris bergrup digabung jadi satu entri). */
   akses: PemegangAkses[];
@@ -110,7 +136,7 @@ export async function getPaketLatihanData(): Promise<DataPaketLatihan | null> {
   };
   const [produk, pengaturan, jumlah, akses, daftar] = await Promise.all([
     bacaProduk(),
-    supabaseServer.from("pengaturan_latihan").select("penjualan_aktif").maybeSingle(),
+    supabaseServer.from("pengaturan_latihan").select("*").limit(1).maybeSingle(),
     supabaseServer.from("pengaturan_latihan_subtes").select("subtes_id, jumlah_soal_paket"),
     supabaseServer
       .from("latihan_akses")
@@ -179,6 +205,7 @@ export async function getPaketLatihanData(): Promise<DataPaketLatihan | null> {
 
   return {
     penjualanAktif: (pengaturan.data as { penjualan_aktif?: boolean } | null)?.penjualan_aktif === true,
+    pengaturanBayar: bacaPengaturanBayar(pengaturan.data as Record<string, unknown> | null),
     // Per subtes dulu (urutan SNBT), gabungan, lalu "semua" terakhir.
     produk: [...produk].sort((a, b) => {
       const kunci = (p: Produk) => (p.cakupan === "subtes" ? (urutan.get(p.subtesId ?? "") ?? 98) : p.cakupan === "pilihan" ? 99 : 100);

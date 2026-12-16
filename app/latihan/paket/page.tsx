@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { JARAK_HALAMAN_NAVBAR } from "@/components/latihan/jarakHalaman";
+import KatalogPaketView, { type PeranKatalog } from "@/components/latihan/KatalogPaket";
 import KategoriKelasGrid from "@/components/program/KategoriKelasGrid";
 import Footer from "@/components/sections/Footer";
 import BackLink from "@/components/ui/BackLink";
@@ -12,6 +13,7 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getKelasByKategori } from "@/lib/dashboard/getProgramData";
 import { TAUTAN_WA } from "@/lib/email/layoutEmail";
+import { getKatalogPaket } from "@/lib/latihan/katalogPaket";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 export const metadata: Metadata = { title: "Lanjut Belajar | Dimentoring.id" };
@@ -26,7 +28,13 @@ const TAUTAN_MINAT = `${TAUTAN_WA}?text=${encodeURIComponent(
 export default async function LatihanPaketPage() {
   if (!isLatihanSiswaAktif()) notFound();
   const session = await bacaSesi((await cookies()).get(SESSION_COOKIE_NAME)?.value);
-  const [navbarProps, kelas] = await Promise.all([getNavbarProps(session), getKelasByKategori("snbt")]);
+  const [navbarProps, kelas, katalog] = await Promise.all([
+    getNavbarProps(session),
+    getKelasByKategori("snbt"),
+    getKatalogPaket(session?.userId ?? null),
+  ]);
+  const peran: PeranKatalog = !session ? "tamu" : session.role === "student" ? "siswa" : session.role === "admin" ? "admin" : "lain";
+  const adaPaket = katalog !== "gagal" && katalog.reguler.length + katalog.hots.length > 0;
 
   return (
     <div className="flex w-full flex-col">
@@ -38,18 +46,22 @@ export default async function LatihanPaketPage() {
           <p className="text-base text-muted">Jatah latihan gratis sudah habis? Ini pilihan buat lanjut.</p>
         </div>
 
-        <section className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-5">
-          <h2 className="text-lg font-semibold text-black">Paket Latihan Soal segera hadir</h2>
-          <p className="text-sm text-black">Tertarik? Kirim pesan ke kami supaya kamu dikabari lebih dulu.</p>
-          <a
-            href={TAUTAN_MINAT}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClassName({ size: "lg", className: "w-full sm:w-fit" })}
-          >
-            Saya berminat
-          </a>
-        </section>
+        {adaPaket ? (
+          <KatalogPaketView katalog={katalog} peran={peran} />
+        ) : (
+          <section className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-5">
+            <h2 className="text-lg font-semibold text-black">Paket Latihan Soal segera hadir</h2>
+            <p className="text-sm text-black">Tertarik? Kirim pesan ke kami supaya kamu dikabari lebih dulu.</p>
+            <a
+              href={TAUTAN_MINAT}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClassName({ size: "lg", className: "w-full sm:w-fit" })}
+            >
+              Saya berminat
+            </a>
+          </section>
+        )}
 
         <section aria-labelledby="kelas-snbt" className="flex flex-col gap-4">
           <h2 id="kelas-snbt" className="text-lg font-semibold text-black">
