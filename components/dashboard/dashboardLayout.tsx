@@ -19,7 +19,6 @@ type DashboardLayoutProps = {
   referralLevel?: string | null;
   /** Saklar Latihan Siswa, dibaca server (menu sidebar siswa). */
   latihanAktif?: boolean;
-  paketAktif?: boolean;
   children: React.ReactNode;
 };
 
@@ -32,7 +31,6 @@ function DashboardChrome({
   menuItems,
   referralLevel,
   latihanAktif,
-  paketAktif,
   children,
 }: DashboardLayoutProps) {
   // Mobile: drawer show/hide penuh. Desktop: collapse ke icon-only. Satu
@@ -58,7 +56,6 @@ function DashboardChrome({
         collapsed={collapsed}
         onClose={() => setMobileOpen(false)}
         latihanAktif={latihanAktif}
-        paketAktif={paketAktif}
       />
       <Header
         title={title}
@@ -88,7 +85,6 @@ export default function DashboardLayout({
   menuItems,
   referralLevel,
   latihanAktif,
-  paketAktif,
   children,
 }: DashboardLayoutProps) {
   return (
@@ -102,7 +98,6 @@ export default function DashboardLayout({
         menuItems={menuItems}
         referralLevel={referralLevel}
         latihanAktif={latihanAktif}
-        paketAktif={paketAktif}
       >
         {children}
       </DashboardChrome>

@@ -142,3 +142,13 @@ export function tampilBarisPaketKartu(a: { tampilPaket: boolean; tersedia: boole
 }
 
 export const teksSisaGratis = (n: number) => `${n} latihan gratis tersisa`;
+
+/** Harga paket termurah dari daftar yang sedang dijual (bukan angka tetap). null = tidak ada paket, jadi tidak ada yang ditawarkan. */
+export function hargaTermurah(paket: readonly Pick<PaketRingkas, "harga">[]): number | null {
+  const harga = paket.map((p) => p.harga).filter((h) => Number.isFinite(h) && h > 0);
+  return harga.length > 0 ? Math.min(...harga) : null;
+}
+
+/** Blok "Pilih cara latihanmu" di daftar subtes: kolom Akses Penuh hanya bila boleh ditawarkan, ada paket, dan belum semua subtes terbuka. */
+export const tampilKolomAksesPenuh = (a: { tampilPaket: boolean; hargaMulai: number | null; semuaTerbuka: boolean }): boolean =>
+  a.tampilPaket && a.hargaMulai !== null && !a.semuaTerbuka;

@@ -10,6 +10,7 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { muatHalamanPilih } from "@/lib/latihan/halaman";
+import { muatTawaranDaftar } from "@/lib/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id" };
@@ -22,7 +23,12 @@ export default async function LatihanPage() {
   const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
   // Halaman ini untuk tamu (dan mentor/admin); siswa login memakai versi bersidebar.
   if (session?.role === "student") redirect("/latihan-soal");
-  const [navbarProps, data] = await Promise.all([getNavbarProps(session), muatHalamanPilih(kuki, kepala)]);
+  // Tawaran Akses Penuh hanya untuk admin di halaman ini (siswa memakai versi bersidebar); tamu tidak melihatnya.
+  const [navbarProps, data, tawaran] = await Promise.all([
+    getNavbarProps(session),
+    muatHalamanPilih(kuki, kepala),
+    session?.role === "admin" ? muatTawaranDaftar("admin") : Promise.resolve({ tampilPaket: false, hargaMulai: null }),
+  ]);
 
   return (
     <div className="flex w-full flex-col">
@@ -42,6 +48,8 @@ export default async function LatihanPage() {
             adaJawaban={data.adaJawaban}
             perluVerifikasi={data.perluVerifikasi}
             perluCaptcha={data.perluCaptcha}
+            tampilPaket={tawaran.tampilPaket}
+            hargaMulai={tawaran.hargaMulai}
           />
         ) : (
           <Terhalang status={data.status} />

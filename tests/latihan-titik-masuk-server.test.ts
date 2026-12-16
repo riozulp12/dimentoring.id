@@ -287,3 +287,29 @@ describe("cache singkat dan jumlah query", () => {
     assert.equal(hitungan.filter((h) => h === "from:soal_bank").length <= 2, true, "soal_bank hanya dari daftar subtes (cek tersedia), bukan isi soal");
   });
 });
+
+describe("tawaran di halaman daftar subtes", () => {
+  it("bendera menyala: 'Mulai dari' = harga paket termurah dari data", async () => {
+    assert.deepEqual(await titik.muatTawaranDaftar("student"), { tampilPaket: true, hargaMulai: 25000 });
+    db.paket_latihan_produk.push(produk("murah", "subtes", SUB_PM, 9000));
+    kosongkan();
+    assert.deepEqual(await titik.muatTawaranDaftar("student"), { tampilPaket: true, hargaMulai: 9000 });
+  });
+
+  it("bendera mati: siswa tidak mendapat tawaran, admin selalu", async () => {
+    siapkan(false);
+    assert.deepEqual(await titik.muatTawaranDaftar("student"), { tampilPaket: false, hargaMulai: null });
+    assert.deepEqual(await titik.muatTawaranDaftar(null), { tampilPaket: false, hargaMulai: null });
+    assert.deepEqual(await titik.muatTawaranDaftar("admin"), { tampilPaket: true, hargaMulai: 25000 });
+  });
+
+  it("tanpa paket yang dijual atau katalog gagal dibaca: tidak ada tawaran (kolom Akses Penuh tidak muncul)", async () => {
+    db.paket_latihan_produk.length = 0;
+    fake.rpcHandlers.latihan_produk_dijual = () => ({ data: [], error: null });
+    assert.deepEqual(await titik.muatTawaranDaftar("student"), { tampilPaket: false, hargaMulai: null });
+    assert.equal(await titik.muatKartuPaketDashboard(kuki(ID_A).cookies), false, "kartu dashboard ikut tidak menawarkan");
+    kosongkan();
+    fake.rpcHandlers.latihan_produk_dijual = () => ({ data: null, error: { message: "putus", code: "XX000" } });
+    assert.deepEqual(await titik.muatTawaranDaftar("student"), { tampilPaket: false, hargaMulai: null });
+  });
+});

@@ -171,7 +171,7 @@ describe("tampilan penawaran di layar hasil", () => {
     assert.match(html, /Penalaran Umum paling perlu diasah/);
     assert.match(html, /Rp\s?30\.000/);
     assert.match(html, /Hemat Rp\s?15\.000/);
-    assert.match(html, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat Paket Latihan<\/a>/);
+    assert.match(html, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat Akses Penuh<\/a>/);
     assert.match(html, /href="\/program\/kelas\/k1"/);
     assert.match(html, /akses semua soal, tanpa kuota/);
     assert.doesNotMatch(html, /tak terbatas|tanpa batas/i);
@@ -186,10 +186,10 @@ describe("tampilan penawaran di layar hasil", () => {
 
   it("panel: judul, sticky di layar lebar, maksimal 5 card, dua tautan 'Lihat semua' bila paket tampil", () => {
     const html = render(PENAWARAN, { penawaran: penawaran() }, "PanelPenawaran");
-    assert.match(html, /Latihan Berbayar dan Kelas/);
+    assert.match(html, /Lanjut Belajar/);
     assert.match(html, /lg:sticky lg:top-6/);
     assert.equal(html.match(/<li /g)?.length, 5);
-    assert.match(html, /href="\/latihan\/paket"[^>]*>Lihat semua latihan berbayar/);
+    assert.match(html, /href="\/latihan\/paket"[^>]*>Lihat Akses Penuh/);
     assert.match(html, /href="\/program"[^>]*>Lihat semua kelas/);
   });
 
@@ -197,7 +197,7 @@ describe("tampilan penawaran di layar hasil", () => {
     const panel = susunPanel({ paket: KATALOG, kelas: ["a", "b", "c", "d", "e", "f"].map((id) => kelas(id)), subtes: PU, tampilPaket: false });
     const html = render(PENAWARAN, { penawaran: penawaran({ tampilPaket: false, panel }) }, "PanelPenawaran");
     assert.equal(html.match(/<li /g)?.length, 5);
-    assert.doesNotMatch(html, /latihan\/paket|Paket \w+<|Lihat semua latihan berbayar/);
+    assert.doesNotMatch(html, /latihan\/paket|Paket \w+<|Lihat Akses Penuh/);
     assert.match(html, /Lihat semua kelas/);
   });
 
@@ -210,12 +210,12 @@ describe("tampilan penawaran di layar hasil", () => {
     const props = { sesi: { sesiId: "x", subtes: { id: "a", nama: PU }, status: "selesai", jumlahSoal: 2, soal: [soal(1), soal(2)] }, tautanKonsultasi: "https://wa.me/1" };
     const tanpa = render("./components/latihan/LatihanSesi.tsx", props);
     assert.match(tanpa, /Hasil latihan Penalaran Umum/);
-    assert.doesNotMatch(tanpa, /Latihan Berbayar dan Kelas|data-dua-kolom/);
+    assert.doesNotMatch(tanpa, /Lanjut Belajar|data-dua-kolom/);
     const dengan = render("./components/latihan/LatihanSesi.tsx", { ...props, penawaranAwal: penawaran() });
     assert.match(dengan, /data-dua-kolom/);
-    assert.match(dengan, /Latihan Berbayar dan Kelas/);
+    assert.match(dengan, /Lanjut Belajar/);
     assert.match(dengan, /Lanjut perkuat subtes terlemahmu/);
-    assert.ok(dengan.indexOf("Latihan lagi") < dengan.indexOf("Latihan Berbayar dan Kelas"), "panel sesudah hasil (di bawah pada HP)");
+    assert.ok(dengan.indexOf("Latihan lagi") < dengan.indexOf("Lanjut Belajar"), "panel sesudah hasil (di bawah pada HP)");
   });
 });
 
@@ -227,50 +227,114 @@ describe("daftar Latihan Soal, dashboard, dan menu", () => {
   };
   const PILIH = "./components/latihan/PilihSubtes.tsx";
 
-  it("bendera menyala: banner di atas dan baris kecil per kartu (kecuali pemilik akses)", () => {
-    const html = render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses: { a: { sampai: null, tanpaBatas: true } } }, tampilPaket: true });
-    assert.match(html, /Mau akses semua soal, tanpa kuota\?/);
-    assert.match(html, /href="\/latihan\/paket"[^>]*>Lihat Paket Latihan</);
+  const blok = (lain: Record<string, unknown> = {}, akses: Record<string, unknown> = {}) =>
+    render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses }, tampilPaket: true, hargaMulai: 25000, ...lain });
+
+  it("bendera menyala: blok 'Pilih cara latihanmu' dua kolom, 'Mulai dari' dari data, baris kecil per kartu (kecuali pemilik akses)", () => {
+    const html = blok({}, { a: { sampai: null, tanpaBatas: true } });
+    assert.match(html, /Pilih cara latihanmu/);
+    assert.match(html, /Coba Gratis/);
+    assert.match(html, /7 latihan, 35 soal/);
+    assert.match(html, /<a[^>]*href="#daftar-subtes"[^>]*>Mulai latihan gratis</);
+    assert.match(html, /Akses Penuh/);
+    assert.match(html, /Paling lengkap/);
+    assert.match(html, /Semua soal per subtes, tanpa kuota/);
+    assert.match(html, /Mulai dari Rp\s?25\.000/);
+    assert.match(html, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat Akses Penuh</);
+    assert.match(html, /id="daftar-subtes"/);
+    assert.ok(html.indexOf("Pilih cara latihanmu") < html.indexOf('id="daftar-subtes"'), "blok di atas daftar");
     assert.equal(html.match(/3 latihan gratis tersisa/g)?.length, 1, "hanya subtes yang belum dimiliki");
-    assert.match(html, /Buka semua soal di Paket/);
-    assert.doesNotMatch(html, /tak terbatas/i);
+    assert.match(html, /3 latihan gratis tersisa · <a[^>]*>Buka semua soal<\/a>/);
+    assert.doesNotMatch(html, /Mau akses semua soal|tak terbatas|berbayar/i);
   });
 
-  it("bendera mati atau halaman publik: tidak ada banner maupun baris kecil", () => {
-    const mati = render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses: {} } });
-    assert.doesNotMatch(mati, /Mau akses semua soal|latihan gratis tersisa|Buka semua soal di Paket/);
-    const publik = render(PILIH, { ...dasar, tampilPaket: true });
-    assert.doesNotMatch(publik, /Mau akses semua soal|latihan gratis tersisa/);
+  it("'Mulai dari' mengikuti hargaMulai dari data, bukan angka tetap", () => {
+    assert.match(blok({ hargaMulai: 18500 }), /Mulai dari Rp\s?18\.500/);
+    assert.doesNotMatch(blok({ hargaMulai: 18500 }), /25\.000/);
   });
 
-  it("banner hilang bila semua subtes sudah terbuka", () => {
+  it("jatah gratis habis: kolom kiri tanpa tombol mulai", () => {
+    const html = blok({ kuota: { terpakai: 7, batas: 7, sisa: 0 } });
+    assert.match(html, /Coba Gratis/);
+    assert.doesNotMatch(html, /Mulai latihan gratis/);
+  });
+
+  it("bendera mati, tanpa harga, atau halaman tamu: blok dan baris kecil tidak ada, halaman seperti semula", () => {
+    const sebelum = render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses: {} } });
+    assert.doesNotMatch(sebelum, /Pilih cara latihanmu|Akses Penuh|latihan gratis tersisa|Buka semua soal</);
+    for (const lain of [{ tampilPaket: false }, { hargaMulai: null }]) {
+      assert.doesNotMatch(blok(lain), /Pilih cara latihanmu|Akses Penuh|Mulai dari/, JSON.stringify(lain));
+    }
+    const publik = render(PILIH, { ...dasar, tampilPaket: false });
+    assert.doesNotMatch(publik, /Pilih cara latihanmu|latihan gratis tersisa/);
+  });
+
+  it("admin di halaman publik /latihan: blok tampil (tampilPaket dikirim server), baris kecil per kartu tidak", () => {
+    const html = render(PILIH, { ...dasar, siswa: false, tampilPaket: true, hargaMulai: 25000 });
+    assert.match(html, /Pilih cara latihanmu/);
+    assert.doesNotMatch(html, /latihan gratis tersisa/);
+  });
+
+  it("pemilik akses semua subtes: tidak ada ajakan sama sekali", () => {
     const akses = { a: { sampai: null, tanpaBatas: true }, b: { sampai: null, tanpaBatas: true } };
-    const html = render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses }, tampilPaket: true });
-    assert.doesNotMatch(html, /Mau akses semua soal|latihan gratis tersisa/);
+    const html = blok({}, akses);
+    assert.doesNotMatch(html, /Pilih cara latihanmu|Akses Penuh|latihan gratis tersisa/);
   });
 
-  it("card dashboard Paket Latihan menuju /latihan/paket", () => {
-    const html = render("./components/latihan/KartuPaketLatihan.tsx", {});
-    assert.match(html, /Paket Latihan/);
-    assert.match(html, /href="\/latihan\/paket"/);
-    assert.doesNotMatch(html, /tak terbatas/i);
+  it("kartu Latihan di dashboard: satu pintu ke /latihan saat ditawarkan; tanpa tawaran tetap seperti semula", () => {
+    const KARTU = "./components/latihan/KartuLatihan.tsx";
+    const props = { kuota: { terpakai: 3, batas: 7, sisa: 4 }, berjalan: null };
+    const tawar = render(KARTU, { ...props, tawarkan: true });
+    assert.match(tawar, />Latihan Soal SNBT</);
+    assert.match(tawar, /Mulai gratis, atau buka semua soal/);
+    assert.match(tawar, /href="\/latihan"[^>]*>Mulai Latihan</);
+    assert.doesNotMatch(tawar, /latihan\/paket|berbayar|Paket Latihan/i);
+    const habis = render(KARTU, { kuota: { terpakai: 7, batas: 7, sisa: 0 }, berjalan: null, tawarkan: true });
+    assert.match(habis, /href="\/latihan"[^>]*>Lihat Pilihan Lanjut</);
+    const biasa = render(KARTU, props);
+    assert.match(biasa, />Latihan Soal</);
+    assert.doesNotMatch(biasa, /Latihan Soal SNBT|buka semua soal|href="\/latihan"/);
+    const baca = (b: string) => readFileSync(b, "utf8");
+    assert.doesNotMatch(baca("components/dashboard/DashboardOverview.tsx"), /KartuPaketLatihan/, "card paket terpisah dihapus");
   });
 
-  it("menu samping: 'Paket Latihan' tepat di bawah Latihan Soal, hanya bila paketAktif", () => {
-    const nama = (opsi: { latihanAktif?: boolean; paketAktif?: boolean }) =>
-      menuSidebar("siswa", opsi).flatMap((g) => g.items.map((i) => i.label));
-    const nyala = nama({ latihanAktif: true, paketAktif: true });
-    assert.equal(nyala[nyala.indexOf("Latihan Soal") + 1], "Paket Latihan");
-    assert.ok(!nama({ latihanAktif: true, paketAktif: false }).includes("Paket Latihan"));
-    assert.ok(!nama({ latihanAktif: true }).includes("Paket Latihan"));
-    assert.ok(!nama({ latihanAktif: false, paketAktif: true }).includes("Paket Latihan"), "saklar Latihan mati menutup semuanya");
-    assert.ok(nama({ latihanAktif: true }).includes("Latihan Soal"), "menu lama tidak berubah");
+  it("menu samping tidak punya item 'Paket Latihan' (hanya Latihan Soal)", () => {
+    const nama = menuSidebar("siswa", { latihanAktif: true }).flatMap((g) => g.items.map((i) => i.label));
+    assert.ok(nama.includes("Latihan Soal"));
+    assert.ok(!nama.includes("Paket Latihan"));
+    assert.ok(!readFileSync("components/dashboard/sidebarMenuConfig.ts", "utf8").includes("/latihan/paket"));
   });
 
-  it("sumber: halaman, layout, dan dashboard memakai pemutus server yang sama", () => {
+  it("teks pra-checkout tidak memuat 'berbayar' maupun 'Paket Latihan'; teks hukum tidak berubah", () => {
+    const berkas = [
+      "components/latihan/PilihSubtes.tsx",
+      "components/latihan/PenawaranLatihan.tsx",
+      "components/latihan/KartuLatihan.tsx",
+      "components/latihan/LatihanSesi.tsx",
+      "app/latihan/page.tsx",
+      "app/(protected)/(siswa)/latihan-soal/page.tsx",
+      "app/latihan/paket/page.tsx",
+    ];
+    for (const b of berkas) {
+      const kode = readFileSync(b, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && !/^\s*import /.test(l)).join("\n");
+      const teks = [...kode.matchAll(/(["'`])((?:(?!\1)[^\n\\])*)\1|>([^<>{}\n]+)</g)].map((m) => m[2] ?? m[3] ?? "").join("\n");
+      assert.doesNotMatch(teks, /berbayar/i, b);
+      assert.doesNotMatch(teks, /Paket Latihan/, b);
+    }
+    // KatalogPaket: judul bagian dan catatan penjualan pra-checkout diganti; dialog/persetujuan tetap.
+    const katalog = readFileSync("components/latihan/KatalogPaket.tsx", "utf8");
+    assert.doesNotMatch(katalog, /Pembelian Paket Latihan|tampil\("Paket Latihan/);
+    assert.match(katalog, /Akses Penuh segera dibuka/);
+    assert.match(katalog, /TEKS_PERSETUJUAN_PAKET_LATIHAN/);
+    const hukum = readFileSync("lib/shared/kebijakan.ts", "utf8");
+    assert.match(hukum, /Paket Latihan adalah produk digital; saya sudah membaca ketentuan pengembalian dana\./);
+    assert.match(hukum, /Paket Latihan adalah produk digital tanpa masa percobaan/);
+  });
+
+  it("sumber: halaman daftar subtes memakai pemutus server yang sama", () => {
     const sumber = (p: string) => readFileSync(p, "utf8");
-    assert.match(sumber("app/(protected)/layout.tsx"), /bolehTampilPaketUntuk\(session\.role\)/);
-    assert.match(sumber("app/(protected)/(siswa)/latihan-soal/page.tsx"), /bolehTampilPaketUntuk\(session\.role\)/);
+    assert.match(sumber("app/(protected)/(siswa)/latihan-soal/page.tsx"), /muatTawaranDaftar\(session\.role\)/);
+    assert.match(sumber("app/latihan/page.tsx"), /session\?\.role === "admin" \? muatTawaranDaftar\("admin"\)/);
     assert.match(sumber("lib/latihan/titikMasuk.ts"), /bolehTampilPaket\(\{ penjualanAktif: await bacaPenjualanAktif\(\), admin: role === "admin" \}\)/);
     const rute = sumber("app/api/latihan/[sesiId]/penawaran/route.ts");
     assert.match(rute, /export async function GET/);

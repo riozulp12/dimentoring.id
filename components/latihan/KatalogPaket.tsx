@@ -197,10 +197,10 @@ export default function KatalogPaketView({ katalog, peran }: { katalog: KatalogP
   return (
     <>
       {tombol === "segera" ? (
-        <p className="rounded-[14px] bg-[#F3F4FF] px-4 py-3 text-sm text-black">Pembelian Paket Latihan segera dibuka. Harga di bawah ini sudah bisa kamu lihat.</p>
+        <p className="rounded-[14px] bg-[#F3F4FF] px-4 py-3 text-sm text-black">Akses Penuh segera dibuka. Harga di bawah ini sudah bisa kamu lihat.</p>
       ) : null}
-      {tampil("Paket Latihan reguler", katalog.reguler)}
-      {tampil("Paket Latihan HOTS", katalog.hots)}
+      {tampil("Akses Penuh reguler", katalog.reguler)}
+      {tampil("Akses Penuh HOTS", katalog.hots)}
 
       <Modal open={terpilih !== null} onClose={tutup} labelledBy={idJudul}>
         {terpilih && lama ? (

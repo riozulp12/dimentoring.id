@@ -20,13 +20,14 @@ import {
   type SubtesPilihan,
 } from "@/lib/shared/latihan/klien";
 import { SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
-import { tampilBarisPaketKartu, teksSisaGratis } from "@/lib/shared/latihan/titikMasuk";
+import { formatRupiah } from "@/lib/shared/kelasDiskon";
+import { tampilBarisPaketKartu, tampilKolomAksesPenuh, teksSisaGratis } from "@/lib/shared/latihan/titikMasuk";
 import { isLatihanBerbayarAktif } from "@/lib/shared/latihanBerbayarFlag";
 
 function labelKartu(kondisi: KondisiKartu, sisa: number): string {
   if (kondisi === "lanjutkan") return "Lanjutkan →";
   if (kondisi === "sudah_beli") return "Mulai latihan →";
-  if (kondisi === "bonus_habis") return "Lihat paket →";
+  if (kondisi === "bonus_habis") return "Lihat akses penuh →";
   if (kondisi === "jatah_gratis") return `Latihan gratis (sisa ${sisa}) →`;
   if (kondisi === "habis") return "Buka semua soal →";
   if (kondisi === "sisa_kuota") return `Latihan gratis lagi (sisa ${sisa}) →`;
@@ -46,6 +47,7 @@ export default function PilihSubtes({
   perluCaptcha,
   dashboard,
   tampilPaket = false,
+  hargaMulai = null,
 }: {
   subtes: SubtesPilihan[];
   kuota: SisaKuota;
@@ -60,6 +62,8 @@ export default function PilihSubtes({
   dashboard?: { subtesPernah: string[]; akses?: AksesKartu };
   /** Ajakan ke Paket Latihan boleh tampil (penjualan aktif atau admin); diputuskan server. */
   tampilPaket?: boolean;
+  /** Harga paket termurah dari data (rupiah); null = tidak ada paket yang dijual, kolom Akses Penuh tidak tampil. */
+  hargaMulai?: number | null;
 }) {
   const router = useRouter();
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
@@ -179,7 +183,7 @@ export default function PilihSubtes({
   );
   const daftarSubtes = (
     <>
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul id="daftar-subtes" className="grid scroll-mt-6 gap-3 sm:grid-cols-2">
         {subtes.map((s) => {
           const sesi = berjalan.find((b) => b.subtes.id === s.id);
           const lanjutan = sesi !== undefined;
@@ -248,7 +252,7 @@ export default function PilihSubtes({
                 <p className="mt-1 px-1 text-xs text-muted">
                   {`${teksSisaGratis(kuota.sisa)} · `}
                   <Link href="/latihan/paket" className="font-semibold text-primary underline">
-                    Buka semua soal di Paket
+                    Buka semua soal
                   </Link>
                 </p>
               ) : null}
@@ -261,7 +265,7 @@ export default function PilihSubtes({
                       <>
                         {" "}
                         <Link href="/latihan/paket" className="font-semibold text-primary underline">
-                          Lihat paket
+                          Lihat akses penuh
                         </Link>
                       </>
                     ) : null}
@@ -276,35 +280,62 @@ export default function PilihSubtes({
     </>
   );
 
+  // "Pilih cara latihanmu": dua pilihan berdampingan. Hanya yang benar-benar beda di kode: jatah gratis (KUOTA_LATIHAN,
+  // SOAL_PER_LATIHAN) dan akses penuh tanpa kuota (pemegang akses tidak memakai jatah gratis; harga dari data paket).
+  const aksesPenuh = tampilKolomAksesPenuh({ tampilPaket, hargaMulai, semuaTerbuka });
+  const pilihCara = aksesPenuh ? (
+    <section aria-labelledby="pilih-cara" className="flex flex-col gap-3">
+      <h2 id="pilih-cara" className="text-lg font-semibold text-black">
+        Pilih cara latihanmu
+      </h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-4 sm:p-5">
+          <h3 className="text-base font-semibold text-black">Coba Gratis</h3>
+          <ul className="flex flex-col gap-1 text-sm text-black">
+            <li>{`${kuota.batas} latihan, ${kuota.batas * SOAL_PER_LATIHAN} soal`}</li>
+            <li>Dibagi untuk semua subtes</li>
+          </ul>
+          {kuota.sisa > 0 ? (
+            <a href="#daftar-subtes" className={buttonClassName({ variant: "secondary", size: "lg", className: "mt-auto w-full" })}>
+              Mulai latihan gratis
+            </a>
+          ) : (
+            <p className="mt-auto text-sm text-muted">Jatah latihan gratismu sudah habis.</p>
+          )}
+        </div>
+        <div className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-4 sm:p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold text-black">Akses Penuh</h3>
+            <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-white">Paling lengkap</span>
+          </div>
+          <ul className="flex flex-col gap-1 text-sm text-black">
+            <li>Semua soal per subtes, tanpa kuota</li>
+            <li>Pilih per subtes atau gabungan</li>
+            <li className="font-semibold">{`Mulai dari ${formatRupiah(hargaMulai as number)}`}</li>
+          </ul>
+          <Link href="/latihan/paket" className={buttonClassName({ size: "lg", className: "mt-auto w-full" })}>
+            Lihat Akses Penuh
+          </Link>
+        </div>
+      </div>
+    </section>
+  ) : null;
+
   if (!dashboard) {
     return (
       <div className="flex flex-col gap-4">
         {sisaJatah}
         {latihanBerjalan}
         {pemberitahuan}
+        {pilihCara}
         {daftarSubtes}
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-8">
-      {tampilPaket && !semuaTerbuka ? (
-        <section
-          aria-labelledby="banner-paket"
-          className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-        >
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id="banner-paket" className="text-base font-semibold text-black">
-              Mau akses semua soal, tanpa kuota?
-            </h2>
-            <p className="text-sm text-black">Pilih Paket Latihan per subtes atau gabungan, lengkap dengan pembahasan.</p>
-          </div>
-          <Link href="/latihan/paket" className={buttonClassName({ size: "lg", className: "w-full shrink-0 sm:w-auto" })}>
-            Lihat Paket Latihan
-          </Link>
-        </section>
-      ) : null}
       {berjalan.length > 0 ? <div className="flex flex-col gap-3">{latihanBerjalan}</div> : null}
+      {pilihCara}
       <section aria-labelledby="pilih-subtes" className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 id="pilih-subtes" className="text-lg font-semibold text-black">

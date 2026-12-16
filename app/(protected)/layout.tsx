@@ -8,7 +8,6 @@ import { getAccountMenuData } from "@/lib/dashboard/getAccountMenuData";
 import { getAccountMenuItems } from "@/lib/dashboard/getAccountMenuItems";
 import DashboardLayout from "@/components/dashboard/dashboardLayout";
 import type { SidebarRole } from "@/components/dashboard/sidebarMenuConfig";
-import { bolehTampilPaketUntuk } from "@/lib/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /**
@@ -49,13 +48,9 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
       ? getMentorRoleStatus(session.userId).then((status) => status === "pending")
       : Promise.resolve(false);
 
-  // Menu "Paket Latihan" (siswa): hanya bila penjualan aktif atau admin. Bendera dibaca dari cache singkat (60 detik), jadi tidak ada query tambahan per navigasi.
-  const paketAktifPromise = session.role === "student" ? bolehTampilPaketUntuk(session.role) : Promise.resolve(false);
-
-  const [mentorPending, accountData, paketAktif] = await Promise.all([
+  const [mentorPending, accountData] = await Promise.all([
     mentorPendingPromise,
     getAccountMenuData(session.userId, session.role),
-    paketAktifPromise,
   ]);
 
   const menuItems = getAccountMenuItems(session.role, accountData.canApplyMentor);
@@ -70,7 +65,6 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
       menuItems={menuItems}
       referralLevel={accountData.referralLevel}
       latihanAktif={isLatihanSiswaAktif()}
-      paketAktif={paketAktif}
     >
       {children}
     </DashboardLayout>
