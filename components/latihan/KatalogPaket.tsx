@@ -228,8 +228,8 @@ export default function KatalogPaketView({
 
       <Modal open={terpilih !== null} onClose={tutup} labelledBy={idJudul}>
         {terpilih && lama ? (
-          <div className="flex w-[min(92vw,480px)] flex-col gap-4 rounded-[20px] bg-white p-5 sm:p-6">
-            <h2 id={idJudul} className="text-lg font-semibold text-black">
+          <div className="flex w-full min-w-0 flex-col gap-4">
+            <h2 id={idJudul} className="pr-8 text-lg font-semibold text-black">
               Tagihan sebelumnya
             </h2>
             <p className="text-sm text-black">
@@ -253,20 +253,20 @@ export default function KatalogPaketView({
             </div>
           </div>
         ) : terpilih ? (
-          <div className="flex w-[min(92vw,480px)] flex-col gap-4 rounded-[20px] bg-white p-5 sm:p-6">
-            <h2 id={idJudul} className="text-lg font-semibold text-black">
+          <div className="flex w-full min-w-0 flex-col gap-4">
+            <h2 id={idJudul} className="pr-8 text-lg font-semibold text-black">
               Konfirmasi pembelian
             </h2>
             <div className="flex flex-col gap-1 text-sm text-black">
-              <p className="font-medium">{terpilih.nama}</p>
-              <p className="text-[#7E7C7C]">{terpilih.isi.length > 0 ? terpilih.isi.join(", ") : "Semua subtes"}</p>
+              <p className="font-medium break-words">{terpilih.nama}</p>
+              <p className="text-[#7E7C7C] break-words">{terpilih.isi.length > 0 ? terpilih.isi.join(", ") : "Semua subtes"}</p>
             </div>
 
             <div className="flex flex-col gap-2">
               <label htmlFor={`${idJudul}-kode`} className="text-sm font-medium text-black">
                 Kode promo (opsional)
               </label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   id={`${idJudul}-kode`}
                   value={kode}
@@ -276,10 +276,10 @@ export default function KatalogPaketView({
                     setPesanKode(null);
                   }}
                   maxLength={50}
-                  className="min-w-0 flex-1 rounded-[12px] border border-[#E3E3E3] px-3 py-2 text-sm uppercase"
+                  className="min-w-0 flex-1 basis-40 rounded-[12px] border border-[#E3E3E3] px-3 py-2 text-sm uppercase"
                   autoComplete="off"
                 />
-                <Button variant="secondary" size="sm" disabled={sibuk || kode.trim() === ""} onClick={terapkanKode}>
+                <Button variant="secondary" size="sm" className="shrink-0" disabled={sibuk || kode.trim() === ""} onClick={terapkanKode}>
                   Terapkan
                 </Button>
               </div>
@@ -288,23 +288,23 @@ export default function KatalogPaketView({
             </div>
 
             <dl className="flex flex-col gap-1 text-sm">
-              <div className="flex justify-between">
-                <dt>Harga paket</dt>
-                <dd>{formatRupiah(pratinjau?.hargaSebelum ?? terpilih.harga)}</dd>
+              <div className="flex justify-between gap-3">
+                <dt className="min-w-0">Harga paket</dt>
+                <dd className="shrink-0 text-right">{formatRupiah(pratinjau?.hargaSebelum ?? terpilih.harga)}</dd>
               </div>
               {diskon > 0 ? (
-                <div className="flex justify-between text-[#1B7F45]">
-                  <dt>Diskon</dt>
-                  <dd>-{formatRupiah(diskon)}</dd>
+                <div className="flex justify-between gap-3 text-[#1B7F45]">
+                  <dt className="min-w-0">Diskon</dt>
+                  <dd className="shrink-0 text-right">-{formatRupiah(diskon)}</dd>
                 </div>
               ) : null}
-              <div className="flex justify-between text-base font-semibold">
-                <dt>Total</dt>
-                <dd>{formatRupiah(total)}</dd>
+              <div className="flex justify-between gap-3 text-base font-semibold">
+                <dt className="min-w-0">Total</dt>
+                <dd className="shrink-0 text-right">{formatRupiah(total)}</dd>
               </div>
             </dl>
 
-            <div className="flex flex-col gap-1.5 rounded-[14px] bg-[#F8F8F8] p-3 text-xs text-[#4A4A4A]">
+            <div className="flex min-w-0 flex-col gap-1.5 rounded-[14px] bg-[#F8F8F8] p-3 text-xs break-words text-[#4A4A4A]">
               {RINGKASAN_REFUND_PAKET_LATIHAN.map((baris) => (
                 <p key={baris}>{baris}</p>
               ))}
@@ -314,11 +314,11 @@ export default function KatalogPaketView({
             </div>
 
             <label className="flex items-start gap-2 text-sm text-black">
-              <input type="checkbox" checked={setuju} onChange={(e) => setSetuju(e.target.checked)} className="mt-0.5" />
-              <span>{TEKS_PERSETUJUAN_PAKET_LATIHAN}</span>
+              <input type="checkbox" checked={setuju} onChange={(e) => setSetuju(e.target.checked)} className="mt-0.5 shrink-0" />
+              <span className="min-w-0 break-words">{TEKS_PERSETUJUAN_PAKET_LATIHAN}</span>
             </label>
 
-            {galat ? <p role="alert" className="text-sm text-[#C62828]">{galat}</p> : null}
+            {galat ? <p role="alert" className="text-sm break-words text-[#C62828]">{galat}</p> : null}
 
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={tutup} disabled={sibuk}>
