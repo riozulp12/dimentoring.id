@@ -455,3 +455,28 @@ describe("bendera seragam: Penjualan aktif dari database", () => {
     assert.match(readFileSync("app/api/latihan/mulai/route.ts", "utf8"), /tawarkanPaket: await bacaPenjualanAktif\(\)/);
   });
 });
+
+describe("dialog konfirmasi pembelian: tata letak tidak melewati tepi dialog", () => {
+  const sumber = readFileSync("components/latihan/KatalogPaket.tsx", "utf8");
+  const dialog = sumber.slice(sumber.indexOf("<Modal "), sumber.indexOf("</Modal>"));
+
+  it("isi dialog tidak memakai lebar tetap atau padding ganda (Modal sudah membatasi lebar dan memberi padding)", () => {
+    assert.doesNotMatch(dialog, /w-\[min\(|w-\[\d+px\]|rounded-\[20px\] bg-white p-5/);
+    assert.equal(dialog.match(/flex w-full min-w-0 flex-col gap-4/g)?.length, 2, "dua tampilan: tagihan lama dan konfirmasi");
+  });
+
+  it("baris kode promo membungkus di layar sempit; baris harga sejajar kiri-kanan; ketentuan dan persetujuan membungkus", () => {
+    assert.match(dialog, /<div className="flex flex-wrap gap-2">\s*<input/);
+    assert.match(dialog, /min-w-0 flex-1 basis-40/);
+    assert.equal(dialog.match(/<dd className="shrink-0 text-right">/g)?.length, 3, "Harga paket, Diskon, Total");
+    assert.match(dialog, /min-w-0 flex-col gap-1\.5 rounded-\[14px\][^"]*break-words/);
+    assert.match(dialog, /<span className="min-w-0 break-words">\{TEKS_PERSETUJUAN_PAKET_LATIHAN\}/);
+    assert.equal(dialog.match(/flex flex-col-reverse gap-2 sm:flex-row sm:justify-end/g)?.length, 2, "tombol vertikal di layar sempit");
+  });
+
+  it("teks dan logika tidak berubah: judul, ringkasan refund, persetujuan, tombol", () => {
+    for (const t of ["Konfirmasi pembelian", "Tagihan sebelumnya", "Kode promo (opsional)", "Harga paket", "Baca ketentuan lengkap", "Bayar sekarang", "RINGKASAN_REFUND_PAKET_LATIHAN", "TEKS_PERSETUJUAN_PAKET_LATIHAN", "onClick={bayar}"]) {
+      assert.ok(dialog.includes(t), t);
+    }
+  });
+});
