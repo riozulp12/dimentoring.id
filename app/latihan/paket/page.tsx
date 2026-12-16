@@ -14,6 +14,7 @@ import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getKelasByKategori } from "@/lib/dashboard/getProgramData";
 import { TAUTAN_WA } from "@/lib/email/layoutEmail";
 import { getKatalogPaket } from "@/lib/latihan/katalogPaket";
+import { produkSorot } from "@/lib/shared/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 export const metadata: Metadata = { title: "Lanjut Belajar | Dimentoring.id" };
@@ -25,8 +26,9 @@ const TAUTAN_MINAT = `${TAUTAN_WA}?text=${encodeURIComponent(
   "Halo Dimentoring, saya berminat dengan Akses Penuh Latihan Soal. Kabari saya kalau sudah ada, ya.",
 )}`;
 
-export default async function LatihanPaketPage() {
+export default async function LatihanPaketPage({ searchParams }: { searchParams: Promise<{ produk?: string | string[] }> }) {
   if (!isLatihanSiswaAktif()) notFound();
+  const { produk } = await searchParams;
   const session = await bacaSesi((await cookies()).get(SESSION_COOKIE_NAME)?.value);
   const [navbarProps, kelas, katalog] = await Promise.all([
     getNavbarProps(session),
@@ -35,6 +37,8 @@ export default async function LatihanPaketPage() {
   ]);
   const peran: PeranKatalog = !session ? "tamu" : session.role === "student" ? "siswa" : session.role === "admin" ? "admin" : "lain";
   const adaPaket = katalog !== "gagal" && katalog.reguler.length + katalog.hots.length > 0;
+  // ?produk=<uuid>: hanya menyorot kartu; tidak membuka dialog dan tidak memproses pembelian.
+  const sorot = produkSorot(produk, katalog === "gagal" ? [] : [...katalog.reguler, ...katalog.hots]);
 
   return (
     <div className="flex w-full flex-col">
@@ -43,11 +47,11 @@ export default async function LatihanPaketPage() {
         <div className="flex flex-col">
           <BackLink href="/latihan">Latihan Soal</BackLink>
           <h1 className="text-2xl font-bold text-black">Lanjut belajar bareng Dimentoring</h1>
-          <p className="text-base text-muted">Jatah latihan gratis sudah habis? Ini pilihan buat lanjut.</p>
+          <p className="text-base text-muted">Pilih akses penuh untuk membuka semua soal per subtes, tanpa kuota.</p>
         </div>
 
         {adaPaket ? (
-          <KatalogPaketView katalog={katalog} peran={peran} />
+          <KatalogPaketView katalog={katalog} peran={peran} sorot={sorot} />
         ) : (
           <section className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-5">
             <h2 className="text-lg font-semibold text-black">Akses Penuh Latihan Soal segera hadir</h2>

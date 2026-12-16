@@ -7,6 +7,7 @@ import KartuBatasAkun from "@/components/latihan/KartuBatasAkun";
 import BannerVerifikasi from "@/components/latihan/BannerVerifikasi";
 import Turnstile from "@/components/auth/Turnstile";
 import KartuMasuk from "@/components/latihan/KartuMasuk";
+import PilihanLatihan from "@/components/latihan/PilihanLatihan";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SisaKuota } from "@/lib/latihan/server";
 import {
@@ -20,9 +21,7 @@ import {
   type SubtesPilihan,
 } from "@/lib/shared/latihan/klien";
 import { SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
-import { formatRupiah } from "@/lib/shared/kelasDiskon";
 import { tampilBarisPaketKartu, tampilKolomAksesPenuh, teksSisaGratis } from "@/lib/shared/latihan/titikMasuk";
-import { isLatihanBerbayarAktif } from "@/lib/shared/latihanBerbayarFlag";
 
 function labelKartu(kondisi: KondisiKartu, sisa: number): string {
   if (kondisi === "lanjutkan") return "Lanjutkan →";
@@ -208,7 +207,7 @@ export default function PilihSubtes({
                 // Kuota bonus subtes ini habis dan tidak ada akses lain: tombol beli hanya bila penjualan dibuka.
                 <div className={`${KELAS_KARTU} ${susunan}`}>
                   {nama}
-                  {isLatihanBerbayarAktif() ? (
+                  {tampilPaket ? (
                     <Link href="/latihan/paket" className="text-sm font-medium text-primary">
                       {labelKartu(kondisi, kuota.sisa)}
                     </Link>
@@ -288,36 +287,11 @@ export default function PilihSubtes({
       <h2 id="pilih-cara" className="text-lg font-semibold text-black">
         Pilih cara latihanmu
       </h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-4 sm:p-5">
-          <h3 className="text-base font-semibold text-black">Coba Gratis</h3>
-          <ul className="flex flex-col gap-1 text-sm text-black">
-            <li>{`${kuota.batas} latihan, ${kuota.batas * SOAL_PER_LATIHAN} soal`}</li>
-            <li>Dibagi untuk semua subtes</li>
-          </ul>
-          {kuota.sisa > 0 ? (
-            <a href="#daftar-subtes" className={buttonClassName({ variant: "secondary", size: "lg", className: "mt-auto w-full" })}>
-              Mulai latihan gratis
-            </a>
-          ) : (
-            <p className="mt-auto text-sm text-muted">Jatah latihan gratismu sudah habis.</p>
-          )}
-        </div>
-        <div className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-4 sm:p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold text-black">Akses Penuh</h3>
-            <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-white">Paling lengkap</span>
-          </div>
-          <ul className="flex flex-col gap-1 text-sm text-black">
-            <li>Semua soal per subtes, tanpa kuota</li>
-            <li>Pilih per subtes atau gabungan</li>
-            <li className="font-semibold">{`Mulai dari ${formatRupiah(hargaMulai as number)}`}</li>
-          </ul>
-          <Link href="/latihan/paket" className={buttonClassName({ size: "lg", className: "mt-auto w-full" })}>
-            Lihat Akses Penuh
-          </Link>
-        </div>
-      </div>
+      <PilihanLatihan
+        batas={kuota.batas}
+        gratis={{ href: "#daftar-subtes", habis: kuota.sisa <= 0 }}
+        akses={{ href: "/latihan/paket", hargaMulai: hargaMulai as number }}
+      />
     </section>
   ) : null;
 

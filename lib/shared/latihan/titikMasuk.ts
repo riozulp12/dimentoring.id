@@ -143,12 +143,20 @@ export function tampilBarisPaketKartu(a: { tampilPaket: boolean; tersedia: boole
 
 export const teksSisaGratis = (n: number) => `${n} latihan gratis tersisa`;
 
-/** Harga paket termurah dari daftar yang sedang dijual (bukan angka tetap). null = tidak ada paket, jadi tidak ada yang ditawarkan. */
-export function hargaTermurah(paket: readonly Pick<PaketRingkas, "harga">[]): number | null {
-  const harga = paket.map((p) => p.harga).filter((h) => Number.isFinite(h) && h > 0);
-  return harga.length > 0 ? Math.min(...harga) : null;
+/** Paket termurah (harga, lalu nama) dari daftar yang sedang dijual; null bila kosong atau tanpa harga sah. */
+export function paketTermurah<T extends Pick<PaketRingkas, "id" | "nama" | "harga">>(paket: readonly T[]): T | null {
+  const sah = paket.filter((p) => Number.isFinite(p.harga) && p.harga > 0);
+  return [...sah].sort((a, b) => a.harga - b.harga || a.nama.localeCompare(b.nama, "id"))[0] ?? null;
 }
 
 /** Blok "Pilih cara latihanmu" di daftar subtes: kolom Akses Penuh hanya bila boleh ditawarkan, ada paket, dan belum semua subtes terbuka. */
 export const tampilKolomAksesPenuh = (a: { tampilPaket: boolean; hargaMulai: number | null; semuaTerbuka: boolean }): boolean =>
   a.tampilPaket && a.hargaMulai !== null && !a.semuaTerbuka;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** ?produk=<uuid> di /latihan/paket: hanya dihormati bila UUID sah dan paketnya sedang dijual; selain itu diabaikan. Hanya menyorot. */
+export function produkSorot(param: string | string[] | undefined, dijual: readonly { id: string }[]): string | null {
+  if (typeof param !== "string" || !UUID.test(param)) return null;
+  return dijual.some((p) => p.id === param) ? param : null;
+}
