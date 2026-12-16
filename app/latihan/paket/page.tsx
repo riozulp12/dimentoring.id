@@ -47,7 +47,7 @@ export default async function LatihanPaketPage({ searchParams }: { searchParams:
         <div className="flex flex-col">
           <BackLink href="/latihan">Latihan Soal</BackLink>
           <h1 className="text-2xl font-bold text-black">Lanjut belajar bareng Dimentoring</h1>
-          <p className="text-base text-muted">Jatah latihan gratis sudah habis? Ini pilihan buat lanjut.</p>
+          <p className="text-base text-muted">Pilih akses penuh untuk membuka semua soal per subtes, tanpa kuota.</p>
         </div>
 
         {adaPaket ? (
