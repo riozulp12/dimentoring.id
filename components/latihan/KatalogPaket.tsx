@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
@@ -37,13 +37,22 @@ function Kartu({
   paket,
   tombol,
   onBeli,
+  sorot = false,
 }: {
   paket: KartuPaket;
   tombol: "beli" | "uji" | "segera" | "masuk" | "lain";
   onBeli: (paket: KartuPaket) => void;
+  /** Datang dari tautan ?produk=: hanya disorot dan digulir ke sini; tidak membuka dialog dan tidak membeli apa pun. */
+  sorot?: boolean;
 }) {
   return (
-    <li className="flex flex-col gap-3 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white p-5">
+    <li
+      id={`paket-${paket.id}`}
+      data-sorot={sorot ? "ya" : undefined}
+      className={`flex scroll-mt-24 flex-col gap-3 rounded-[20px] bg-white p-5 ${
+        sorot ? "border-2 border-[#081EEA] shadow-[0_0_0_4px_rgba(8,30,234,0.12)]" : "border-[0.8px] border-[#E3E3E3]"
+      }`}
+    >
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-lg font-semibold tracking-[-0.02em] text-black">{paket.nama}</h3>
@@ -79,8 +88,23 @@ function Kartu({
   );
 }
 
-export default function KatalogPaketView({ katalog, peran }: { katalog: KatalogPaket; peran: PeranKatalog }) {
+export default function KatalogPaketView({
+  katalog,
+  peran,
+  sorot = null,
+}: {
+  katalog: KatalogPaket;
+  peran: PeranKatalog;
+  /** Id paket yang disorot (sudah divalidasi server: UUID dan sedang dijual). */
+  sorot?: string | null;
+}) {
   const idJudul = useId();
+  // Hanya menggulir ke kartu yang disorot; pembelian tetap dimulai siswa lewat tombol Beli.
+  useEffect(() => {
+    if (!sorot) return;
+    const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(`paket-${sorot}`)?.scrollIntoView({ block: "center", behavior: kurangiGerak ? "auto" : "smooth" });
+  }, [sorot]);
   const [terpilih, setTerpilih] = useState<KartuPaket | null>(null);
   const [kode, setKode] = useState("");
   const [pratinjau, setPratinjau] = useState<Pratinjau | null>(null);
@@ -185,7 +209,7 @@ export default function KatalogPaketView({ katalog, peran }: { katalog: KatalogP
         <h2 className="text-lg font-semibold text-black">{judul}</h2>
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {daftar.map((p) => (
-            <Kartu key={p.id} paket={p} tombol={tombol} onBeli={buka} />
+            <Kartu key={p.id} paket={p} tombol={tombol} onBeli={buka} sorot={p.id === sorot} />
           ))}
         </ul>
       </section>

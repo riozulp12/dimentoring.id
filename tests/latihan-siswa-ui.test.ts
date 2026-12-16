@@ -396,14 +396,15 @@ describe("section landing", () => {
     for (const t of [
       "Asah Kemampuanmu Lewat Latihan dan Try Out",
       "Mulai dari latihan soal gratis, lalu uji kesiapanmu lewat try out.",
-      "Latihan Soal Gratis",
+      "Latihan Soal SNBT",
       "5 soal per latihan, langsung ada pembahasan. Pilih subtes yang kamu mau.",
       "Simulasi ujian sungguhan biar kamu makin percaya diri menghadapi hari-H.",
     ]) {
       assert.ok(teks.includes(t), t);
     }
     assert.equal((html.match(/<article/g) ?? []).length, 2);
-    assert.match(html, />Gratis</);
+    assert.doesNotMatch(html, />Gratis</, "kartu latihan tanpa lencana Gratis");
+    assert.doesNotMatch(html, /Akses Penuh|berbayar|tak terbatas/i, "tanpa tawaran: tidak ada kolom Akses Penuh di HTML");
     assert.match(html, />Segera hadir</);
     assert.match(html, /<a [^>]*href="\/latihan"[^>]*>Coba Latihan<\/a>/);
     assert.ok(html.includes(TOMBOL_TRYOUT));
@@ -532,8 +533,9 @@ describe("latihan di dashboard", () => {
   });
 
   it("kartu bonus kelas: 'sisa X dari 30 soal'; habis = teks terpakai tanpa tombol beli bila saklar penjualan mati, dengan tautan paket bila menyala", () => {
-    const bonus = (sisa: number, env: Record<string, string> = {}) =>
-      render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: "2027-01-31T17:00:00Z", tanpaBatas: false, bonus: { sisa, kuota: 30 } } } } }), env);
+    // Tombol "Lihat akses penuh" mengikuti Penjualan aktif dari database (prop tampilPaket dari server), bukan env.
+    const bonus = (sisa: number, tampilPaket = false) =>
+      render(PILIH, propsPilih(0, true, { tampilPaket, hargaMulai: 25000, dashboard: { subtesPernah: ["a"], akses: { a: { sampai: "2027-01-31T17:00:00Z", tanpaBatas: false, bonus: { sisa, kuota: 30 } } } } }));
     const sisa = bonus(12);
     assert.match(sisa, /Bonus kelas: sisa 12 dari 30 soal/);
     assert.match(sisa, /Mulai latihan →/);
@@ -541,7 +543,7 @@ describe("latihan di dashboard", () => {
     const habisMati = bonus(0);
     assert.match(habisMati, /Kuota bonus subtes ini sudah terpakai/);
     assert.doesNotMatch(habisMati, /href="\/latihan\/paket"|<button[^>]*>(?:(?!<\/button>)[\s\S])*Penalaran Umum/, "tanpa tombol beli dan tanpa tombol mulai");
-    const habisNyala = bonus(0, { NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF: "true" });
+    const habisNyala = bonus(0, true);
     assert.match(habisNyala, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat akses penuh →<\/a>/);
     assert.match(habisNyala, /Kuota bonus subtes ini sudah terpakai/);
     // Tanpa info bonus (pembeli/Admin, atau gagal baca): tidak ada teks bonus.

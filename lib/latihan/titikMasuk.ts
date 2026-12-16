@@ -4,12 +4,13 @@ import { getKelasByKategori } from "@/lib/dashboard/getProgramData";
 import { SESSION_COOKIE_NAME, type Sesi } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getKatalogPaket, produkDimilikiSiswa } from "@/lib/latihan/katalogPaket";
+import { bacaPenjualanAktif } from "@/lib/latihan/penjualan";
 import type { Kuki, Pemilik } from "@/lib/latihan/identitas";
 import { aksesSiswa, daftarSubtesLatihan, riwayatLatihan, type AksesBerlaku, type RingkasanSesi } from "@/lib/latihan/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import {
   bolehTampilPaket,
-  hargaTermurah,
+  paketTermurah,
   pilihRekomendasiPaket,
   punyaAksesBerbayar,
   subtesTerlemah,
@@ -28,19 +29,6 @@ import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
  * Data yang sama untuk semua siswa (bendera, katalog, kelas, daftar subtes) di-cache singkat (60 detik, per proses);
  * data per siswa (akses, kepemilikan, riwayat) selalu dibaca langsung.
  */
-
-/** Saklar "Penjualan aktif" (pengaturan_latihan), cache singkat. Gagal baca = anggap mati dan tidak disimpan. */
-export async function bacaPenjualanAktif(): Promise<boolean> {
-  const hasil = await cacheSingkat<boolean | "gagal">("latihan:penjualan-aktif", async () => {
-    const { data, error } = await supabaseServer.from("pengaturan_latihan").select("penjualan_aktif").limit(1).maybeSingle();
-    if (error) {
-      console.error("[titikMasuk] baca pengaturan gagal (kode " + (error.code ?? "?") + ").");
-      return "gagal";
-    }
-    return data?.penjualan_aktif === true;
-  }, { bolehSimpan: (v) => v !== "gagal" });
-  return hasil === true;
-}
 
 /** Ajakan beli paket boleh tampil untuk peran ini: fitur Latihan menyala, lalu penjualan aktif atau admin. */
 export async function bolehTampilPaketUntuk(role: Sesi["role"] | null | undefined): Promise<boolean> {
@@ -104,11 +92,19 @@ const katalogUmum = () => cacheSingkat("latihan:katalog-paket", () => getKatalog
  * Tawaran di halaman daftar subtes: boleh tampil (penjualan aktif atau admin) dan harga paket termurah dari data.
  * Gagal baca katalog atau tidak ada paket = harga null = kolom Akses Penuh tidak muncul.
  */
-export async function muatTawaranDaftar(role: Sesi["role"] | null | undefined): Promise<{ tampilPaket: boolean; hargaMulai: number | null }> {
-  if (!(await bolehTampilPaketUntuk(role))) return { tampilPaket: false, hargaMulai: null };
+export async function muatTawaranDaftar(role: Sesi["role"] | null | undefined): Promise<TawaranDaftar> {
+  if (!(await bolehTampilPaketUntuk(role))) return { tampilPaket: false, hargaMulai: null, produkTermurahId: null };
   const katalog = await katalogUmum();
-  const hargaMulai = katalog === "gagal" ? null : hargaTermurah([...katalog.reguler, ...katalog.hots]);
-  return { tampilPaket: hargaMulai !== null, hargaMulai };
+  const termurah = katalog === "gagal" ? null : paketTermurah([...katalog.reguler, ...katalog.hots]);
+  return { tampilPaket: termurah !== null, hargaMulai: termurah ? termurah.harga : null, produkTermurahId: termurah ? termurah.id : null };
+}
+
+export interface TawaranDaftar {
+  tampilPaket: boolean;
+  /** Harga paket termurah dari data (rupiah). */
+  hargaMulai: number | null;
+  /** Id paket termurah itu, untuk tautan /latihan/paket?produk=<id>. */
+  produkTermurahId: string | null;
 }
 
 /** Paket yang masih layak ditawarkan ke siswa ini. null = ada data yang gagal dibaca (sembunyikan paket). */

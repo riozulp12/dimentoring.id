@@ -1653,15 +1653,17 @@ describe("PR 3a: kuota bonus, batas jawab per jam, data akses di Unduh Data", ()
     assert.equal(db.latihan_sesi.length, sebelum);
     const { tafsirMulai } = await import("@/lib/shared/latihan/klien");
     assert.deepEqual(tafsirMulai(r.status, r.body), { aksi: "bonus_habis", teks: "Kuota bonus subtes ini sudah terpakai.", paket: false });
-    const lama = process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF;
-    process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF = "true";
+    // Tombol paket mengikuti Penjualan aktif di database (cache singkat dikosongkan agar perubahan terbaca).
+    const { kosongkanCacheSingkat } = await import("@/lib/cache/cacheSingkat");
+    (db.pengaturan_latihan ??= []).splice(0, db.pengaturan_latihan.length, { penjualan_aktif: true });
+    kosongkanCacheSingkat();
     try {
       const nyala = await mulai(siswa);
       assert.equal(nyala.body.tawarkanPaket, true);
       assert.deepEqual(tafsirMulai(nyala.status, nyala.body), { aksi: "bonus_habis", teks: "Kuota bonus subtes ini sudah terpakai.", paket: true });
     } finally {
-      if (lama === undefined) delete process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF;
-      else process.env.NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF = lama;
+      db.pengaturan_latihan.splice(0, db.pengaturan_latihan.length);
+      kosongkanCacheSingkat();
     }
   });
 

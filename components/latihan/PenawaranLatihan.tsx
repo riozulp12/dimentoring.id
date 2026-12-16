@@ -15,6 +15,9 @@ const LABEL_CAKUPAN: Record<PaketRingkas["cakupan"], string> = {
   semua: "Semua subtes",
 };
 
+/** Tautan ke katalog dengan paket ini disorot; tidak membeli apa pun. */
+const hrefPaket = (id: string) => `/latihan/paket?produk=${id}`;
+
 function KartuPaketMini({ paket }: { paket: PaketRingkas }) {
   return (
     <li className={KARTU}>
@@ -26,7 +29,12 @@ function KartuPaketMini({ paket }: { paket: PaketRingkas }) {
       </div>
       <p className="text-sm text-muted">{`${LABEL_CAKUPAN[paket.cakupan]} · akses semua soal, tanpa kuota`}</p>
       {paket.isi.length > 0 ? <p className="text-sm text-black">{paket.isi.join(", ")}</p> : null}
-      <p className="text-lg font-semibold text-black">{formatRupiah(paket.harga)}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-lg font-semibold text-black">{formatRupiah(paket.harga)}</p>
+        <Link href={hrefPaket(paket.id)} className="text-sm font-medium text-primary">
+          Lihat →
+        </Link>
+      </div>
     </li>
   );
 }
@@ -64,7 +72,7 @@ export function RekomendasiHasil({ penawaran }: { penawaran: PenawaranHasil }) {
         {rekomendasiKelas ? <KartuKelasMini kelas={rekomendasiKelas} /> : null}
       </ul>
       {adaPaket ? (
-        <Link href="/latihan/paket" className={buttonClassName({ size: "lg", className: "w-full" })}>
+        <Link href={hrefPaket(rekomendasiPaket[0].id)} className={buttonClassName({ size: "lg", className: "w-full" })}>
           Lihat Akses Penuh
         </Link>
       ) : (
