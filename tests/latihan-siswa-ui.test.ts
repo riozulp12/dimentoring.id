@@ -87,7 +87,7 @@ describe("flag mati", () => {
       assert.ok(!menuSidebar(role, { latihanAktif: true }).flatMap((g) => g.items).some((i) => i.href === "/latihan-soal"));
     }
     assert.match(readFileSync("app/(protected)/layout.tsx", "utf8"), /latihanAktif=\{isLatihanSiswaAktif\(\)\}/);
-    assert.match(readFileSync("components/dashboard/sidebar.tsx", "utf8"), /menuSidebar\(role, \{ latihanAktif \}\)/);
+    assert.match(readFileSync("components/dashboard/sidebar.tsx", "utf8"), /menuSidebar\(role, \{ latihanAktif, paketAktif \}\)/);
   });
 
   it("tautan footer publik mengikuti flag", () => {
@@ -671,14 +671,12 @@ describe("latihan di dashboard", () => {
     assert.equal(html.match(/aria-current/g)?.length, 1);
   });
 
-  it("rekap: soal salah bertaut ke pembahasan; slot penawaran hanya bila bendera menyala", () => {
+  it("rekap: soal salah bertaut ke pembahasan; penawaran hanya dirender bila server mengirimnya", () => {
     const props = propsSesi([soal(1, true), soal(2, false), soal(3, false)]);
-    const mati = render(SESI, props, { NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF: "" });
-    assert.match(mati, /href="#soal-2"/);
-    assert.match(mati, /href="#soal-3"/);
-    assert.doesNotMatch(mati, /href="#soal-1"|penawaran-paket-latihan/);
-    assert.match(mati, /id="soal-2"/);
-    const nyala = render(SESI, props, { NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF: "true" });
-    assert.equal(nyala.match(/data-slot="penawaran-paket-latihan"/g)?.length, 1);
+    const html = render(SESI, props);
+    assert.match(html, /href="#soal-2"/);
+    assert.match(html, /href="#soal-3"/);
+    assert.doesNotMatch(html, /href="#soal-1"|penawaran-paket-latihan|Latihan Berbayar dan Kelas/);
+    assert.match(html, /id="soal-2"/);
   });
 });

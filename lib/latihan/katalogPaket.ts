@@ -98,3 +98,13 @@ export async function getKatalogPaket(userId: string | null): Promise<KatalogPak
     hots: kartu.filter((k) => k.tingkat === "hots").sort(urut),
   };
 }
+
+/** Id produk yang dimiliki siswa (per siswa, tidak di-cache). "gagal" = tidak diketahui, jangan dianggap tidak punya. */
+export async function produkDimilikiSiswa(userId: string): Promise<Set<string> | "gagal"> {
+  const { data, error } = await supabaseServer.rpc("latihan_produk_dimiliki", { p_user_id: userId });
+  if (error) {
+    console.error("[katalogPaket] baca produk dimiliki gagal (kode " + (error.code ?? "?") + ").");
+    return "gagal";
+  }
+  return new Set(((data ?? []) as { produk_id: string }[]).map((r) => r.produk_id));
+}

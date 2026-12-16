@@ -432,6 +432,27 @@ export async function bacaLatihan(pemilik: Pemilik, sesiId: string): Promise<Ses
   return { sesiId: id, subtes: { id: subtes_id, nama: subtes_nama }, status, jumlahSoal: jumlah_soal, soal };
 }
 
+/** Ringkasan sesi tanpa isi soal dan kunci: satu pemanggilan RPC. */
+export interface RingkasanSesi {
+  sesiId: string;
+  subtes: { id: string; nama: string };
+  benar: number;
+  total: number;
+}
+
+/** null = tidak ada atau bukan milik pemanggil. Tidak memuat soal maupun kunci jawaban. */
+export async function ringkasanSesi(pemilik: Pemilik, sesiId: string): Promise<RingkasanSesi | null | "gagal"> {
+  const s = await ambilSesi(pemilik, sesiId);
+  if (s === "gagal" || s === null) return s;
+  const { id, subtes_id, subtes_nama, jumlah_soal } = s.sesi;
+  return {
+    sesiId: id,
+    subtes: { id: subtes_id, nama: subtes_nama },
+    benar: s.jawaban.filter((j) => j.dijawab && j.benar === true).length,
+    total: jumlah_soal,
+  };
+}
+
 export type HasilJawab =
   | { status: "dicatat"; selesai: boolean; soal: SoalMuatan }
   | { status: "tidak_ditemukan" | "sudah_dijawab" | "jawaban_tidak_valid" };

@@ -31,6 +31,8 @@ export interface SidebarMenuItem {
   fiturId?: FiturSegeraId;
   /** Hanya tampil bila saklar Latihan Siswa menyala (lihat menuSidebar). */
   butuhLatihan?: boolean;
+  /** Hanya tampil bila ajakan Paket Latihan boleh tampil (penjualan aktif atau admin; lihat menuSidebar). */
+  butuhPaket?: boolean;
   /** Alamat lain yang juga menandai item ini aktif (halaman yang digabung dalam satu menu). */
   aktifJuga?: string[];
 }
@@ -63,6 +65,7 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
         { icon: "assessment", label: "Assessment Prediksi PTN", href: "/assessment" },
         { icon: "kelas", label: "Kelas Saya", href: "/kelas" },
         { icon: "assessment", label: "Latihan Soal", href: "/latihan-soal", butuhLatihan: true },
+        { icon: "promo", label: "Paket Latihan", href: "/latihan/paket", butuhLatihan: true, butuhPaket: true },
         { icon: "tryout", label: "Try Out", href: "/tryout", fiturId: "tryout" },
         { icon: "referral", label: "Pembayaran Saya", href: "/pembayaran" },
       ],
@@ -128,9 +131,15 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
   ],
 };
 
-/** Menu satu role sesudah item yang saklarnya mati dibuang. Saklar dibaca di server. */
-export function menuSidebar(role: SidebarRole, { latihanAktif = false }: { latihanAktif?: boolean } = {}): SidebarMenuGroup[] {
-  return sidebarMenus[role].map((g) => ({ ...g, items: g.items.filter((i) => latihanAktif || !i.butuhLatihan) }));
+/** Menu satu role sesudah item yang saklarnya mati dibuang (Latihan Soal; Paket Latihan hanya bila `paketAktif`). Saklar dibaca di server. */
+export function menuSidebar(
+  role: SidebarRole,
+  { latihanAktif = false, paketAktif = false }: { latihanAktif?: boolean; paketAktif?: boolean } = {},
+): SidebarMenuGroup[] {
+  return sidebarMenus[role].map((g) => ({
+    ...g,
+    items: g.items.filter((i) => (latihanAktif || !i.butuhLatihan) && (paketAktif || !i.butuhPaket)),
+  }));
 }
 
 /** Item bawah (Pengaturan/Keluar) — sama polanya di semua role, cuma href beda. */
