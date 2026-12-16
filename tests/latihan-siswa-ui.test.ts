@@ -87,7 +87,7 @@ describe("flag mati", () => {
       assert.ok(!menuSidebar(role, { latihanAktif: true }).flatMap((g) => g.items).some((i) => i.href === "/latihan-soal"));
     }
     assert.match(readFileSync("app/(protected)/layout.tsx", "utf8"), /latihanAktif=\{isLatihanSiswaAktif\(\)\}/);
-    assert.match(readFileSync("components/dashboard/sidebar.tsx", "utf8"), /menuSidebar\(role, \{ latihanAktif, paketAktif \}\)/);
+    assert.match(readFileSync("components/dashboard/sidebar.tsx", "utf8"), /menuSidebar\(role, \{ latihanAktif \}\)/);
   });
 
   it("tautan footer publik mengikuti flag", () => {
@@ -442,7 +442,7 @@ describe("kartu latihan di dashboard", () => {
 
   it("dipasang hanya di Dashboard Siswa, dan hanya bila datanya ada", () => {
     const baca = (b: string) => readFileSync(b, "utf8");
-    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? <KartuLatihan \{\.\.\.latihan\} \/> : null\}/);
+    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? <KartuLatihan \{\.\.\.latihan\} tawarkan=\{kartuPaket\} \/> : null\}/);
     assert.match(baca("app/(protected)/dashboard/siswa/page.tsx"), /muatKartuLatihan\(cookieStore\)/);
     for (const b of [
       "components/dashboard/MentorDashboardOverview.tsx",
@@ -542,7 +542,7 @@ describe("latihan di dashboard", () => {
     assert.match(habisMati, /Kuota bonus subtes ini sudah terpakai/);
     assert.doesNotMatch(habisMati, /href="\/latihan\/paket"|<button[^>]*>(?:(?!<\/button>)[\s\S])*Penalaran Umum/, "tanpa tombol beli dan tanpa tombol mulai");
     const habisNyala = bonus(0, { NEXT_PUBLIC_LATIHAN_BERBAYAR_AKTIF: "true" });
-    assert.match(habisNyala, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat paket →<\/a>/);
+    assert.match(habisNyala, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat akses penuh →<\/a>/);
     assert.match(habisNyala, /Kuota bonus subtes ini sudah terpakai/);
     // Tanpa info bonus (pembeli/Admin, atau gagal baca): tidak ada teks bonus.
     const tanpa = render(PILIH, propsPilih(0, true, { dashboard: { subtesPernah: ["a"], akses: { a: { sampai: null, tanpaBatas: true } } } }));

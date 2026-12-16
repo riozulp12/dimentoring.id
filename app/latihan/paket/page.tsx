@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 // Tanpa tabel minat khusus (/api/leads terikat hasil Assessment): minat dicatat lewat WhatsApp.
 const TAUTAN_MINAT = `${TAUTAN_WA}?text=${encodeURIComponent(
-  "Halo Dimentoring, saya berminat dengan Paket Latihan Soal. Kabari saya kalau sudah ada, ya.",
+  "Halo Dimentoring, saya berminat dengan Akses Penuh Latihan Soal. Kabari saya kalau sudah ada, ya.",
 )}`;
 
 export default async function LatihanPaketPage() {
@@ -50,7 +50,7 @@ export default async function LatihanPaketPage() {
           <KatalogPaketView katalog={katalog} peran={peran} />
         ) : (
           <section className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-5">
-            <h2 className="text-lg font-semibold text-black">Paket Latihan Soal segera hadir</h2>
+            <h2 className="text-lg font-semibold text-black">Akses Penuh Latihan Soal segera hadir</h2>
             <p className="text-sm text-black">Tertarik? Kirim pesan ke kami supaya kamu dikabari lebih dulu.</p>
             <a
               href={TAUTAN_MINAT}

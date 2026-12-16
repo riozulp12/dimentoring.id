@@ -9,7 +9,6 @@ import {
 import BarisKlik from "@/components/dashboard/BarisKlik";
 import IsiBarisDuaKolom from "@/components/dashboard/IsiBarisDuaKolom";
 import KartuLatihan from "@/components/latihan/KartuLatihan";
-import KartuPaketLatihan from "@/components/latihan/KartuPaketLatihan";
 import KartuHasilSnbt from "@/components/dashboard/KartuHasilSnbt";
 import type { HasilSnbtTerakhir } from "@/lib/dashboard/getSiswaDashboardData";
 import type { DataKartuLatihan } from "@/lib/latihan/halaman";
@@ -77,7 +76,7 @@ export interface DashboardOverviewProps {
   infoBeasiswa: InfoBeasiswaItem[];
   /** null/kosong = kartu Latihan Soal tidak ditampilkan (lihat muatKartuLatihan). */
   latihan?: DataKartuLatihan | null;
-  /** Card Paket Latihan: true hanya bila penjualan aktif dan siswa belum punya akses berbayar (lihat muatKartuPaketDashboard). */
+  /** Kartu Latihan menawarkan Akses Penuh: true hanya bila penjualan aktif dan siswa belum punya akses berbayar (lihat muatKartuPaketDashboard). */
   kartuPaket?: boolean;
 }
 
@@ -291,7 +290,7 @@ export default function DashboardOverview({
 
       {hasilSnbt ? <KartuHasilSnbt {...hasilSnbt} /> : null}
 
-      {latihan ? <KartuLatihan {...latihan} /> : null}
+      {latihan ? <KartuLatihan {...latihan} tawarkan={kartuPaket} /> : null}
 
       <Card className="gap-5 sm:gap-6">
         <h3 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">
@@ -329,8 +328,6 @@ export default function DashboardOverview({
           </div>
         )}
       </Card>
-
-      {latihan && kartuPaket ? <KartuPaketLatihan /> : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
         <ListCard

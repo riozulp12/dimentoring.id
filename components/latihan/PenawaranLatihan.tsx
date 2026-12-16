@@ -65,7 +65,7 @@ export function RekomendasiHasil({ penawaran }: { penawaran: PenawaranHasil }) {
       </ul>
       {adaPaket ? (
         <Link href="/latihan/paket" className={buttonClassName({ size: "lg", className: "w-full" })}>
-          Lihat Paket Latihan
+          Lihat Akses Penuh
         </Link>
       ) : (
         <Link href="/program" className={buttonClassName({ size: "lg", className: "w-full" })}>
@@ -80,9 +80,9 @@ export function RekomendasiHasil({ penawaran }: { penawaran: PenawaranHasil }) {
 export function PanelPenawaran({ penawaran }: { penawaran: PenawaranHasil }) {
   if (penawaran.panel.length === 0) return null;
   return (
-    <aside aria-labelledby="panel-latihan-berbayar" className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-6">
-      <h2 id="panel-latihan-berbayar" className="text-lg font-semibold text-black">
-        Latihan Berbayar dan Kelas
+    <aside aria-labelledby="panel-lanjut-belajar" className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-6">
+      <h2 id="panel-lanjut-belajar" className="text-lg font-semibold text-black">
+        Lanjut Belajar
       </h2>
       <ul className="flex flex-col gap-3">
         {penawaran.panel.map((item) =>
@@ -92,7 +92,7 @@ export function PanelPenawaran({ penawaran }: { penawaran: PenawaranHasil }) {
       <div className="flex flex-col gap-1 text-sm">
         {penawaran.tampilPaket ? (
           <Link href="/latihan/paket" className="py-1 font-semibold text-primary underline">
-            Lihat semua latihan berbayar
+            Lihat Akses Penuh
           </Link>
         ) : null}
         <Link href="/program" className="py-1 font-semibold text-primary underline">

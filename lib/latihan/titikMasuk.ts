@@ -9,6 +9,7 @@ import { aksesSiswa, daftarSubtesLatihan, riwayatLatihan, type AksesBerlaku, typ
 import { supabaseServer } from "@/lib/supabase/server";
 import {
   bolehTampilPaket,
+  hargaTermurah,
   pilihRekomendasiPaket,
   punyaAksesBerbayar,
   subtesTerlemah,
@@ -96,11 +97,24 @@ async function bacaAksesRingkas(userId: string) {
   }));
 }
 
+/** Katalog umum yang sedang dijual (sama untuk semua siswa; kepemilikan dibaca terpisah per siswa). */
+const katalogUmum = () => cacheSingkat("latihan:katalog-paket", () => getKatalogPaket(null), { bolehSimpan: (k) => k !== "gagal" });
+
+/**
+ * Tawaran di halaman daftar subtes: boleh tampil (penjualan aktif atau admin) dan harga paket termurah dari data.
+ * Gagal baca katalog atau tidak ada paket = harga null = kolom Akses Penuh tidak muncul.
+ */
+export async function muatTawaranDaftar(role: Sesi["role"] | null | undefined): Promise<{ tampilPaket: boolean; hargaMulai: number | null }> {
+  if (!(await bolehTampilPaketUntuk(role))) return { tampilPaket: false, hargaMulai: null };
+  const katalog = await katalogUmum();
+  const hargaMulai = katalog === "gagal" ? null : hargaTermurah([...katalog.reguler, ...katalog.hots]);
+  return { tampilPaket: hargaMulai !== null, hargaMulai };
+}
+
 /** Paket yang masih layak ditawarkan ke siswa ini. null = ada data yang gagal dibaca (sembunyikan paket). */
 async function paketUntukSiswa(userId: string): Promise<PaketRingkas[] | null> {
   const [katalog, akses, miliki] = await Promise.all([
-    // userId null: katalog umum yang sama untuk semua siswa; kepemilikan dibaca terpisah per siswa.
-    cacheSingkat("latihan:katalog-paket", () => getKatalogPaket(null), { bolehSimpan: (k) => k !== "gagal" }),
+    katalogUmum(),
     bacaAksesRingkas(userId),
     produkDimilikiSiswa(userId),
   ]);
@@ -142,7 +156,7 @@ export async function muatPenawaranHasil(kuki: Kuki, pemilik: Pemilik, sesi: Rin
 export async function muatKartuPaketDashboard(kuki: Kuki): Promise<boolean> {
   const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
   if (session?.role !== "student") return false;
-  if (!(await bolehTampilPaketUntuk(session.role))) return false;
+  if (!(await muatTawaranDaftar(session.role)).tampilPaket) return false;
   const akses: AksesBerlaku[] | "gagal" = await aksesSiswa(session.userId);
   return akses !== "gagal" && !punyaAksesBerbayar(akses);
 }

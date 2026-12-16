@@ -10,7 +10,7 @@ import { buttonClassName } from "@/components/ui/buttonClassName";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { muatAksesKartu, muatHalamanPilih } from "@/lib/latihan/halaman";
-import { bolehTampilPaketUntuk } from "@/lib/latihan/titikMasuk";
+import { muatTawaranDaftar } from "@/lib/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id" };
@@ -23,7 +23,7 @@ export default async function LatihanSoalPage() {
   const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "student") redirect("/latihan");
-  const [data, tampilPaket] = await Promise.all([muatHalamanPilih(kuki, kepala), bolehTampilPaketUntuk(session.role)]);
+  const [data, tawaran] = await Promise.all([muatHalamanPilih(kuki, kepala), muatTawaranDaftar(session.role)]);
   const akses = data.status === "ok" ? await muatAksesKartu(kuki, data.subtes) : {};
 
   return (
@@ -48,7 +48,8 @@ export default async function LatihanSoalPage() {
             perluVerifikasi={data.perluVerifikasi}
             perluCaptcha={data.perluCaptcha}
             dashboard={{ subtesPernah: data.subtesPernah, akses }}
-            tampilPaket={tampilPaket}
+            tampilPaket={tawaran.tampilPaket}
+            hargaMulai={tawaran.hargaMulai}
           />
         ) : (
           <Terhalang status={data.status} />
