@@ -78,6 +78,8 @@ export interface DashboardOverviewProps {
   latihan?: DataKartuLatihan | null;
   /** Kartu Latihan menawarkan Akses Penuh: true hanya bila penjualan aktif dan siswa belum punya akses berbayar (lihat muatKartuPaketDashboard). */
   kartuPaket?: boolean;
+  /** Siswa punya tagihan Paket Latihan yang menunggu dan belum kedaluwarsa (dibaca per siswa; lihat adaTagihanBerlaku). */
+  tagihanMenunggu?: boolean;
 }
 
 /** Sama dengan konvensi warna Keketatan di Hasil Assessment (PRD 7.4.3). */
@@ -231,6 +233,7 @@ export default function DashboardOverview({
   infoBeasiswa,
   latihan,
   kartuPaket = false,
+  tagihanMenunggu = false,
 }: DashboardOverviewProps) {
   return (
     <div
@@ -290,7 +293,7 @@ export default function DashboardOverview({
 
       {hasilSnbt ? <KartuHasilSnbt {...hasilSnbt} /> : null}
 
-      {latihan ? <KartuLatihan {...latihan} tawarkan={kartuPaket} /> : null}
+      {latihan ? <KartuLatihan {...latihan} tawarkan={kartuPaket} tagihanMenunggu={tagihanMenunggu} /> : null}
 
       <Card className="gap-5 sm:gap-6">
         <h3 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">

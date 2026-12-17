@@ -7,7 +7,12 @@ import type { DataKartuLatihan } from "@/lib/latihan/halaman";
  * `tawarkan` (diputuskan server: penjualan aktif atau admin, siswa belum punya akses penuh): kartu ini jadi satu-satunya pintu
  * ke halaman /latihan, tempat siswa membandingkan latihan gratis dan Akses Penuh.
  */
-export default function KartuLatihan({ kuota, berjalan, tawarkan = false }: DataKartuLatihan & { tawarkan?: boolean }) {
+export default function KartuLatihan({
+  kuota,
+  berjalan,
+  tawarkan = false,
+  tagihanMenunggu = false,
+}: DataKartuLatihan & { tawarkan?: boolean; tagihanMenunggu?: boolean }) {
   const tujuan = berjalan
     ? { href: `/latihan/${berjalan.sesiId}`, teks: "Lanjutkan" }
     : tawarkan
@@ -33,6 +38,14 @@ export default function KartuLatihan({ kuota, berjalan, tawarkan = false }: Data
         {tawarkan ? <p className="text-sm text-muted">Mulai gratis, atau buka semua soal</p> : null}
         <p className="text-base font-medium text-primary">{`Sisa ${kuota.sisa} dari ${kuota.batas} latihan`}</p>
         {keterangan ? <p className="text-sm text-muted">{keterangan}</p> : null}
+        {tagihanMenunggu ? (
+          <p className="text-sm text-muted">
+            Ada tagihan menunggu pembayaran.{" "}
+            <Link href="/pembayaran" className="font-medium text-primary underline">
+              Lihat di Pembayaran Saya
+            </Link>
+          </p>
+        ) : null}
       </div>
       <Link href={tujuan.href} className={buttonClassName({ size: "lg", className: "w-full shrink-0 sm:w-auto" })}>
         {tujuan.teks}

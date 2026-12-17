@@ -14,6 +14,7 @@ import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { getKelasByKategori } from "@/lib/dashboard/getProgramData";
 import { TAUTAN_WA } from "@/lib/email/layoutEmail";
 import { getKatalogPaket } from "@/lib/latihan/katalogPaket";
+import { getTagihanMenunggu } from "@/lib/payment/tagihanSiswa";
 import { produkSorot } from "@/lib/shared/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
@@ -30,10 +31,12 @@ export default async function LatihanPaketPage({ searchParams }: { searchParams:
   if (!isLatihanSiswaAktif()) notFound();
   const { produk } = await searchParams;
   const session = await bacaSesi((await cookies()).get(SESSION_COOKIE_NAME)?.value);
-  const [navbarProps, kelas, katalog] = await Promise.all([
+  const [navbarProps, kelas, katalog, tagihan] = await Promise.all([
     getNavbarProps(session),
     getKelasByKategori("snbt"),
     getKatalogPaket(session?.userId ?? null),
+    // Per siswa, tidak lewat cache bersama. Galat baca = tanpa tagihan (kartu tampil seperti biasa).
+    session && (session.role === "student" || session.role === "admin") ? getTagihanMenunggu(session.userId) : Promise.resolve(null),
   ]);
   const peran: PeranKatalog = !session ? "tamu" : session.role === "student" ? "siswa" : session.role === "admin" ? "admin" : "lain";
   const adaPaket = katalog !== "gagal" && katalog.reguler.length + katalog.hots.length > 0;
@@ -51,7 +54,7 @@ export default async function LatihanPaketPage({ searchParams }: { searchParams:
         </div>
 
         {adaPaket ? (
-          <KatalogPaketView katalog={katalog} peran={peran} sorot={sorot} />
+          <KatalogPaketView katalog={katalog} peran={peran} sorot={sorot} tagihan={(tagihan ?? []).filter((t) => !t.kedaluwarsa)} />
         ) : (
           <section className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-5">
             <h2 className="text-lg font-semibold text-black">Akses Penuh Latihan Soal segera hadir</h2>

@@ -6,6 +6,8 @@ import { getSiswaDashboardData } from "@/lib/dashboard/getSiswaDashboardData";
 import { getUserDisplayName } from "@/lib/dashboard/getUserDisplayName";
 import { muatKartuLatihan } from "@/lib/latihan/halaman";
 import { muatKartuPaketDashboard } from "@/lib/latihan/titikMasuk";
+import { adaTagihanBerlaku } from "@/lib/payment/tagihanSiswa";
+import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 import PageTitle from "@/components/dashboard/PageTitle";
 import DashboardOverview from "@/components/dashboard/DashboardOverview";
 
@@ -20,17 +22,19 @@ export default async function StudentDashboard() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const [userName, data, latihan, kartuPaket] = await Promise.all([
+  // Tagihan menunggu dibaca per siswa (satu query ringan), di luar data dashboard yang di-cache; dipakai hanya bila kartu Latihan tampil.
+  const [userName, data, latihan, kartuPaket, tagihanMenunggu] = await Promise.all([
     getUserDisplayName(session.userId, "Kamu"),
     getSiswaDashboardData(session.userId),
     muatKartuLatihan(cookieStore),
     muatKartuPaketDashboard(cookieStore),
+    isLatihanSiswaAktif() ? adaTagihanBerlaku(session.userId) : Promise.resolve(false),
   ]);
 
   return (
     <>
       <PageTitle value="Dashboard Siswa" />
-      <DashboardOverview userName={userName} {...data} latihan={latihan} kartuPaket={kartuPaket} />
+      <DashboardOverview userName={userName} {...data} latihan={latihan} kartuPaket={kartuPaket} tagihanMenunggu={tagihanMenunggu} />
     </>
   );
 }
