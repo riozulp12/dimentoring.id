@@ -528,6 +528,28 @@ describe("webhook Mayar", () => {
     assert.equal(db.enrollments.length, 0);
   });
 
+  it("Paket Latihan: webhook paid datang SETELAH tagihan ditutup (gagal/kedaluwarsa) -> uang tidak hilang diam-diam: anomali dicatat, tanpa akses, status tetap", async () => {
+    const p = db.payments.find((x) => x.id === "p-lunas")!;
+    p.item_type = "paket_latihan";
+    p.status = "gagal"; // hasil latihan_gagalkan_tagihan (lazy) atau recheck
+
+    // Ditutup lazy sebelum 24 jam / oleh recheck: lunas_setelah_gagal.
+    rpcCalls.length = 0;
+    p.dibuat_pada = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+    assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
+    // Ditutup lazy karena lewat 24 jam: lunas_setelah_kedaluwarsa.
+    p.dibuat_pada = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
+    assert.equal((await postWebhook({ data: { productId: "mayar-lunas" } })).status, 200);
+
+    assert.deepEqual(anomaliDicatat(), ["p-lunas:lunas_setelah_gagal", "p-lunas:lunas_setelah_kedaluwarsa"]);
+    assert.equal(p.status, "gagal", "status TIDAK boleh berubah lewat webhook terlambat; Admin yang memutuskan");
+    assert.equal(
+      rpcCalls.some((c) => c.nama === "latihan_fulfill_pembayaran"),
+      false,
+      "tidak ada akses yang diberikan dari pembayaran yang sudah ditutup",
+    );
+  });
+
   it("anomali: nominal Mayar tidak cocok -> nominal_beda dicatat dan TIDAK dilunasi; pembayaran normal tidak mencatat anomali", async () => {
     rpcCalls.length = 0;
     assert.equal((await postWebhook({ data: { productId: "mayar-kurang" } })).status, 200);
