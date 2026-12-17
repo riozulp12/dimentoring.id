@@ -6,7 +6,7 @@ import { getSiswaDashboardData } from "@/lib/dashboard/getSiswaDashboardData";
 import { getUserDisplayName } from "@/lib/dashboard/getUserDisplayName";
 import { muatKartuLatihan } from "@/lib/latihan/halaman";
 import { muatKartuPaketDashboard } from "@/lib/latihan/titikMasuk";
-import { adaTagihanBerlaku } from "@/lib/payment/tagihanSiswa";
+import { getTagihanBerlakuRingkas } from "@/lib/payment/tagihanSiswa";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 import PageTitle from "@/components/dashboard/PageTitle";
 import DashboardOverview from "@/components/dashboard/DashboardOverview";
@@ -28,7 +28,7 @@ export default async function StudentDashboard() {
     getSiswaDashboardData(session.userId),
     muatKartuLatihan(cookieStore),
     muatKartuPaketDashboard(cookieStore),
-    isLatihanSiswaAktif() ? adaTagihanBerlaku(session.userId) : Promise.resolve(false),
+    isLatihanSiswaAktif() ? getTagihanBerlakuRingkas(session.userId, 3) : Promise.resolve([]),
   ]);
 
   return (

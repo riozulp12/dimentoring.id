@@ -16,6 +16,8 @@ export interface TagihanMenunggu {
   /** ISO: dibuat_pada + PAYMENT_EXPIRY_HOURS. */
   batasBayar: string;
   kedaluwarsa: boolean;
+  /** payments.metode: baru terisi saat lunas (webhook); selama menunggu hampir selalu null. */
+  metode: string | null;
   /** Hanya terisi untuk tagihan yang belum kedaluwarsa; kedaluwarsa selalu null. */
   tautanBayar: string | null;
 }
@@ -30,6 +32,16 @@ export function batasBayarIso(dibuatPada: string | Date): string {
 export function tagihanKedaluwarsa(dibuatPada: string | Date, now: Date = new Date()): boolean {
   return now.getTime() > new Date(batasBayarIso(dibuatPada)).getTime();
 }
+
+/** "17 Des, 14.30 WIB" (ringkas, untuk baris tertutup). Deterministik (zona WIB tetap), aman untuk render server. */
+export function formatBatasBayarRingkas(iso: string): string {
+  const d = new Date(iso);
+  const tanggal = d.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
+  const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" }).replace(":", ".");
+  return `${tanggal}, ${jam} WIB`;
+}
+
+export const TEKS_METODE_BELUM_ADA = "Metode dan kode bayar muncul setelah kamu memilih metode di halaman pembayaran.";
 
 /** "17 Desember 2026, 14.30 WIB" */
 export function formatBatasBayarWib(iso: string): string {

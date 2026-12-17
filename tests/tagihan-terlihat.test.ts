@@ -124,11 +124,17 @@ describe("getTagihanMenunggu", () => {
     assert.deepEqual(hasil.map((t) => t.paymentId), [P_KEDALUWARSA]);
   });
 
-  it("adaTagihanBerlaku: true hanya bila ada yang berlaku milik user itu", async () => {
-    assert.equal(await tagihanLib.adaTagihanBerlaku(SISWA), true);
+  it("getTagihanBerlakuRingkas: hanya yang berlaku milik user itu; batas+1 baris supaya 'Lihat semua' bisa diputuskan", async () => {
+    const ada = await tagihanLib.getTagihanBerlakuRingkas(SISWA, 3);
+    assert.deepEqual(ada.map((t) => t.paymentId), [P_BERLAKU]);
+    assert.equal(ada[0].tautanBayar, TAUTAN);
+    assert.equal(ada[0].metode, null);
     db.payments.find((p) => p.id === P_BERLAKU)!.status = "gagal";
-    assert.equal(await tagihanLib.adaTagihanBerlaku(SISWA), false); // sisanya kedaluwarsa/lunas/gagal
-    assert.equal(await tagihanLib.adaTagihanBerlaku(LAIN), true);
+    assert.deepEqual(await tagihanLib.getTagihanBerlakuRingkas(SISWA, 3), []); // sisanya kedaluwarsa/lunas/gagal
+    assert.equal((await tagihanLib.getTagihanBerlakuRingkas(LAIN, 3)).length, 1);
+    for (let i = 0; i < 5; i += 1) db.payments.push(baris(uuid(100 + i), { order_id: `DMT-X${i}`, dibuat_pada: lalu(0.1 + i / 100) }));
+    assert.equal((await tagihanLib.getTagihanBerlakuRingkas(SISWA, 3)).length, 4);
+    assert.equal(fake.log.length, 0, "hanya baca");
   });
 });
 
@@ -210,12 +216,12 @@ describe("POST /api/pembayaran/tagihan/batal", () => {
 });
 
 // Dirender di proses terpisah (react-dom/server menolak kondisi "react-server" runner tes).
-function render(modul: string, props: unknown): string {
+function render(modul: string, props: unknown, ekspor = "default"): string {
   const kode = `
     const React = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const mod = await import(${JSON.stringify(modul)});
-    const Komponen = typeof mod.default === "function" ? mod.default : mod.default.default;
+    const Komponen = ${JSON.stringify(ekspor)} === "default" ? (typeof mod.default === "function" ? mod.default : mod.default.default) : mod[${JSON.stringify(ekspor)}];
     process.stdout.write(renderToStaticMarkup(React.createElement(Komponen, JSON.parse(process.argv[1]))));
   `;
   return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", kode, JSON.stringify(props)], {
@@ -235,21 +241,40 @@ const tagihanBerlaku = {
   dibuatPada: dibuat,
   batasBayar: batasBayarIso(dibuat),
   kedaluwarsa: false,
+  metode: null,
   tautanBayar: TAUTAN,
 };
 const tagihanLama = { ...tagihanBerlaku, paymentId: P_KEDALUWARSA, orderId: "DMT-005", dibuatPada: lalu(30), batasBayar: batasBayarIso(lalu(30)), kedaluwarsa: true, tautanBayar: null };
 
 describe("tampilan: Pembayaran Saya", () => {
-  it("kartu 'Menunggu pembayaran' di atas: nama, nominal, nomor pesanan, batas WIB, Lanjutkan (tab baru, noopener) dan Batalkan", () => {
+  it("tertutup: nama paket + label 'Menunggu pembayaran' + batas singkat, tombol aria-expanded=false; detail belum ada; di atas teks kebijakan", () => {
     const html = render("@/components/siswa/PembayaranSayaClient", { items: [], tagihan: [tagihanBerlaku] });
-    assert.ok(html.includes("Menunggu pembayaran"));
-    assert.ok(html.includes("Paket Penalaran Umum") && html.includes("DMT-004"));
-    assert.ok(html.includes("Bayar sebelum") && html.includes("WIB"));
+    assert.ok(html.includes("Paket Penalaran Umum"));
+    assert.ok(html.includes("Menunggu pembayaran") && html.includes("Bayar sebelum") && html.includes("WIB"));
+    assert.match(html, /<button[^>]*aria-expanded="false"/);
+    for (const detail of ["Lanjutkan pembayaran", "Batalkan tagihan", "DMT-004", "Nomor pesanan", "Rp", TAUTAN, "Metode dan kode bayar"]) {
+      assert.ok(!html.includes(detail), `tidak boleh tampil saat tertutup: ${detail}`);
+    }
+    assert.ok(html.indexOf("Menunggu pembayaran") < html.indexOf("Kalau pembayaranmu bermasalah"), "kartu di bagian paling atas");
+  });
+
+  it("terbuka: nominal, nomor pesanan, batas WIB, Lanjutkan (tab baru, noopener), Batalkan; tombol aria-expanded=true", () => {
+    const html = render("@/components/siswa/TagihanMenunggu", { t: tagihanBerlaku, onBatal: null, terbukaAwal: true }, "TagihanMenungguItem");
+    assert.match(html, /<button[^>]*aria-expanded="true"/);
+    assert.ok(html.includes("Nominal") && html.includes("80.000"));
+    assert.ok(html.includes("Nomor pesanan") && html.includes("DMT-004"));
+    assert.ok(html.includes("Batas bayar") && html.includes("WIB"));
     const jangkar = html.match(/<a [^>]*>/g)!.find((t) => t.includes(TAUTAN))!;
     assert.ok(jangkar, "tautan bayar ada");
     assert.ok(jangkar.includes('target="_blank"') && jangkar.includes('rel="noopener noreferrer"'));
     assert.ok(html.includes("Lanjutkan pembayaran") && html.includes("Batalkan tagihan"));
-    assert.ok(html.indexOf("Menunggu pembayaran") < html.indexOf("Kalau pembayaranmu bermasalah"), "kartu di bagian paling atas");
+  });
+
+  it("teks pendamping 'Metode dan kode bayar muncul...' hanya saat metode null; metode terisi ditampilkan tanpa teks itu", () => {
+    const tanpa = render("@/components/siswa/TagihanMenunggu", { t: tagihanBerlaku, terbukaAwal: true }, "TagihanMenungguItem");
+    assert.ok(tanpa.includes("Metode dan kode bayar muncul setelah kamu memilih metode di halaman pembayaran."));
+    const ada = render("@/components/siswa/TagihanMenunggu", { t: { ...tagihanBerlaku, metode: "qris" }, terbukaAwal: true }, "TagihanMenungguItem");
+    assert.ok(!ada.includes("Metode dan kode bayar muncul") && ada.includes("qris"));
   });
 
   it("kedaluwarsa: 'Kedaluwarsa' di riwayat, tanpa tombol bayar dan tanpa tautan di HTML", () => {
@@ -310,9 +335,20 @@ describe("tampilan: KatalogPaket", () => {
 
 describe("tampilan: kartu Latihan di Dashboard", () => {
   const dasar = { kuota: { sisa: 3, batas: 5 }, berjalan: null, tawarkan: true };
-  it("ada tagihan berlaku: satu baris + tautan ke Pembayaran Saya; tanpa tagihan: tidak ada", () => {
-    const ada = render("@/components/latihan/KartuLatihan", { ...dasar, tagihanMenunggu: true });
-    assert.ok(ada.includes("Ada tagihan menunggu pembayaran") && ada.includes('href="/pembayaran"'));
-    assert.ok(!render("@/components/latihan/KartuLatihan", dasar).includes("tagihan"));
+  const banyak = (n: number) => Array.from({ length: n }, (_, i) => ({ ...tagihanBerlaku, paymentId: uuid(200 + i), orderId: `DMT-D${i}`, namaPaket: `Paket ${i + 1}` }));
+
+  it("tanpa tagihan: tidak ada baris; satu tagihan: tertutup (nama + label), tanpa 'Lihat semua'", () => {
+    assert.ok(!render("@/components/latihan/KartuLatihan", dasar).includes("Menunggu pembayaran"));
+    const html = render("@/components/latihan/KartuLatihan", { ...dasar, tagihanMenunggu: banyak(1) });
+    assert.ok(html.includes("Paket 1") && html.includes("Menunggu pembayaran"));
+    assert.ok(!html.includes("Lanjutkan pembayaran") && !html.includes("Lihat semua"));
+  });
+
+  it("maksimal 3 tagihan; lebih dari 3 -> tautan 'Lihat semua' ke Pembayaran Saya; tepat 3 -> tanpa tautan itu", () => {
+    const empat = render("@/components/latihan/KartuLatihan", { ...dasar, tagihanMenunggu: banyak(4) });
+    assert.ok(empat.includes("Paket 1") && empat.includes("Paket 3") && !empat.includes("Paket 4"));
+    assert.ok(empat.includes("Lihat semua") && empat.includes('href="/pembayaran"'));
+    const tiga = render("@/components/latihan/KartuLatihan", { ...dasar, tagihanMenunggu: banyak(3) });
+    assert.ok(tiga.includes("Paket 3") && !tiga.includes("Lihat semua"));
   });
 });

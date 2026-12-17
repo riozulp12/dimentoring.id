@@ -22,7 +22,7 @@ function namaPaket(snapshot: unknown): string {
 export async function getTagihanMenunggu(userId: string, now: Date = new Date()): Promise<TagihanMenunggu[] | null> {
   const { data, error } = await supabaseServer
     .from("payments")
-    .select("id, order_id, item_id, jumlah, dibuat_pada, tautan_bayar, item_snapshot")
+    .select("id, order_id, item_id, jumlah, dibuat_pada, tautan_bayar, metode, item_snapshot")
     .eq("user_id", userId)
     .eq("item_type", "paket_latihan")
     .eq("status", "menunggu")
@@ -47,26 +47,44 @@ export async function getTagihanMenunggu(userId: string, now: Date = new Date())
       dibuatPada,
       batasBayar: batasBayarIso(dibuatPada),
       kedaluwarsa,
+      metode: typeof p.metode === "string" && p.metode ? p.metode : null,
       tautanBayar: tautan,
     });
   }
   return hasil;
 }
 
-/** Satu query ringan untuk Dashboard: ada tagihan 'menunggu' yang masih berlaku? Galat = false (jangan merusak dashboard). */
-export async function adaTagihanBerlaku(userId: string, now: Date = new Date()): Promise<boolean> {
-  const batas = new Date(now.getTime() - PAYMENT_EXPIRY_HOURS * 60 * 60 * 1000).toISOString();
+/**
+ * Dashboard: tagihan 'menunggu' yang masih berlaku (terbaru dulu), satu query ringan, per siswa (jangan di-cache bersama).
+ * Mengambil `batas + 1` baris supaya pemanggil tahu apakah ada yang lebih banyak ("Lihat semua"). Galat = daftar kosong
+ * (jangan merusak dashboard).
+ */
+export async function getTagihanBerlakuRingkas(userId: string, batas: number, now: Date = new Date()): Promise<TagihanMenunggu[]> {
+  const awal = new Date(now.getTime() - PAYMENT_EXPIRY_HOURS * 60 * 60 * 1000).toISOString();
   const { data, error } = await supabaseServer
     .from("payments")
-    .select("id")
+    .select("id, order_id, item_id, jumlah, dibuat_pada, tautan_bayar, metode, item_snapshot")
     .eq("user_id", userId)
     .eq("item_type", "paket_latihan")
     .eq("status", "menunggu")
-    .gt("dibuat_pada", batas)
-    .limit(1);
+    .gt("dibuat_pada", awal)
+    .not("tautan_bayar", "is", null)
+    .order("dibuat_pada", { ascending: false })
+    .limit(batas + 1);
   if (error) {
-    console.error("[tagihanSiswa] cek tagihan berlaku gagal (kode " + (error.code ?? "?") + ").");
-    return false;
+    console.error("[tagihanSiswa] baca tagihan dashboard gagal (kode " + (error.code ?? "?") + ").");
+    return [];
   }
-  return (data ?? []).length > 0;
+  return ((data ?? []) as Row[]).map((p) => ({
+    paymentId: p.id as string,
+    orderId: (p.order_id as string | null) ?? "",
+    produkId: p.item_id as string,
+    namaPaket: namaPaket(p.item_snapshot),
+    jumlah: Number(p.jumlah),
+    dibuatPada: p.dibuat_pada as string,
+    batasBayar: batasBayarIso(p.dibuat_pada as string),
+    kedaluwarsa: false,
+    metode: typeof p.metode === "string" && p.metode ? p.metode : null,
+    tautanBayar: p.tautan_bayar as string,
+  }));
 }

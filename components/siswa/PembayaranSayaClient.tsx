@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
-import BatalkanTagihan from "@/components/siswa/BatalkanTagihan";
-import { buttonClassName } from "@/components/ui/buttonClassName";
-import { formatBatasBayarWib, type TagihanMenunggu } from "@/lib/shared/tagihanMenunggu";
+import { TagihanMenungguItem } from "@/components/siswa/TagihanMenunggu";
+import type { TagihanMenunggu } from "@/lib/shared/tagihanMenunggu";
 import { HREF_KEBIJAKAN_PAKET_LATIHAN, HREF_KEBIJAKAN_REFUND } from "@/lib/shared/kebijakan";
 import { formatRupiah } from "@/lib/shared/paymentLabels";
 import {
@@ -118,33 +117,6 @@ function BarisPembayaran({ item, onTerkirim }: { item: PembayaranSiswaItem; onTe
   );
 }
 
-function KartuMenunggu({ t, onBatal }: { t: TagihanMenunggu; onBatal: (paymentId: string) => void }) {
-  return (
-    <li className="flex flex-col gap-3 rounded-[20px] border-[0.8px] border-[#081EEA] bg-[#F3F4FF] px-5 py-4 sm:px-6">
-      <div className="flex flex-col gap-0.5">
-        <p className="text-base font-semibold text-black">{t.namaPaket}</p>
-        <p className="text-sm text-[#4A4A4A]">
-          {formatRupiah(t.jumlah)} · No. pesanan {t.orderId}
-        </p>
-        <p className="text-sm text-[#4A4A4A]">Bayar sebelum {formatBatasBayarWib(t.batasBayar)}</p>
-      </div>
-      {t.tautanBayar ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-          <a
-            href={t.tautanBayar}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClassName({ size: "lg", className: "w-full sm:w-auto" })}
-          >
-            Lanjutkan pembayaran
-          </a>
-          <BatalkanTagihan paymentId={t.paymentId} onSelesai={onBatal} />
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
 function BarisKedaluwarsa({ t }: { t: TagihanMenunggu }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-2 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 sm:px-6">
@@ -195,7 +167,7 @@ export default function PembayaranSayaClient({
           </h2>
           <ul className="flex flex-col gap-3">
             {menunggu.map((t) => (
-              <KartuMenunggu key={t.paymentId} t={t} onBatal={(id) => setDibatalkan((d) => [...d, id])} />
+              <TagihanMenungguItem key={t.paymentId} t={t} onBatal={(id) => setDibatalkan((d) => [...d, id])} />
             ))}
           </ul>
         </section>
