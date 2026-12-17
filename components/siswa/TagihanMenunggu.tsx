@@ -102,9 +102,12 @@ export function TagihanMenungguItem({
 export default function DaftarTagihanMenunggu({
   tagihan,
   batas = 3,
+  tautanSemua = "/pembayaran",
 }: {
   tagihan: TagihanMenunggu[];
   batas?: number;
+  /** null = tanpa tautan "Lihat semua" (mis. Admin, yang tidak punya halaman Pembayaran Saya). */
+  tautanSemua?: string | null;
 }) {
   const [dibatalkan, setDibatalkan] = useState<string[]>([]);
   const sisa = tagihan.filter((t) => !dibatalkan.includes(t.paymentId));
@@ -120,14 +123,42 @@ export default function DaftarTagihanMenunggu({
           />
         ))}
       </ul>
-      {sisa.length > batas ? (
+      {sisa.length > batas && tautanSemua ? (
         <Link
-          href="/pembayaran"
+          href={tautanSemua}
           className="w-fit text-sm font-medium text-[#081EEA] underline"
         >
           Lihat semua
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Dashboard tanpa kartu Latihan (saklar mati, penawaran paket tidak tampil, atau gagal baca): tagihan berlaku tetap harus terlihat
+ * oleh pemiliknya, terlepas dari penjualan_aktif.
+ */
+export function KartuTagihanMandiri({
+  tagihan,
+  tautanSemua = "/pembayaran",
+}: {
+  tagihan: TagihanMenunggu[];
+  tautanSemua?: string | null;
+}) {
+  if (tagihan.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="tagihan-menunggu"
+      className="border-line flex min-w-0 flex-col gap-3 rounded-[20px] border-[0.8px] bg-white px-5 py-4 sm:px-8 sm:py-5"
+    >
+      <h3
+        id="tagihan-menunggu"
+        className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl"
+      >
+        Tagihan menunggu pembayaran
+      </h3>
+      <DaftarTagihanMenunggu tagihan={tagihan} tautanSemua={tautanSemua} />
+    </section>
   );
 }

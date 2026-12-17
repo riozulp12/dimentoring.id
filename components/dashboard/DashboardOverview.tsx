@@ -9,6 +9,7 @@ import {
 import BarisKlik from "@/components/dashboard/BarisKlik";
 import IsiBarisDuaKolom from "@/components/dashboard/IsiBarisDuaKolom";
 import KartuLatihan from "@/components/latihan/KartuLatihan";
+import { KartuTagihanMandiri } from "@/components/siswa/TagihanMenunggu";
 import KartuHasilSnbt from "@/components/dashboard/KartuHasilSnbt";
 import type { HasilSnbtTerakhir } from "@/lib/dashboard/getSiswaDashboardData";
 import type { DataKartuLatihan } from "@/lib/latihan/halaman";
@@ -294,7 +295,11 @@ export default function DashboardOverview({
 
       {hasilSnbt ? <KartuHasilSnbt {...hasilSnbt} /> : null}
 
-      {latihan ? <KartuLatihan {...latihan} tawarkan={kartuPaket} tagihanMenunggu={tagihanMenunggu} /> : null}
+      {latihan ? (
+        <KartuLatihan {...latihan} tawarkan={kartuPaket} tagihanMenunggu={tagihanMenunggu} />
+      ) : (
+        <KartuTagihanMandiri tagihan={tagihanMenunggu} />
+      )}
 
       <Card className="gap-5 sm:gap-6">
         <h3 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">

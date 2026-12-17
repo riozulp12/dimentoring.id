@@ -352,3 +352,38 @@ describe("tampilan: kartu Latihan di Dashboard", () => {
     assert.ok(tiga.includes("Paket 3") && !tiga.includes("Lihat semua"));
   });
 });
+
+describe("tagihan berlaku tampil di dashboard terlepas dari penjualan_aktif", () => {
+  const dasar = { kuota: { sisa: 3, batas: 5 }, berjalan: null };
+  const banyak = (n: number) => Array.from({ length: n }, (_, i) => ({ ...tagihanBerlaku, paymentId: uuid(300 + i), orderId: `DMT-K${i}`, namaPaket: `Paket K${i + 1}` }));
+
+  it("penjualan OFF (kartu tanpa penawaran paket) + tagihan berlaku -> baris tampil di kartu Latihan", () => {
+    const html = render("@/components/latihan/KartuLatihan", { ...dasar, tawarkan: false, tagihanMenunggu: banyak(1) });
+    assert.ok(html.includes("Paket K1") && html.includes("Menunggu pembayaran"));
+  });
+
+  it("tanpa kartu Latihan: kartu mandiri 'Tagihan menunggu pembayaran' tampil; kosong -> tidak ada apa pun", () => {
+    const html = render("@/components/siswa/TagihanMenunggu", { tagihan: banyak(2) }, "KartuTagihanMandiri");
+    assert.ok(html.includes("Tagihan menunggu pembayaran") && html.includes("Paket K1") && html.includes("Paket K2"));
+    assert.equal(render("@/components/siswa/TagihanMenunggu", { tagihan: [] }, "KartuTagihanMandiri"), "");
+  });
+
+  it("Admin (tautanSemua null): maksimal 3 tanpa tautan 'Lihat semua' ke halaman yang tidak ia punya", () => {
+    const html = render("@/components/siswa/TagihanMenunggu", { tagihan: banyak(4), tautanSemua: null }, "KartuTagihanMandiri");
+    assert.ok(html.includes("Paket K3") && !html.includes("Paket K4") && !html.includes("Lihat semua"));
+  });
+
+  it("tagihan uji admin (snapshot uji_admin) tidak disaring di kedua pembacaan", async () => {
+    db.payments.find((p) => p.id === P_BERLAKU)!.item_snapshot = { nama_paket: "Paket Uji", uji_admin: true };
+    assert.deepEqual((await tagihanLib.getTagihanBerlakuRingkas(SISWA, 3)).map((t) => t.namaPaket), ["Paket Uji"]);
+    assert.ok((await tagihanLib.getTagihanMenunggu(SISWA))!.some((t) => t.paymentId === P_BERLAKU));
+  });
+
+  it("sumber: halaman dashboard siswa memanggil pembacaan tanpa syarat saklar/penjualan; Admin juga membacanya", async () => {
+    const { readFileSync } = await import("node:fs");
+    const siswa = readFileSync("app/(protected)/dashboard/siswa/page.tsx", "utf8");
+    assert.ok(siswa.includes("getTagihanBerlakuRingkas(session.userId, 3),"));
+    assert.ok(!/isLatihanSiswaAktif\(\)\s*\?\s*getTagihanBerlakuRingkas/.test(siswa) && !/penjualan/i.test(siswa.replace(/\/\/.*$/gm, "")));
+    assert.ok(readFileSync("app/(protected)/dashboard/admin/page.tsx", "utf8").includes("getTagihanBerlakuRingkas(session.userId, 3)"));
+  });
+});

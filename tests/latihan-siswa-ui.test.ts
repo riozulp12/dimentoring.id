@@ -443,7 +443,7 @@ describe("kartu latihan di dashboard", () => {
 
   it("dipasang hanya di Dashboard Siswa, dan hanya bila datanya ada", () => {
     const baca = (b: string) => readFileSync(b, "utf8");
-    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? <KartuLatihan \{\.\.\.latihan\} tawarkan=\{kartuPaket\} tagihanMenunggu=\{tagihanMenunggu\} \/> : null\}/);
+    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? \(\s*<KartuLatihan \{\.\.\.latihan\} tawarkan=\{kartuPaket\} tagihanMenunggu=\{tagihanMenunggu\} \/>\s*\) : \(\s*<KartuTagihanMandiri tagihan=\{tagihanMenunggu\} \/>\s*\)\}/);
     assert.match(baca("app/(protected)/dashboard/siswa/page.tsx"), /muatKartuLatihan\(cookieStore\)/);
     for (const b of [
       "components/dashboard/MentorDashboardOverview.tsx",
