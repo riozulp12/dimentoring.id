@@ -11,6 +11,8 @@ import {
 import { getUserDisplayName } from "@/lib/dashboard/getUserDisplayName";
 import PageTitle from "@/components/dashboard/PageTitle";
 import AdminDashboardOverview from "@/components/dashboard/AdminDashboardOverview";
+import { KartuTagihanMandiri } from "@/components/siswa/TagihanMenunggu";
+import { getTagihanBerlakuRingkas } from "@/lib/payment/tagihanSiswa";
 
 export default async function AdminDashboard() {
   const cookieStore = await cookies();
@@ -23,17 +25,24 @@ export default async function AdminDashboard() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const [adminName, stats, mentorPengajuan, siswaTerbaru, kontenAiPreview] = await Promise.all([
+  const [adminName, stats, mentorPengajuan, siswaTerbaru, kontenAiPreview, tagihanUji] = await Promise.all([
     getUserDisplayName(session.userId, "Admin"),
     getAdminStats(),
     getMentorPengajuanQueue(),
     getSiswaTerbaru(),
     getKontenAiPreview(),
+    // Tagihan uji beli milik akun Admin sendiri (Admin tidak punya halaman Pembayaran Saya, jadi tanpa "Lihat semua").
+    getTagihanBerlakuRingkas(session.userId, 3),
   ]);
 
   return (
     <>
       <PageTitle value="Dashboard Admin" />
+      {tagihanUji.length > 0 ? (
+        <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-6 sm:pt-6 lg:px-10 lg:pt-10">
+          <KartuTagihanMandiri tagihan={tagihanUji} tautanSemua={null} />
+        </div>
+      ) : null}
       <AdminDashboardOverview
         adminName={adminName}
         stats={stats}
