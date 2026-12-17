@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
+import { TagihanMenungguItem } from "@/components/siswa/TagihanMenunggu";
+import type { TagihanMenunggu } from "@/lib/shared/tagihanMenunggu";
 import { HREF_KEBIJAKAN_PAKET_LATIHAN, HREF_KEBIJAKAN_REFUND } from "@/lib/shared/kebijakan";
 import { formatRupiah } from "@/lib/shared/paymentLabels";
 import {
@@ -115,8 +117,32 @@ function BarisPembayaran({ item, onTerkirim }: { item: PembayaranSiswaItem; onTe
   );
 }
 
-export default function PembayaranSayaClient({ items }: { items: PembayaranSiswaItem[] | null }) {
+function BarisKedaluwarsa({ t }: { t: TagihanMenunggu }) {
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-2 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 sm:px-6">
+      <div className="flex flex-col gap-0.5">
+        <p className="text-base font-semibold text-black">{t.namaPaket}</p>
+        <p className="text-sm text-[#7E7C7C]">
+          Paket Latihan · {tanggal(t.dibuatPada)} · {formatRupiah(t.jumlah)}
+        </p>
+      </div>
+      <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-[#7E7C7C]">Kedaluwarsa</span>
+    </li>
+  );
+}
+
+export default function PembayaranSayaClient({
+  items,
+  tagihan = [],
+}: {
+  items: PembayaranSiswaItem[] | null;
+  /** Tagihan Paket Latihan 'menunggu' milik siswa (null = gagal dimuat). Berlaku -> kartu di atas; kedaluwarsa -> riwayat. */
+  tagihan?: TagihanMenunggu[] | null;
+}) {
   const [daftar, setDaftar] = useState<PembayaranSiswaItem[]>(items ?? []);
+  const [dibatalkan, setDibatalkan] = useState<string[]>([]);
+  const menunggu = (tagihan ?? []).filter((t) => !t.kedaluwarsa && !dibatalkan.includes(t.paymentId));
+  const kedaluwarsa = (tagihan ?? []).filter((t) => t.kedaluwarsa);
 
   function setRefund(paymentId: string, refund: Refund) {
     setDaftar((prev) => prev.map((d) => (d.paymentId === paymentId ? { ...d, refund } : d)));
@@ -128,6 +154,25 @@ export default function PembayaranSayaClient({ items }: { items: PembayaranSiswa
 
   return (
     <div className="flex flex-col gap-4">
+      {tagihan === null ? (
+        <p className="text-sm text-[#E70A0A]" role="alert">
+          Gagal memuat tagihanmu. Coba muat ulang halaman ini.
+        </p>
+      ) : null}
+
+      {menunggu.length > 0 ? (
+        <section aria-labelledby="menunggu-bayar" className="flex flex-col gap-3">
+          <h2 id="menunggu-bayar" className="text-lg font-semibold text-black">
+            Menunggu pembayaran
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {menunggu.map((t) => (
+              <TagihanMenungguItem key={t.paymentId} t={t} onBatal={(id) => setDibatalkan((d) => [...d, id])} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <div className="flex flex-col gap-2 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 text-sm text-black sm:px-6">
         <p>
           Kalau pembayaranmu bermasalah karena kesalahan dari pihak kami, atau kamu terbayar dua kali, uangmu dikembalikan penuh.
@@ -162,12 +207,15 @@ export default function PembayaranSayaClient({ items }: { items: PembayaranSiswa
         <p className="text-sm text-[#E70A0A]" role="alert">
           Gagal memuat pembayaranmu. Coba muat ulang halaman ini.
         </p>
-      ) : daftar.length === 0 ? (
+      ) : daftar.length === 0 && kedaluwarsa.length === 0 ? (
         <div className="rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-12 text-center text-base text-[#7E7C7C]">
           Belum ada pembayaran yang berhasil.
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
+          {kedaluwarsa.map((t) => (
+            <BarisKedaluwarsa key={t.paymentId} t={t} />
+          ))}
           {daftar.map((item) => (
             <BarisPembayaran key={item.paymentId} item={item} onTerkirim={setRefund} />
           ))}

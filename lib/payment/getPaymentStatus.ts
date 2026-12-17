@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
+import { PAYMENT_EXPIRY_HOURS } from "@/lib/payment/mayarLogic";
 
 /**
  * Data layer halaman "Menunggu Konfirmasi" — PRD Bagian 13 (payments.status,
@@ -28,7 +29,8 @@ export interface PaymentStatusData {
   aksesAktif: boolean;
 }
 
-const KEDALUWARSA_MS = 24 * 60 * 60 * 1000;
+/** Sama dengan expiredAt yang dikirim ke Mayar (PAYMENT_EXPIRY_HOURS, satu sumber). */
+const KEDALUWARSA_MS = PAYMENT_EXPIRY_HOURS * 60 * 60 * 1000;
 
 export async function getPaymentStatusForUser(orderId: string, userId: string): Promise<PaymentStatusData | null> {
   const { data: payment, error } = await supabaseServer

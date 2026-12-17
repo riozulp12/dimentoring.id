@@ -4,6 +4,9 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
+import BatalkanTagihan from "@/components/siswa/BatalkanTagihan";
+import { buttonClassName } from "@/components/ui/buttonClassName";
+import type { TagihanMenunggu } from "@/lib/shared/tagihanMenunggu";
 import { formatRupiah } from "@/lib/shared/kelasDiskon";
 import {
   HREF_KEBIJAKAN_PAKET_LATIHAN,
@@ -37,11 +40,16 @@ function Kartu({
   paket,
   tombol,
   onBeli,
+  tagihan = null,
+  onBatal,
   sorot = false,
 }: {
   paket: KartuPaket;
   tombol: "beli" | "uji" | "segera" | "masuk" | "lain";
   onBeli: (paket: KartuPaket) => void;
+  /** Tagihan menunggu yang masih berlaku milik siswa untuk paket ini (hanya dikirim server untuk siswa/admin yang login). */
+  tagihan?: TagihanMenunggu | null;
+  onBatal?: (paymentId: string) => void;
   /** Datang dari tautan ?produk=: hanya disorot dan digulir ke sini; tidak membuka dialog dan tidak membeli apa pun. */
   sorot?: boolean;
 }) {
@@ -71,6 +79,18 @@ function Kartu({
         <Button disabled className="w-full sm:w-fit">
           Sudah kamu miliki
         </Button>
+      ) : tagihan?.tautanBayar ? (
+        <div className="flex flex-col items-start gap-2">
+          <a
+            href={tagihan.tautanBayar}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClassName({ className: "w-full sm:w-fit" })}
+          >
+            Lanjutkan pembayaran
+          </a>
+          <BatalkanTagihan paymentId={tagihan.paymentId} onSelesai={(id) => onBatal?.(id)} gaya="tautan" />
+        </div>
       ) : tombol === "beli" || tombol === "uji" ? (
         <Button onClick={() => onBeli(paket)} className="w-full sm:w-fit">
           {tombol === "uji" ? "Uji beli (admin)" : "Beli paket"}
@@ -92,9 +112,12 @@ export default function KatalogPaketView({
   katalog,
   peran,
   sorot = null,
+  tagihan = [],
 }: {
   katalog: KatalogPaket;
   peran: PeranKatalog;
+  /** Tagihan menunggu yang berlaku milik siswa yang login (dibaca per siswa; tidak ikut cache bersama). */
+  tagihan?: TagihanMenunggu[];
   /** Id paket yang disorot (sudah divalidasi server: UUID dan sedang dijual). */
   sorot?: string | null;
 }) {
@@ -105,6 +128,10 @@ export default function KatalogPaketView({
     const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.getElementById(`paket-${sorot}`)?.scrollIntoView({ block: "center", behavior: kurangiGerak ? "auto" : "smooth" });
   }, [sorot]);
+  const [dibatalkan, setDibatalkan] = useState<string[]>([]);
+  const tagihanPerProduk = new Map(tagihan.filter((t) => !t.kedaluwarsa && t.tautanBayar && !dibatalkan.includes(t.paymentId)).map((t) => [t.produkId, t]));
+  /** Server menolak karena masih ada tagihan belum dibayar: arahkan ke Pembayaran Saya. */
+  const [adaTagihan, setAdaTagihan] = useState(false);
   const [terpilih, setTerpilih] = useState<KartuPaket | null>(null);
   const [kode, setKode] = useState("");
   const [pratinjau, setPratinjau] = useState<Pratinjau | null>(null);
@@ -133,6 +160,7 @@ export default function KatalogPaketView({
     setPesanKode(null);
     setSetuju(false);
     setGalat(null);
+    setAdaTagihan(false);
     setLama(null);
   };
   const tutup = () => {
@@ -196,7 +224,12 @@ export default function KatalogPaketView({
         window.location.href = json.payment_url;
         return;
       }
-      setGalat(typeof json?.error === "string" ? json.error : "Gagal membuat tagihan. Coba lagi.");
+      if (json?.status === "tagihan_menunggu" || json?.status === "terlalu_banyak_tagihan") {
+        setAdaTagihan(true);
+        setGalat("Kamu masih punya tagihan yang belum dibayar.");
+      } else {
+        setGalat(typeof json?.error === "string" ? json.error : "Gagal membuat tagihan. Coba lagi.");
+      }
     } catch {
       setGalat("Gagal terhubung. Coba lagi.");
     }
@@ -209,7 +242,15 @@ export default function KatalogPaketView({
         <h2 className="text-lg font-semibold text-black">{judul}</h2>
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {daftar.map((p) => (
-            <Kartu key={p.id} paket={p} tombol={tombol} onBeli={buka} sorot={p.id === sorot} />
+            <Kartu
+              key={p.id}
+              paket={p}
+              tombol={tombol}
+              onBeli={buka}
+              tagihan={tagihanPerProduk.get(p.id) ?? null}
+              onBatal={(id) => setDibatalkan((d) => [...d, id])}
+              sorot={p.id === sorot}
+            />
           ))}
         </ul>
       </section>
@@ -319,6 +360,11 @@ export default function KatalogPaketView({
             </label>
 
             {galat ? <p role="alert" className="text-sm break-words text-[#C62828]">{galat}</p> : null}
+            {adaTagihan ? (
+              <Link href="/pembayaran" className="w-fit text-sm font-medium text-[#081EEA] underline">
+                Buka Pembayaran Saya
+              </Link>
+            ) : null}
 
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={tutup} disabled={sibuk}>

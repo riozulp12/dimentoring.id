@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getPembayaranSiswa } from "@/lib/payment/refundData";
+import { getTagihanMenunggu } from "@/lib/payment/tagihanSiswa";
 import PageTitle from "@/components/dashboard/PageTitle";
 import PembayaranSayaClient from "@/components/siswa/PembayaranSayaClient";
 
@@ -18,13 +19,14 @@ export default async function PembayaranSayaPage() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const items = await getPembayaranSiswa(session.userId);
+  // Data per siswa: jangan di-cache bersama (halaman ini force-dynamic).
+  const [items, tagihan] = await Promise.all([getPembayaranSiswa(session.userId), getTagihanMenunggu(session.userId)]);
 
   return (
     <>
       <PageTitle value="Pembayaran Saya" />
       <div className="mx-auto flex w-full max-w-[900px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:p-10">
-        <PembayaranSayaClient items={items} />
+        <PembayaranSayaClient items={items} tagihan={tagihan} />
       </div>
     </>
   );

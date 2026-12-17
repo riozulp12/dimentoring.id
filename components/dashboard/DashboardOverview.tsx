@@ -12,6 +12,7 @@ import KartuLatihan from "@/components/latihan/KartuLatihan";
 import KartuHasilSnbt from "@/components/dashboard/KartuHasilSnbt";
 import type { HasilSnbtTerakhir } from "@/lib/dashboard/getSiswaDashboardData";
 import type { DataKartuLatihan } from "@/lib/latihan/halaman";
+import type { TagihanMenunggu } from "@/lib/shared/tagihanMenunggu";
 
 // Server Component ini sengaja tidak import Button (client component, punya
 // onClick) supaya tidak perlu jadi "use client" cuma buat 2 CTA link — style
@@ -78,6 +79,8 @@ export interface DashboardOverviewProps {
   latihan?: DataKartuLatihan | null;
   /** Kartu Latihan menawarkan Akses Penuh: true hanya bila penjualan aktif dan siswa belum punya akses berbayar (lihat muatKartuPaketDashboard). */
   kartuPaket?: boolean;
+  /** Tagihan Paket Latihan menunggu yang masih berlaku, terbaru dulu, maksimal 4 (dibaca per siswa; lihat getTagihanBerlakuRingkas). */
+  tagihanMenunggu?: TagihanMenunggu[];
 }
 
 /** Sama dengan konvensi warna Keketatan di Hasil Assessment (PRD 7.4.3). */
@@ -231,6 +234,7 @@ export default function DashboardOverview({
   infoBeasiswa,
   latihan,
   kartuPaket = false,
+  tagihanMenunggu = [],
 }: DashboardOverviewProps) {
   return (
     <div
@@ -290,7 +294,7 @@ export default function DashboardOverview({
 
       {hasilSnbt ? <KartuHasilSnbt {...hasilSnbt} /> : null}
 
-      {latihan ? <KartuLatihan {...latihan} tawarkan={kartuPaket} /> : null}
+      {latihan ? <KartuLatihan {...latihan} tawarkan={kartuPaket} tagihanMenunggu={tagihanMenunggu} /> : null}
 
       <Card className="gap-5 sm:gap-6">
         <h3 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">
