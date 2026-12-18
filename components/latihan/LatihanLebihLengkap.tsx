@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { HargaRingkas } from "@/components/program/HargaMulaiDari";
+import KepalaRekomendasi from "@/components/program/KepalaRekomendasi";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import { formatRupiah } from "@/lib/shared/kelasDiskon";
 import type { LatihanLengkap, PaketRingkas } from "@/lib/shared/latihan/titikMasuk";
@@ -28,7 +30,11 @@ export default function LatihanLebihLengkap({
   return (
     <section aria-label="Latihan Lebih Lengkap" className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1">
-        {tanpaJudul ? null : <h2 className="text-lg font-semibold text-black">Latihan Lebih Lengkap</h2>}
+        {tanpaJudul ? null : (
+          <KepalaRekomendasi href="/latihan/paket">
+            <h2 className="text-lg font-semibold text-black">Latihan Lebih Lengkap</h2>
+          </KepalaRekomendasi>
+        )}
         <p className="text-sm text-muted">Buka semua soal per subtes, tanpa kuota.</p>
         {subtesTerlemah ? <p className="text-sm text-black">{`${subtesTerlemah} paling perlu diasah.`}</p> : null}
       </div>
@@ -42,16 +48,13 @@ export default function LatihanLebihLengkap({
               ) : null}
             </div>
             <p className="text-sm text-muted">{[LABEL_CAKUPAN[p.cakupan], p.isi.join(", ")].filter(Boolean).join(" · ")}</p>
-            <p className="text-lg font-semibold text-black">{formatRupiah(p.harga)}</p>
+            <HargaRingkas angka={formatRupiah(p.harga)} />
             <Link href={`/latihan/paket?produk=${p.id}`} className={buttonClassName({ size: "lg", className: "mt-auto w-full" })}>
               Lihat paket
             </Link>
           </li>
         ))}
       </ul>
-      <Link href="/latihan/paket" className="w-fit py-1 text-sm font-semibold text-primary underline">
-        Lihat semua →
-      </Link>
     </section>
   );
 }

@@ -147,12 +147,12 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
         ) : null}
 
         {cta.latihan && cta.latihan.paket.length > 0 ? (
-          <AccordionTerbuka title="Latihan Lebih Lengkap">
+          <AccordionTerbuka title="Latihan Lebih Lengkap" lihatSemua="/latihan/paket" rapat>
             <LatihanLebihLengkap {...cta.latihan} tanpaJudul />
           </AccordionTerbuka>
         ) : null}
 
-        <AccordionTerbuka title="Rekomendasi Kelas">
+        <AccordionTerbuka title="Rekomendasi Kelas" lihatSemua={cta.kelasRekomendasi.length > 0 ? "/program" : null} rapat>
           <DaftarKelas kelas={cta.kelasRekomendasi} personal={cta.kelasPersonal} isGuest={cta.isGuest} />
         </AccordionTerbuka>
 
