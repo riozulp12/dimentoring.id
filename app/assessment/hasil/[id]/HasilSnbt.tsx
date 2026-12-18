@@ -1,14 +1,18 @@
 /** Halaman hasil Assessment SNBT: keketatan per pilihan prodi, setata letak dengan hasil SNBP. */
 import { artiKeketatan, peminatPerKursi } from "@/lib/assessment/snbt/persaingan";
 import type { PilihanTampil, TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
-import { AccordionTerbuka, type KelasRekomendasiData } from "./AssessmentHasilAccordions";
+import { AccordionTerbuka } from "./AssessmentHasilAccordions";
+import LatihanLebihLengkap from "@/components/latihan/LatihanLebihLengkap";
+import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
+import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { CtaDaftar, DaftarKelas } from "./CtaHasil";
 import { BingkaiHasil, BingkaiPilihan, DisclaimerSnbt, KELAS_MAIN_HASIL, KepalaHasil, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 
 export interface CtaHasilSnbt {
   assessmentId: string;
-  kelasRekomendasi: KelasRekomendasiData[];
+  latihan?: LatihanLengkap;
+  kelasRekomendasi: KartuRekomendasi[];
   kelasPersonal: boolean;
   isGuest: boolean;
   showDaftarCta: boolean;
@@ -139,6 +143,12 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
                 </ul>
               </div>
             ))}
+          </AccordionTerbuka>
+        ) : null}
+
+        {cta.latihan && cta.latihan.paket.length > 0 ? (
+          <AccordionTerbuka title="Latihan Lebih Lengkap">
+            <LatihanLebihLengkap {...cta.latihan} tanpaJudul />
           </AccordionTerbuka>
         ) : null}
 

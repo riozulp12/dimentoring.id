@@ -8,7 +8,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  aksiKartuKelas,
   aksiTryout,
   hrefLoginKembali,
   pilihKelasUmum,
@@ -23,33 +22,6 @@ function returnToDari(href: string): string | null {
   assert.equal(url.pathname, "/login");
   return url.searchParams.get("returnTo");
 }
-
-describe("kartu saran kelas", () => {
-  it("tamu hanya dibawa sampai halaman detail publik, bukan checkout", () => {
-    const aksi = aksiKartuKelas(KELAS_ID, null);
-    assert.equal(aksi.href, `/program/kelas/${KELAS_ID}`);
-    assert.equal(aksi.label, "Lihat Kelas");
-    assert.equal(aksi.status, null);
-    assert.doesNotMatch(aksi.href, /checkout/);
-  });
-
-  it("sudah lunas: tidak ditawari beli ulang, langsung buka kelas", () => {
-    const aksi = aksiKartuKelas(KELAS_ID, "lunas");
-    assert.equal(aksi.href, `/kelas/${KELAS_ID}`);
-    assert.equal(aksi.label, "Buka Kelas");
-    assert.equal(aksi.status, "Sudah kamu ikuti");
-  });
-
-  it("menunggu pembayaran: tetap ke detail dengan penanda status", () => {
-    const aksi = aksiKartuKelas(KELAS_ID, "menunggu");
-    assert.equal(aksi.href, `/program/kelas/${KELAS_ID}`);
-    assert.equal(aksi.status, "Menunggu pembayaran");
-  });
-
-  it("batal diperlakukan seperti belum punya", () => {
-    assert.equal(aksiKartuKelas(KELAS_ID, "batal").status, null);
-  });
-});
 
 describe("tombol beli di detail kelas untuk tamu", () => {
   it("mengarah ke login dengan returnTo ke detail kelas yang sama", () => {

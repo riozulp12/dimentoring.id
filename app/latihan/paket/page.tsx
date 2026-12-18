@@ -81,7 +81,7 @@ export default async function LatihanPaketPage({ searchParams }: { searchParams:
           </section>
         )}
 
-        <KelasCocok {...cocok} sessionRole={session?.role ?? null} />
+        <KelasCocok {...cocok} />
       </main>
       <Footer />
     </div>

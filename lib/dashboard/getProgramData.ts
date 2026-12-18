@@ -256,6 +256,16 @@ export async function getKelasKatalog(): Promise<KelasCardPreview[]> {
   return toCardPreviewList((data ?? []) as unknown as KelasCardRow[]);
 }
 
+/** Id kelas yang sudah punya enrollment milik siswa (tidak ditawarkan lagi). null = gagal baca: jangan tawarkan apa pun. */
+export async function idKelasDiikuti(userId: string): Promise<Set<string> | null> {
+  const { data, error } = await supabaseServer.from("enrollments").select("kelas_id").eq("user_id", userId);
+  if (error) {
+    console.error("[idKelasDiikuti] query enrollments failed:", error);
+    return null;
+  }
+  return new Set(((data ?? []) as { kelas_id: string }[]).map((r) => r.kelas_id));
+}
+
 /** Urutan relevansi saran kelas: jenjang (tingkat_kelas) yang SAMA dengan kelas acuan lebih dulu; di dalam tiap
  * kelompok urutan bawaan katalog (terbaru dulu) tetap — sort stabil. */
 export function urutkanKelasSaran<T extends { tingkat_kelas: string }>(rows: T[], tingkatAcuan: string): T[] {

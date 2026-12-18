@@ -2,57 +2,23 @@
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import Mascot from "@/components/ui/Mascot";
-import type { KelasRekomendasiData } from "./AssessmentHasilAccordions";
+import RekomendasiKelas from "@/components/program/RekomendasiKelas";
+import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 
-function formatRupiah(value: number): string {
-  return value === 0 ? "Gratis" : `Rp${value.toLocaleString("id-ID")}`;
-}
-
-export function DaftarKelas({ kelas: daftar, personal, isGuest }: { kelas: KelasRekomendasiData[]; personal: boolean; isGuest: boolean }) {
+export function DaftarKelas({ kelas, personal, isGuest }: { kelas: KartuRekomendasi[]; personal: boolean; isGuest: boolean }) {
+  if (kelas.length === 0) {
+    return <p className="text-base text-[#7E7C7C] sm:text-lg">Belum ada kelas yang bisa disarankan saat ini.</p>;
+  }
   return (
     <>
-        {daftar.length > 0 ? (
-          <>
-            <p className="text-sm text-[#7E7C7C] sm:text-base">
-              {personal
-                ? "Dipilih dari mapel yang menurutmu paling sulit."
-                : isGuest
-                  ? "Kelas persiapan masuk PTN yang bisa kamu lihat dulu. Masuk untuk dapat saran yang lebih pas buatmu."
-                  : "Kelas persiapan masuk PTN yang bisa kamu lihat dulu."}
-            </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 sm:gap-6">
-              {daftar.map((kelas) => (
-                <div
-                  key={kelas.id}
-                  className="flex flex-col gap-4 rounded-[20px] border border-[#CAC9C9] bg-white px-5 py-4 sm:px-6 sm:py-5"
-                >
-                  <div className="flex flex-col gap-2">
-                    {kelas.status ? (
-                      <span
-                        className={`w-fit rounded-full px-3 py-1 text-xs font-medium sm:text-sm ${
-                          kelas.status === "Sudah kamu ikuti" ? "bg-[#E7FBE5] text-[#0CBA00]" : "bg-[#FFF5BA] text-[#988101]"
-                        }`}
-                      >
-                        {kelas.status}
-                      </span>
-                    ) : null}
-                    <p className="text-lg font-medium tracking-[-0.02em] text-black sm:text-xl">{kelas.nama}</p>
-                  </div>
-                  {kelas.status === "Sudah kamu ikuti" ? null : (
-                    <p className="text-lg font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-xl">
-                      {formatRupiah(kelas.harga)}
-                    </p>
-                  )}
-                  <Link href={kelas.href} className="self-start">
-                    <Button size="sm">{kelas.labelAksi}</Button>
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <p className="text-base text-[#7E7C7C] sm:text-lg">Belum ada kelas yang bisa disarankan saat ini.</p>
-        )}
+      <p className="text-sm text-[#7E7C7C] sm:text-base">
+        {personal
+          ? "Dipilih dari mapel yang menurutmu paling sulit."
+          : isGuest
+            ? "Kelas persiapan masuk PTN yang bisa kamu lihat dulu. Masuk untuk dapat saran yang lebih pas buatmu."
+            : "Kelas persiapan masuk PTN yang bisa kamu lihat dulu."}
+      </p>
+      <RekomendasiKelas kelas={kelas} />
     </>
   );
 }

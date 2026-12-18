@@ -3,6 +3,9 @@
  * Hanya logika tampilan murni (tanpa akses data); yang ditagih dan hak akses tetap diputuskan server.
  */
 
+import type { KartuRekomendasi } from "../kartuRekomendasi";
+import { namaSubtesResmi } from "../mapelSubtesOptions";
+
 /** Bentuk paket yang dibutuhkan penawaran (subset KartuPaket di lib/latihan/katalogPaket.ts). */
 export interface PaketRingkas {
   id: string;
@@ -19,34 +22,40 @@ export interface PaketRingkas {
 export interface KelasRingkas {
   id: string;
   nama: string;
-  /** Harga yang ditagih (setelah diskon kelas). */
-  harga: number;
   /** Nama subtes yang dicakup kelas; kosong bila tidak ada pemetaan. */
   subtes: string[];
 }
 
-export type ItemPanel = { jenis: "paket"; paket: PaketRingkas } | { jenis: "kelas"; kelas: KelasRingkas };
+/** "Latihan Lebih Lengkap": paket yang ditawarkan (kosong = section tidak dirender). */
+export interface LatihanLengkap {
+  /** Subtes dengan skor terendah di antara yang belum dimiliki; null = belum diketahui. */
+  subtesTerlemah: string | null;
+  paket: PaketRingkas[];
+}
 
-/** Isi blok penawaran di layar hasil latihan; dihitung di server, dikirim apa adanya ke tampilan. */
+/**
+ * Isi penawaran di layar hasil latihan; dihitung di server, dikirim apa adanya ke tampilan.
+ * `subtesTerlemah`, `rekomendasiPaket`, `rekomendasiKelas` = blok di bawah rekap; `paket` dan `kelas` = panel.
+ */
 export interface PenawaranHasil {
   /** Subtes dengan skor terendah (atau subtes latihan ini bila belum ada pembanding). */
   subtesTerlemah: string | null;
-  /** Ajakan beli paket boleh tampil (penjualan aktif atau admin). */
-  tampilPaket: boolean;
   rekomendasiPaket: PaketRingkas[];
-  rekomendasiKelas: KelasRingkas | null;
-  panel: ItemPanel[];
+  rekomendasiKelas: KartuRekomendasi | null;
+  /** Paket untuk panel; tidak mengulang rekomendasiPaket. */
+  paket: PaketRingkas[];
+  /** Kelas lain untuk panel; tidak mengulang rekomendasiKelas. */
+  kelas: KartuRekomendasi[];
 }
 
-export const MAKS_CARD_PANEL = 5;
-export const MAKS_PAKET_PANEL = 3;
+export const MAKS_PAKET_LATIHAN = 3;
 export const MAKS_PAKET_REKOMENDASI = 2;
 
 /** Ajakan BELI paket hanya bila penjualan aktif, atau pengguna admin (untuk uji). Card kelas tidak memakai ini. */
 export const bolehTampilPaket = (k: { penjualanAktif: boolean; admin: boolean }): boolean => k.penjualanAktif || k.admin;
 
 /** Pencocokan nama subtes tak peka huruf besar dan spasi tepi; dipakai di semua pembanding. */
-const norm = (s: string) => s.trim().toLowerCase();
+const norm = (s: string) => namaSubtesResmi(s).trim().toLowerCase();
 
 type AksesRingkas = { cakupan: "subtes" | "semua"; subtes: string | null; tingkat: "reguler" | "hots"; sumber: "bayar" | "bonus_kelas" | "admin" };
 
@@ -85,6 +94,16 @@ export function urutkanPaketRelevan(paket: readonly PaketRingkas[], subtes: stri
 }
 
 /**
+ * Isi "Latihan Lebih Lengkap": sampai 3 paket yang relevan dengan subtes itu, dengan satu tempat untuk paket
+ * "semua subtes" bila ada. Subtes tidak diketahui = paket satuan termurah dulu, tetap ditambah paket semua.
+ */
+export function pilihPaketLengkap(paket: readonly PaketRingkas[], subtes: string | null): PaketRingkas[] {
+  const relevan = urutkanPaketRelevan(paket, subtes);
+  const semua = relevan.filter((p) => p.cakupan === "semua").slice(0, 1);
+  return [...relevan.filter((p) => p.cakupan !== "semua").slice(0, MAKS_PAKET_LATIHAN - semua.length), ...semua];
+}
+
+/**
  * Kartu rekomendasi di rekap: paket termurah yang mencakup subtes, lalu paket gabungan/semua yang paling hemat
  * (hanya bila benar-benar lebih hemat dari membeli satuan).
  */
@@ -97,19 +116,9 @@ export function pilihRekomendasiPaket(paket: readonly PaketRingkas[], subtes: st
 }
 
 /** Kelas yang memuat subtes itu dulu; sisanya mengikuti urutan katalog (sort stabil). */
-export function urutkanKelasRelevan(kelas: readonly KelasRingkas[], subtes: string | null): KelasRingkas[] {
-  const cocok = (k: KelasRingkas) => (subtes !== null && mencakup(k.subtes, subtes) ? 0 : 1);
+export function urutkanKelasRelevan<T extends Pick<KelasRingkas, "subtes">>(kelas: readonly T[], subtes: string | null): T[] {
+  const cocok = (k: T) => (subtes !== null && mencakup(k.subtes, subtes) ? 0 : 1);
   return kelas.map((k, i) => ({ k, i })).sort((a, b) => cocok(a.k) - cocok(b.k) || a.i - b.i).map((x) => x.k);
-}
-
-/**
- * Panel samping: paling banyak 5 card, urut relevansi. Sampai 3 paket (hanya bila `tampilPaket`), sisanya kelas;
- * bila paket tersembunyi atau kurang, kelas mengisi sampai 5.
- */
-export function susunPanel(a: { paket: readonly PaketRingkas[]; kelas: readonly KelasRingkas[]; subtes: string | null; tampilPaket: boolean }): ItemPanel[] {
-  const paket = a.tampilPaket ? urutkanPaketRelevan(a.paket, a.subtes).slice(0, MAKS_PAKET_PANEL) : [];
-  const kelas = urutkanKelasRelevan(a.kelas, a.subtes).slice(0, MAKS_CARD_PANEL - paket.length);
-  return [...paket.map((p): ItemPanel => ({ jenis: "paket", paket: p })), ...kelas.map((k): ItemPanel => ({ jenis: "kelas", kelas: k }))];
 }
 
 /** Hasil satu latihan selesai (riwayat atau latihan yang baru dikerjakan). */

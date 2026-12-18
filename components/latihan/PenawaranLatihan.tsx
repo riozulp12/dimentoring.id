@@ -1,12 +1,9 @@
 import Link from "next/link";
+import LatihanLebihLengkap from "@/components/latihan/LatihanLebihLengkap";
+import RekomendasiKelas from "@/components/program/RekomendasiKelas";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import { formatRupiah } from "@/lib/shared/kelasDiskon";
-import type { KelasRingkas, PaketRingkas, PenawaranHasil } from "@/lib/shared/latihan/titikMasuk";
-
-/**
- * Penawaran Paket Latihan dan kelas di layar hasil latihan. Murni tampilan: isi dan aturan tampil/sembunyi
- * sudah diputuskan server (lib/latihan/titikMasuk.ts). Paket tidak punya tombol beli di sini; semua menuju /latihan/paket.
- */
+import type { PaketRingkas, PenawaranHasil } from "@/lib/shared/latihan/titikMasuk";
 
 const KARTU = "flex flex-col gap-2 rounded-[16px] border border-line bg-white p-4";
 const LABEL_CAKUPAN: Record<PaketRingkas["cakupan"], string> = {
@@ -39,25 +36,10 @@ function KartuPaketMini({ paket }: { paket: PaketRingkas }) {
   );
 }
 
-function KartuKelasMini({ kelas }: { kelas: KelasRingkas }) {
-  return (
-    <li className={KARTU}>
-      <p className="text-base font-semibold text-black">{kelas.nama}</p>
-      {kelas.subtes.length > 0 ? <p className="text-sm text-muted">{kelas.subtes.join(", ")}</p> : null}
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-base font-semibold text-black">{formatRupiah(kelas.harga)}</p>
-        <Link href={`/program/kelas/${kelas.id}`} className="text-sm font-medium text-primary">
-          Lihat kelas →
-        </Link>
-      </div>
-    </li>
-  );
-}
-
 /** A) Rekomendasi di bawah rekap: subtes terlemah, paket subtes itu, dan satu kelas yang relevan. */
 export function RekomendasiHasil({ penawaran }: { penawaran: PenawaranHasil }) {
-  const { subtesTerlemah, tampilPaket, rekomendasiPaket, rekomendasiKelas } = penawaran;
-  const adaPaket = tampilPaket && rekomendasiPaket.length > 0;
+  const { subtesTerlemah, rekomendasiPaket, rekomendasiKelas } = penawaran;
+  const adaPaket = rekomendasiPaket.length > 0;
   if (!adaPaket && !rekomendasiKelas) return null;
   return (
     <section aria-labelledby="rekomendasi-lanjut" className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-4 sm:p-5">
@@ -67,46 +49,41 @@ export function RekomendasiHasil({ penawaran }: { penawaran: PenawaranHasil }) {
         </h2>
         {subtesTerlemah ? <p className="text-sm text-black">{`Dari latihanmu, ${subtesTerlemah} paling perlu diasah.`}</p> : null}
       </div>
-      <ul className="flex flex-col gap-3">
-        {adaPaket ? rekomendasiPaket.map((p) => <KartuPaketMini key={p.id} paket={p} />) : null}
-        {rekomendasiKelas ? <KartuKelasMini kelas={rekomendasiKelas} /> : null}
-      </ul>
+      {adaPaket ? (
+        <ul className="flex flex-col gap-3">
+          {rekomendasiPaket.map((p) => (
+            <KartuPaketMini key={p.id} paket={p} />
+          ))}
+        </ul>
+      ) : null}
+      {rekomendasiKelas ? <RekomendasiKelas kelas={[rekomendasiKelas]} satuKolom /> : null}
       {adaPaket ? (
         <Link href={hrefPaket(rekomendasiPaket[0].id)} className={buttonClassName({ size: "lg", className: "w-full" })}>
           Lihat Akses Penuh
         </Link>
-      ) : (
-        <Link href="/program" className={buttonClassName({ size: "lg", className: "w-full" })}>
-          Lihat kelas
-        </Link>
-      )}
+      ) : null}
     </section>
   );
 }
 
-/** B) Panel samping: kanan atas layar lebar (menempel saat digulir), di bawah hasil pada HP. */
+/**
+ * B) Panel layar hasil latihan: kanan atas layar lebar (menempel saat digulir), di bawah hasil pada HP.
+ * Urutan: "Latihan Lebih Lengkap" lalu kelas ("Lanjut Belajar"). Murni tampilan; isi diputuskan server.
+ */
 export function PanelPenawaran({ penawaran }: { penawaran: PenawaranHasil }) {
-  if (penawaran.panel.length === 0) return null;
+  if (penawaran.paket.length === 0 && penawaran.kelas.length === 0) return null;
   return (
-    <aside aria-labelledby="panel-lanjut-belajar" className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-6">
-      <h2 id="panel-lanjut-belajar" className="text-lg font-semibold text-black">
-        Lanjut Belajar
-      </h2>
-      <ul className="flex flex-col gap-3">
-        {penawaran.panel.map((item) =>
-          item.jenis === "paket" ? <KartuPaketMini key={`p-${item.paket.id}`} paket={item.paket} /> : <KartuKelasMini key={`k-${item.kelas.id}`} kelas={item.kelas} />,
-        )}
-      </ul>
-      <div className="flex flex-col gap-1 text-sm">
-        {penawaran.tampilPaket ? (
-          <Link href="/latihan/paket" className="py-1 font-semibold text-primary underline">
-            Lihat Akses Penuh
-          </Link>
-        ) : null}
-        <Link href="/program" className="py-1 font-semibold text-primary underline">
-          Lihat semua kelas
-        </Link>
-      </div>
+    // Bisa digulir sendiri di layar lebar: panel yang lebih tinggi dari layar tetap terjangkau.
+    <aside aria-label="Rekomendasi" className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
+      <LatihanLebihLengkap paket={penawaran.paket} subtesTerlemah={null} satuKolom />
+      {penawaran.kelas.length > 0 ? (
+        <section aria-labelledby="panel-lanjut-belajar" className="flex min-w-0 flex-col gap-3">
+          <h2 id="panel-lanjut-belajar" className="text-lg font-semibold text-black">
+            Lanjut Belajar
+          </h2>
+          <RekomendasiKelas kelas={penawaran.kelas} satuKolom />
+        </section>
+      ) : null}
     </aside>
   );
 }

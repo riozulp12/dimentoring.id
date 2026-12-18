@@ -125,7 +125,7 @@ after(() => {
 });
 beforeEach(() => siapkan(true));
 
-type Penawaran = { penawaran: { tampilPaket: boolean; panel: { jenis: string; paket?: { id: string }; kelas?: { id: string } }[]; rekomendasiPaket: { id: string }[]; rekomendasiKelas: { id: string } | null } | null };
+type Penawaran = { penawaran: { rekomendasiPaket: { id: string }[]; rekomendasiKelas: { id: string } | null; tampilPaket: boolean; paket: { id: string }[]; kelas: { id: string }[] } | null };
 const baca = async (res: Response) => (await res.json()) as Penawaran & { success?: boolean };
 
 describe("kepemilikan sesi di route", () => {
@@ -158,42 +158,95 @@ describe("kepemilikan sesi di route", () => {
 });
 
 describe("bendera Penjualan aktif", () => {
-  it("mati: panel hanya kelas (maks 5), tanpa paket; kelas tetap tampil", async () => {
+  const akses = (cakupan: "subtes" | "semua", subtesId: string | null) => ({
+    akses_id: "x", cakupan, subtes_id: subtesId, tingkat: "reguler", sumber: "bayar", berakhir_pada: null,
+  });
+  const ids = (d: { id: string }[] | undefined) => (d ?? []).map((x) => x.id);
+
+  it("mati: tanpa latihan, kelas tetap tampil (maks 5), subtes terlemah dulu", async () => {
     siapkan(false);
     const { penawaran } = await baca(await panggil(ID_A, SESI_A));
-    assert.ok(penawaran);
-    assert.equal(penawaran.tampilPaket, false);
-    assert.deepEqual(penawaran.rekomendasiPaket, []);
-    assert.equal(penawaran.panel.length, 5);
-    assert.ok(penawaran.panel.every((i) => i.jenis === "kelas"));
-    assert.equal(penawaran.rekomendasiKelas?.id, "k1", "kelas yang memuat subtes terlemah dulu");
+    assert.deepEqual(penawaran?.paket, []);
+    assert.deepEqual(penawaran?.rekomendasiPaket, []);
+    assert.equal(penawaran?.rekomendasiKelas?.id, "k1", "kelas yang memuat subtes terlemah ada di blok");
+    assert.equal(penawaran?.kelas.length, 5);
+    assert.ok(!ids(penawaran?.kelas).includes("k1"), "tidak diulang di panel");
     assert.equal(jumlah("rpc:latihan_produk_dijual"), 0, "katalog paket tidak dibaca saat penjualan mati");
   });
 
-  it("menyala: paket di depan (maks 3), total maks 5, paket yang sudah dimiliki tidak ditawarkan", async () => {
-    milikProduk[ID_A] = ["pu"];
+  it("paket di blok subtes terlemah tidak diulang di panel", async () => {
     const { penawaran } = await baca(await panggil(ID_A, SESI_A));
-    assert.ok(penawaran);
-    assert.equal(penawaran.tampilPaket, true);
-    const paket = penawaran.panel.filter((i) => i.jenis === "paket").map((i) => i.paket?.id);
-    assert.deepEqual(paket, ["all"], "pu dimiliki, pm tidak mencakup Penalaran Umum");
-    assert.ok(penawaran.panel.length <= 5);
-    assert.equal(penawaran.panel[0].jenis, "paket");
-    assert.ok(!penawaran.rekomendasiPaket.some((p) => p.id === "pu"));
+    assert.deepEqual(ids(penawaran?.rekomendasiPaket), ["pu"]);
+    assert.deepEqual(ids(penawaran?.paket), ["all"]);
   });
 
-  it("akses berbayar yang mencakup subtes: paket subtes itu tidak ditawarkan", async () => {
-    aksesPerSiswa[ID_A] = [{ akses_id: "x", cakupan: "subtes", subtes_id: SUB_PU, tingkat: "reguler", sumber: "bayar", berakhir_pada: null }];
+  it("yang sudah dimiliki tidak ditawarkan; semua paket relevan sudah di blok = panel tanpa paket", async () => {
+    milikProduk[ID_A] = ["pu"];
     const { penawaran } = await baca(await panggil(ID_A, SESI_A));
-    assert.ok(!penawaran?.panel.some((i) => i.paket?.id === "pu"));
+    assert.deepEqual(ids(penawaran?.rekomendasiPaket), ["all"], "pu dimiliki, pm tidak mencakup Penalaran Umum");
+    assert.deepEqual(penawaran?.paket, []);
+  });
+
+  it("subtes yang sudah dibeli tidak ditawarkan; beralih ke subtes lain", async () => {
+    aksesPerSiswa[ID_A] = [akses("subtes", SUB_PU)];
+    const { penawaran } = await baca(await panggil(ID_A, SESI_A));
+    assert.deepEqual(ids(penawaran?.rekomendasiPaket), ["all"]);
+    assert.deepEqual(ids(penawaran?.paket), ["pm"]);
+  });
+
+  it("kelas yang sudah diikuti tidak ditawarkan", async () => {
+    db.enrollments.push({ user_id: ID_A, kelas_id: "k1" });
+    const { penawaran } = await baca(await panggil(ID_A, SESI_A));
+    assert.ok(![penawaran?.rekomendasiKelas?.id, ...ids(penawaran?.kelas)].includes("k1"));
+    assert.equal(penawaran?.rekomendasiKelas?.id, "k2");
   });
 
   it("admin: melihat paket walau penjualan mati", async () => {
     siapkan(false);
     const p = await titik.muatPenawaranHasil(kuki(ID_ADMIN, "admin").cookies, { tipe: "anon", id: "anon-1" }, { sesiId: SESI_A, subtes: { id: SUB_PU, nama: "Penalaran Umum" }, benar: 2, total: 5 });
-    assert.ok(p);
-    assert.equal(p.tampilPaket, true);
-    assert.ok(p.panel.some((i) => i.jenis === "paket"));
+    assert.ok(p && p.rekomendasiPaket.length > 0);
+  });
+
+  it("hasil Assessment: saklar/admin, subtes terlemah dari skor, kepemilikan", async () => {
+    const siswaA = { userId: ID_A, role: "student" as const };
+    assert.deepEqual(ids((await titik.muatLatihanAssessment(null, [])).paket), ["pm", "pu", "all"]);
+    const skor = [{ subtes: "Penalaran Umum", skor: 300 }, { subtes: "Penalaran Matematika", skor: 700 }];
+    const hasil = await titik.muatLatihanAssessment(siswaA, skor);
+    assert.deepEqual([hasil.subtesTerlemah, ids(hasil.paket)], ["Penalaran Umum", ["pu", "all"]]);
+    aksesPerSiswa[ID_A] = [akses("subtes", SUB_PU)];
+    assert.deepEqual(ids((await titik.muatLatihanAssessment(siswaA, skor)).paket), ["pm", "all"]);
+    aksesPerSiswa[ID_A] = [akses("semua", null)];
+    assert.deepEqual((await titik.muatLatihanAssessment(siswaA, skor)).paket, []);
+    siapkan(false);
+    assert.deepEqual((await titik.muatLatihanAssessment(siswaA, skor)).paket, []);
+    assert.deepEqual((await titik.muatLatihanAssessment(null, skor)).paket, []);
+    assert.ok((await titik.muatLatihanAssessment({ userId: ID_ADMIN, role: "admin" }, [])).paket.length > 0);
+  });
+
+  it("rekomendasi kelas Assessment: maksimal 5, tanpa kelas yang diikuti pengunjung, tak bergantung saklar", async () => {
+    siapkan(false);
+    const { muatKelasRekomendasi } = await import("@/lib/assessment/kelasRekomendasi");
+    assert.equal((await muatKelasRekomendasi(null, null)).kelasRekomendasi.length, 5);
+    db.enrollments.push({ user_id: ID_A, kelas_id: "k1" });
+    const r = await muatKelasRekomendasi(null, { userId: ID_A });
+    assert.deepEqual(r.kelasRekomendasi.map((k) => k.id), ["k2", "k3", "k4", "k5", "k6"]);
+    assert.match(r.kelasRekomendasi[0].hargaMulai, /100\.000/);
+  });
+
+  it("hasil Assessment: pembayaran menunggu tetap tampil berlabel (walau pendaftaran ditutup); yang lunas tidak", async () => {
+    const { muatKelasRekomendasi } = await import("@/lib/assessment/kelasRekomendasi");
+    db.kelas[0].pendaftaran_ditutup = true;
+    db.enrollments.push(
+      { user_id: ID_A, kelas_id: "k1", status_pembayaran: "menunggu" },
+      { user_id: ID_A, kelas_id: "k2", status_pembayaran: "lunas" },
+      { user_id: ID_A, kelas_id: "k3", status_pembayaran: "lunas" },
+      { user_id: ID_A, kelas_id: "k3", status_pembayaran: "menunggu" },
+    );
+    const r = (await muatKelasRekomendasi(null, { userId: ID_A })).kelasRekomendasi;
+    assert.deepEqual(r.map((k) => [k.id, k.status]), [
+      ["k1", "Menunggu pembayaran"], ["k4", undefined], ["k5", undefined], ["k6", undefined],
+    ]);
+    assert.ok(!(await muatKelasRekomendasi(null, null)).kelasRekomendasi.some((k) => k.status || k.id === "k1"));
   });
 
   it("siswa mendapat penawaran; tamu (tanpa sesi) tidak", async () => {
@@ -209,9 +262,8 @@ describe("galat baca: ajakan paket disembunyikan, kelas tetap tampil", () => {
       galatRpc.add(nama);
       const { penawaran } = await baca(await panggil(ID_A, SESI_A));
       assert.ok(penawaran, "kelas tetap menghasilkan penawaran");
-      assert.equal(penawaran.tampilPaket, false);
-      assert.deepEqual(penawaran.rekomendasiPaket, []);
-      assert.ok(penawaran.panel.length > 0 && penawaran.panel.every((i) => i.jenis === "kelas"));
+      assert.deepEqual(penawaran.paket, []);
+      assert.ok(penawaran.kelas.length > 0);
     });
   }
 
@@ -219,8 +271,8 @@ describe("galat baca: ajakan paket disembunyikan, kelas tetap tampil", () => {
     fake.gagal.add("subtes");
     const { penawaran } = await baca(await panggil(ID_A, SESI_A));
     assert.ok(penawaran);
-    assert.equal(penawaran.tampilPaket, false);
-    assert.ok(penawaran.panel.every((i) => i.jenis === "kelas"));
+    assert.deepEqual(penawaran.paket, []);
+    assert.ok(penawaran.kelas.length > 0);
   });
 
   it("card dashboard: gagal baca akses = tersembunyi; punya akses berbayar = tersembunyi; bukan siswa = tersembunyi", async () => {
@@ -277,8 +329,8 @@ describe("cache singkat dan jumlah query", () => {
     milikProduk[ID_A] = ["all"];
     const a = await baca(await panggil(ID_A, SESI_A));
     const b = await baca(await panggil(ID_B, SESI_B));
-    assert.ok(!a.penawaran?.panel.some((i) => i.paket?.id === "all"), "A memiliki paket semua");
-    assert.ok(b.penawaran?.panel.some((i) => i.paket?.id === "all"), "B tidak ikut tersembunyi");
+    assert.ok(!a.penawaran?.paket.some((i) => i.id === "all"), "A memiliki paket semua");
+    assert.ok(b.penawaran?.paket.some((i) => i.id === "all"), "B tidak ikut tersembunyi");
   });
 
   it("route tidak memuat soal maupun kunci jawaban", async () => {

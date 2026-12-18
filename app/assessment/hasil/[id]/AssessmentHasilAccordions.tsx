@@ -6,6 +6,9 @@ import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import LencanaSegera from "@/components/ui/LencanaSegera";
 import { CtaDaftar, DaftarKelas } from "./CtaHasil";
+import LatihanLebihLengkap from "@/components/latihan/LatihanLebihLengkap";
+import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
+import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 
@@ -32,18 +35,6 @@ export interface RekomendasiJurusanGroup {
   keterangan: string;
 }
 
-export interface KelasRekomendasiData {
-  id: string;
-  nama: string;
-  /** Harga setelah diskon kelas (kalau ada). */
-  harga: number;
-  /** Detail publik, atau halaman kelas siswa kalau sudah dimiliki. */
-  href: string;
-  labelAksi: string;
-  /** "Sudah kamu ikuti" / "Menunggu pembayaran", null = belum punya. */
-  status: string | null;
-}
-
 export interface AssessmentHasilData {
   rataRataRapor: number | null;
   nilaiPrestasi: number | null;
@@ -53,7 +44,9 @@ export interface AssessmentHasilData {
   noteAi: string;
   hasilPrediksi: PilihanCardData[];
   rekomendasiJurusan: RekomendasiJurusanGroup[];
-  kelasRekomendasi: KelasRekomendasiData[];
+  /** "Latihan Lebih Lengkap"; kosong/tidak ada = tidak dirender. */
+  latihan?: LatihanLengkap;
+  kelasRekomendasi: KartuRekomendasi[];
   /** true = dipilih dari mapel tersulit; false = kelas umum persiapan PTN. */
   kelasPersonal: boolean;
   tryoutAksi: { href: string; label: string; segera?: boolean };
@@ -306,6 +299,12 @@ export default function AssessmentHasilAccordions({ data }: { data: AssessmentHa
           <p className="text-base text-[#7E7C7C] sm:text-lg">Belum ada saran untuk saat ini.</p>
         )}
       </AccordionSection>
+
+      {data.latihan && data.latihan.paket.length > 0 ? (
+        <AccordionTerbuka title="Latihan Lebih Lengkap">
+          <LatihanLebihLengkap {...data.latihan} tanpaJudul />
+        </AccordionTerbuka>
+      ) : null}
 
       <AccordionSection
         title="Rekomendasi Kelas"

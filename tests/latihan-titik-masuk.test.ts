@@ -12,13 +12,13 @@ import { describe, it } from "node:test";
 import { menuSidebar } from "@/components/dashboard/sidebarMenuConfig";
 import {
   bolehTampilPaket,
-  MAKS_CARD_PANEL,
+  MAKS_PAKET_LATIHAN,
+  pilihPaketLengkap,
   pilihRekomendasiPaket,
   produkSorot,
   punyaAksesBerbayar,
   subtesTerlemah,
   sudahTercakup,
-  susunPanel,
   tampilBarisPaketKartu,
   urutkanKelasRelevan,
   urutkanPaketRelevan,
@@ -58,7 +58,8 @@ const paket = (id: string, cakupan: PaketRingkas["cakupan"], isi: string[], harg
   dimiliki: false,
   ...lain,
 });
-const kelas = (id: string, subtes: string[] = []): KelasRingkas => ({ id, nama: `Kelas ${id}`, harga: 100000, subtes });
+const kelas = (id: string, subtes: string[] = []): KelasRingkas => ({ id, nama: `Kelas ${id}`, subtes });
+const kartu = (id: string) => ({ id, nama: `Kelas ${id}`, deskripsi: PU, hargaMulai: "Rp 100.000" });
 
 const PU = "Penalaran Umum";
 const PM = "Penalaran Matematika";
@@ -75,29 +76,6 @@ describe("aturan tampil paket", () => {
     assert.equal(bolehTampilPaket({ penjualanAktif: false, admin: false }), false);
     assert.equal(bolehTampilPaket({ penjualanAktif: true, admin: false }), true);
     assert.equal(bolehTampilPaket({ penjualanAktif: false, admin: true }), true);
-  });
-
-  it("bendera mati: panel hanya kelas (sampai 5), kelas tetap tampil; menyala: paket dulu lalu kelas", () => {
-    const daftarKelas = ["k1", "k2", "k3", "k4", "k5", "k6", "k7"].map((id) => kelas(id));
-    const mati = susunPanel({ paket: KATALOG, kelas: daftarKelas, subtes: PU, tampilPaket: false });
-    assert.equal(mati.length, MAKS_CARD_PANEL);
-    assert.ok(mati.every((i) => i.jenis === "kelas"));
-    const nyala = susunPanel({ paket: KATALOG, kelas: daftarKelas, subtes: PU, tampilPaket: true });
-    assert.equal(nyala.length, MAKS_CARD_PANEL);
-    assert.equal(nyala.filter((i) => i.jenis === "paket").length, 3);
-    assert.equal(nyala.filter((i) => i.jenis === "kelas").length, 2);
-    assert.deepEqual(nyala.map((i) => i.jenis), ["paket", "paket", "paket", "kelas", "kelas"], "paket di depan");
-  });
-
-  it("paket kurang dari 3: kelas mengisi sampai 5; tidak pernah lebih dari 5", () => {
-    const k = Array.from({ length: 9 }, (_, i) => kelas(`k${i}`));
-    const sedikit = susunPanel({ paket: [paket("pu", "subtes", [PU], 1)], kelas: k, subtes: PU, tampilPaket: true });
-    assert.equal(sedikit.length, 5);
-    assert.equal(sedikit.filter((i) => i.jenis === "paket").length, 1);
-    const banyak = susunPanel({ paket: Array.from({ length: 8 }, (_, i) => paket(`p${i}`, "semua", [], 1000 + i)), kelas: k, subtes: PU, tampilPaket: true });
-    assert.equal(banyak.length, 5);
-    assert.equal(banyak.filter((i) => i.jenis === "paket").length, 3);
-    assert.deepEqual(susunPanel({ paket: [], kelas: [], subtes: PU, tampilPaket: true }), []);
   });
 
   it("siswa pemilik akses tidak melihat card paket yang sudah tercakup", () => {
@@ -141,6 +119,13 @@ describe("urutan relevansi", () => {
     assert.deepEqual(urutkanKelasRelevan([kelas("a"), kelas("b")], null).map((k) => k.id), ["a", "b"]);
   });
 
+  it("latihan lebih lengkap: 1-3 paket relevan, satu tempat untuk paket semua subtes", () => {
+    assert.deepEqual(pilihPaketLengkap(KATALOG, PU).map((p) => p.id), ["pu-hots", "pu", "all"]);
+    assert.deepEqual(pilihPaketLengkap(KATALOG, null).map((p) => p.id), ["pu-hots", "pm", "all"]);
+    assert.ok(pilihPaketLengkap(KATALOG, PM).length <= MAKS_PAKET_LATIHAN);
+    assert.deepEqual(pilihPaketLengkap([paket("pm", "subtes", [PM], 1)], PU), []);
+  });
+
   it("rekomendasi: paket termurah yang mencakup, lalu yang paling hemat bila ada", () => {
     assert.deepEqual(pilihRekomendasiPaket(KATALOG, PU).map((p) => p.id), ["pu-hots", "all"]);
     assert.deepEqual(pilihRekomendasiPaket(KATALOG.filter((p) => p.tingkat === "reguler"), PU).map((p) => p.id), ["pu", "all"]);
@@ -158,48 +143,65 @@ describe("urutan relevansi", () => {
 
 const penawaran = (lain: Partial<PenawaranHasil> = {}): PenawaranHasil => ({
   subtesTerlemah: PU,
-  tampilPaket: true,
   rekomendasiPaket: [paket("pu", "subtes", [PU], 30000), paket("gab", "pilihan", [PU, PM], 45000, { hemat: 15000 })],
-  rekomendasiKelas: kelas("k1", [PU]),
-  panel: susunPanel({ paket: KATALOG, kelas: [kelas("k1", [PU]), kelas("k2"), kelas("k3")], subtes: PU, tampilPaket: true }),
+  rekomendasiKelas: kartu("k0"),
+  paket: [paket("pu", "subtes", [PU], 30000), paket("gab", "pilihan", [PU, PM], 45000, { hemat: 15000 })],
+  kelas: [kartu("k1"), kartu("k2")],
   ...lain,
 });
 const PENAWARAN = "./components/latihan/PenawaranLatihan.tsx";
 
 describe("tampilan penawaran di layar hasil", () => {
-  it("rekomendasi: subtes terlemah, harga, 'Hemat Rp X', tombol ke /latihan/paket, tanpa 'tak terbatas'", () => {
+  it("blok di bawah rekap: subtes terlemah, paket, satu kartu kelas baru, tombol", () => {
     const html = render(PENAWARAN, { penawaran: penawaran() }, "RekomendasiHasil");
-    assert.match(html, /Penalaran Umum paling perlu diasah/);
+    assert.match(html, /Lanjut perkuat subtes terlemahmu/);
+    assert.match(html, /Dari latihanmu, Penalaran Umum paling perlu diasah\./);
+    assert.match(html, /akses semua soal, tanpa kuota/);
+    assert.match(html, /<a[^>]*href="\/latihan\/paket\?produk=pu"[^>]*>Lihat Akses Penuh<\/a>/);
+    assert.match(html, /Mulai dari (<!-- -->)?Rp 100\.000/);
+    assert.match(html, /line-clamp-2/);
+    assert.match(html, /href="\/program\/kelas\/k0"[^>]*>Lihat kelas →/);
+    assert.match(html, /href="\/program"[^>]*>Lihat semua →/);
+    assert.doesNotMatch(html, /<img|tak terbatas|tanpa batas/i);
+  });
+
+  it("blok tanpa paket: kelas tetap ada, tanpa tautan latihan", () => {
+    const html = render(PENAWARAN, { penawaran: penawaran({ rekomendasiPaket: [] }) }, "RekomendasiHasil");
+    assert.doesNotMatch(html, /latihan\/paket|Hemat/);
+    assert.match(html, /href="\/program\/kelas\/k0"/);
+    assert.equal(html.match(/href="\/program"/g)?.length, 1, "satu tautan ke /program");
+    assert.match(html, /href="\/program"[^>]*>Lihat semua →/);
+    assert.match(html, />Lihat kelas →</);
+    assert.doesNotMatch(html, />Lihat kelas<\/a>/);
+  });
+
+  it("panel tanpa paket tersisa: section latihan tidak dirender, kelas tetap", () => {
+    const html = render(PENAWARAN, { penawaran: penawaran({ paket: [] }) }, "PanelPenawaran");
+    assert.doesNotMatch(html, /Latihan Lebih Lengkap|latihan\/paket/);
+    assert.match(html, /Lanjut Belajar/);
+  });
+
+  it("panel: latihan di atas kelas; paket dengan harga, tautan sorot, dan 'Lihat semua'", () => {
+    const html = render(PENAWARAN, { penawaran: penawaran() }, "PanelPenawaran");
+    assert.match(html, /lg:sticky lg:top-6/);
+    assert.ok(html.indexOf("Latihan Lebih Lengkap") >= 0 && html.indexOf("Latihan Lebih Lengkap") < html.indexOf("Lanjut Belajar"));
+    assert.match(html, /Buka semua soal per subtes, tanpa kuota\./);
+    assert.doesNotMatch(html, /paling perlu diasah/, "kalimatnya sudah ada di blok bawah rekap");
     assert.match(html, /Rp\s?30\.000/);
     assert.match(html, /Hemat Rp\s?15\.000/);
-    assert.match(html, /<a[^>]*href="\/latihan\/paket\?produk=pu"[^>]*>Lihat Akses Penuh<\/a>/, "tombol menuju paket yang direkomendasikan");
+    assert.match(html, /href="\/latihan\/paket\?produk=pu"/);
+    assert.match(html, /href="\/latihan\/paket"[^>]*>Lihat semua →/);
     assert.match(html, /href="\/program\/kelas\/k1"/);
-    assert.match(html, /akses semua soal, tanpa kuota/);
-    assert.doesNotMatch(html, /tak terbatas|tanpa batas/i);
+    assert.match(html, /href="\/program"[^>]*>Lihat semua →/);
+    assert.doesNotMatch(html, /tak terbatas|tanpa batas|berbayar/i);
   });
 
-  it("bendera mati: rekomendasi hanya kelas, tanpa tautan ke /latihan/paket", () => {
-    const html = render(PENAWARAN, { penawaran: penawaran({ tampilPaket: false, rekomendasiPaket: [] }) }, "RekomendasiHasil");
-    assert.doesNotMatch(html, /latihan\/paket|Paket Latihan|Hemat/);
-    assert.match(html, /href="\/program\/kelas\/k1"/);
-    assert.match(html, /href="\/program"/);
-  });
-
-  it("panel: judul, sticky di layar lebar, maksimal 5 card, dua tautan 'Lihat semua' bila paket tampil", () => {
-    const html = render(PENAWARAN, { penawaran: penawaran() }, "PanelPenawaran");
+  it("tanpa paket: hanya kelas, tanpa tautan latihan; tanpa keduanya: tidak dirender", () => {
+    const html = render(PENAWARAN, { penawaran: penawaran({ paket: [] }) }, "PanelPenawaran");
+    assert.doesNotMatch(html, /Latihan Lebih Lengkap|latihan\/paket/);
     assert.match(html, /Lanjut Belajar/);
-    assert.match(html, /lg:sticky lg:top-6/);
-    assert.equal(html.match(/<li /g)?.length, 5);
-    assert.match(html, /href="\/latihan\/paket"[^>]*>Lihat Akses Penuh/);
-    assert.match(html, /href="\/program"[^>]*>Lihat semua kelas/);
-  });
-
-  it("panel dengan bendera mati: hanya kelas, tanpa tautan latihan berbayar", () => {
-    const panel = susunPanel({ paket: KATALOG, kelas: ["a", "b", "c", "d", "e", "f"].map((id) => kelas(id)), subtes: PU, tampilPaket: false });
-    const html = render(PENAWARAN, { penawaran: penawaran({ tampilPaket: false, panel }) }, "PanelPenawaran");
-    assert.equal(html.match(/<li /g)?.length, 5);
-    assert.doesNotMatch(html, /latihan\/paket|Paket \w+<|Lihat Akses Penuh/);
-    assert.match(html, /Lihat semua kelas/);
+    assert.equal(render(PENAWARAN, { penawaran: penawaran({ paket: [], kelas: [] }) }, "PanelPenawaran"), "");
+    assert.equal(render(PENAWARAN, { penawaran: penawaran({ rekomendasiPaket: [], rekomendasiKelas: null }) }, "RekomendasiHasil"), "");
   });
 
   it("layar hasil: tanpa penawaran tidak ada panel; hasil lama tetap utuh", () => {
@@ -214,9 +216,10 @@ describe("tampilan penawaran di layar hasil", () => {
     assert.doesNotMatch(tanpa, /Lanjut Belajar|data-dua-kolom/);
     const dengan = render("./components/latihan/LatihanSesi.tsx", { ...props, penawaranAwal: penawaran() });
     assert.match(dengan, /data-dua-kolom/);
-    assert.match(dengan, /Lanjut Belajar/);
-    assert.match(dengan, /Lanjut perkuat subtes terlemahmu/);
-    assert.ok(dengan.indexOf("Latihan lagi") < dengan.indexOf("Lanjut Belajar"), "panel sesudah hasil (di bawah pada HP)");
+    assert.ok(dengan.indexOf("Latihan lagi") < dengan.indexOf("Latihan Lebih Lengkap"), "panel sesudah hasil (di bawah pada HP)");
+    const blok = dengan.indexOf("Lanjut perkuat subtes terlemahmu");
+    assert.ok(blok >= 0 && blok < dengan.indexOf("Latihan lagi"), "blok subtes terlemah di bawah rekap");
+    assert.equal(dengan.match(/href="\/program\/kelas\/k0"/g)?.length, 1, "kelas di blok tidak diulang di panel");
   });
 });
 

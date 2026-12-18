@@ -1,71 +1,26 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME, type SessionRole } from "@/lib/auth/session";
+import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getKelasSaya, getRekomendasiKelas, type KelasSayaItem } from "@/lib/siswa/getKelasSayaData";
-import { getKelasKatalog, type KelasCardPreview } from "@/lib/dashboard/getProgramData";
 import { getInfoBeasiswaEvent } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { formatDeadline } from "@/lib/shared/formatDeadline";
-import { hrefKelasJualan } from "@/lib/shared/kelasHref";
+import { kartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import PageTitle from "@/components/dashboard/PageTitle";
 import { ListCard } from "@/components/dashboard/DashboardOverview";
 import KelasSayaCard from "@/components/siswa/KelasSayaCard";
-import KelasCardFrame from "@/components/program/KelasCardFrame";
-import KelasCardMeta from "@/components/program/KelasCardMeta";
+import RekomendasiKelas from "@/components/program/RekomendasiKelas";
 
 /**
  * "Kelas Saya" — PRD Bagian 7.5 (Kelas Bimbingan). Kelas yang sudah lunas
  * dipisah "Sedang Berjalan"/"Selesai" berdasar Progress KEHADIRAN
  * (lib/shared/progresSesi.ts, sama dengan detail kelas), Rekomendasi Kelas
- * (mapel_tersulit + tingkat_kelas, fallback ke kelas katalog lain), lalu
- * "Event dan Beasiswa". Siswa yang belum punya kelas lunas melihat seluruh
- * kelas katalog sebagai pengganti dua section pertama.
+ * (maks 5, components/program/RekomendasiKelas.tsx), lalu "Event dan Beasiswa".
+ * Siswa yang belum punya kelas lunas melihat rekomendasi itu sebagai ajakan.
  */
 
 const MAX_EVENT_BEASISWA = 6;
-
-/** Card jualan — REUSE persis komponen /program (KelasCardFrame +
- * KelasCardMeta, tombol daftar pakai pola stretched-link, bukan tombol di
- * dalam Link). `compact` = grid 2 kolom di mobile seperti /program. Kelas di
- * sini BELUM dibeli, jadi klik card → detail jualan (/program/kelas/[id]),
- * bukan halaman kelas siswa. */
-function KelasJualGrid({
-  items,
-  sessionRole,
-  compact = false,
-}: {
-  items: KelasCardPreview[];
-  sessionRole: SessionRole;
-  compact?: boolean;
-}) {
-  return (
-    <div
-      className={
-        compact
-          ? "grid w-full grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
-          : "grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3"
-      }
-    >
-      {items.map((item, idx) => (
-        <KelasCardFrame
-          key={item.id}
-          href={hrefKelasJualan(item.id)}
-          namaKelas={item.nama}
-          index={idx}
-          diskonAktif={item.diskonAktif}
-          kapasitasInfo={item.kapasitasInfo}
-          programKategori={item.programKategori}
-          tingkatKelas={item.tingkatKelas}
-          subtesNama={item.subtesNama}
-          compact={compact}
-        >
-          <KelasCardMeta item={item} sessionRole={sessionRole} compact={compact} />
-        </KelasCardFrame>
-      ))}
-    </div>
-  );
-}
 
 function KelasSayaGroup({ judul, items, indexOffset }: { judul: string; items: KelasSayaItem[]; indexOffset: number }) {
   if (items.length === 0) return null;
@@ -110,11 +65,10 @@ export default async function KelasSayaPage({
   ]);
 
   const punyaKelas = kelasSaya.length > 0;
-  // Belum punya kelas lunas: tawarkan SELURUH kelas katalog. Sudah punya:
-  // Rekomendasi (mapel tersulit + tingkat kelas, fallback kelas katalog lain).
-  const kelasTawaran = punyaKelas
-    ? await getRekomendasiKelas(session.userId, (user?.tingkat_kelas as string | null) ?? null)
-    : await getKelasKatalog();
+  // Kelas yang belum diikuti: mapel tersulit + tingkat kelas, fallback kelas katalog lain.
+  const kelasTawaran = kartuRekomendasi(
+    await getRekomendasiKelas(session.userId, (user?.tingkat_kelas as string | null) ?? null),
+  );
 
   const kelasBerjalan = kelasSaya.filter((kelas) => !kelas.selesai);
   const kelasSelesai = kelasSaya.filter((kelas) => kelas.selesai);
@@ -141,7 +95,7 @@ export default async function KelasSayaPage({
               <p className="rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-6 text-center text-base text-[#7E7C7C]">
                 Kamu belum ikut kelas apa pun nih. Yuk telusuri kelas yang cocok untukmu dibawah ini
               </p>
-              <KelasJualGrid items={kelasTawaran} sessionRole={session.role} compact />
+              <RekomendasiKelas kelas={kelasTawaran} />
             </>
           )}
         </section>
@@ -151,10 +105,7 @@ export default async function KelasSayaPage({
             <h2 className="text-xl font-semibold tracking-[-0.02em] text-black sm:text-2xl">
               Rekomendasi Kelas
             </h2>
-            {/* Kelas di sini BELUM dibeli — treatment jualan lengkap tetap
-                relevan, makanya reuse persis komponen yang sama dengan
-                /program (variant "jual" default di KelasCardVisual). */}
-            <KelasJualGrid items={kelasTawaran} sessionRole={session.role} />
+            <RekomendasiKelas kelas={kelasTawaran} />
           </section>
         ) : null}
 
