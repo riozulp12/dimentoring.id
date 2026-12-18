@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
+import { buttonClassName } from "@/components/ui/buttonClassName";
 import { TagihanMenungguItem } from "@/components/siswa/TagihanMenunggu";
 import type { TagihanMenunggu } from "@/lib/shared/tagihanMenunggu";
 import { HREF_KEBIJAKAN_PAKET_LATIHAN, HREF_KEBIJAKAN_REFUND } from "@/lib/shared/kebijakan";
@@ -75,6 +76,12 @@ function BarisPembayaran({ item, onTerkirim }: { item: PembayaranSiswaItem; onTe
         <p className="text-sm text-black" role="status">
           Refund: {teksStatusRefundSiswa(item.refund.status as StatusRefund, item.refund.alasanAdmin)}
         </p>
+      )}
+
+      {item.itemType === "paket_latihan" && item.status === "berhasil" && (
+        <Link href="/latihan-soal/subtes" className={buttonClassName({ size: "sm", className: "w-full sm:w-fit" })}>
+          Mulai latihan
+        </Link>
       )}
 
       {bolehAjukan && !buka && (

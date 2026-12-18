@@ -67,7 +67,7 @@ export default async function ProgramKategoriPage({
           </h1>
           <p className="max-w-[720px] text-base text-[#7E7C7C]">{PROGRAM_KATEGORI_TAGLINE[kategori]}</p>
           {kategori === "snbt" && isLatihanSiswaAktif() ? (
-            <Link href="/latihan" className="w-fit text-sm font-semibold text-primary hover:underline">
+            <Link href="/latihan/subtes" className="w-fit text-sm font-semibold text-primary hover:underline">
               Coba latihan soal SNBT &rarr;
             </Link>
           ) : null}

@@ -67,7 +67,7 @@ export default function PaymentStatusPaketLatihan({ orderId, awal }: { orderId: 
         <Mascot variant="Happy" alt="Pembayaran berhasil" className="h-32 w-auto" />
         <p className="text-lg font-medium text-black">Akses aktif</p>
         <p className="text-sm text-[#7E7C7C]">Pembayaran untuk {nama} sudah kami terima. Selamat berlatih!</p>
-        <Link href="/latihan" className={buttonClassName({ size: "md" })}>
+        <Link href="/latihan/subtes" className={buttonClassName({ size: "md" })}>
           Mulai latihan
         </Link>
         <NomorPesanan orderId={orderId} />

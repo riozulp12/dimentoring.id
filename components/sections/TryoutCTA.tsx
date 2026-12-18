@@ -1,11 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import PilihanLatihan from "@/components/latihan/PilihanLatihan";
 import Button from "@/components/ui/Button";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import LencanaSegera from "@/components/ui/LencanaSegera";
 import { fiturTerbuka } from "@/lib/shared/fiturSegera";
-import { KUOTA_LATIHAN } from "@/lib/shared/latihan/kuota";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 /**
@@ -15,20 +13,11 @@ import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
  * app/tryout/page.tsx meneruskan ke /api/agensoal/sso-redirect (SSO); link di
  * sini tidak perlu diubah walau target akhirnya sudah pindah domain.
  *
- * Saklar Latihan Siswa nyala = dua kartu (latihan + try out); mati = section
+ * Saklar Latihan Siswa nyala = dua kartu biasa (latihan + try out); mati = section
  * Try Out saja, persis seperti sebelum ada latihan.
- *
- * Kartu latihan memuat dua pilihan (Coba Gratis, Akses Penuh). Kolom Akses Penuh hanya dirender bila `tawaran` ada:
- * diputuskan server (Penjualan aktif menyala dan ada paket dijual; lihat muatTawaranDaftar), jadi tidak ada di HTML saat mati.
  */
-export interface TawaranLanding {
-  /** Id paket termurah (tujuan ?produk=) dan harganya dari data. */
-  produkId: string;
-  hargaMulai: number;
-}
-
-export default function TryoutCTA({ tawaran = null, masuk = false }: { tawaran?: TawaranLanding | null; masuk?: boolean }) {
-  if (isLatihanSiswaAktif()) return <LatihanDanTryout tawaran={tawaran} masuk={masuk} />;
+export default function TryoutCTA() {
+  if (isLatihanSiswaAktif()) return <LatihanDanTryout />;
   return (
     <section className="flex w-full flex-col items-center gap-6 bg-[#F9FAFF] px-5 py-10 text-center sm:gap-8 sm:px-8 sm:py-12 md:px-12 lg:px-[120px] lg:py-16">
       <div className="flex w-[643px] max-w-full flex-col items-center gap-3 sm:gap-5">
@@ -58,13 +47,7 @@ function TombolTryout() {
   );
 }
 
-/** Tamu: daftar/login dulu lalu kembali ke paket terpilih; yang sudah login langsung ke sana. */
-const hrefAksesPenuh = (produkId: string, masuk: boolean): string => {
-  const tujuan = `/latihan/paket?produk=${produkId}`;
-  return masuk ? tujuan : `/daftar?returnTo=${encodeURIComponent(tujuan)}`;
-};
-
-function LatihanDanTryout({ tawaran, masuk }: { tawaran: TawaranLanding | null; masuk: boolean }) {
+function LatihanDanTryout() {
   return (
     <section className="flex w-full flex-col items-center gap-6 bg-[#F9FAFF] px-5 py-10 text-center sm:gap-8 sm:px-8 sm:py-12 md:px-12 lg:px-[120px] lg:py-16">
       <div className="flex w-[643px] max-w-full flex-col items-center gap-3 sm:gap-5">
@@ -76,26 +59,18 @@ function LatihanDanTryout({ tawaran, masuk }: { tawaran: TawaranLanding | null; 
         </p>
       </div>
 
-      <div
-        className={`grid w-full grid-cols-1 gap-4 sm:gap-6 ${
-          tawaran ? "max-w-[960px] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "max-w-[760px] sm:grid-cols-2"
-        }`}
-      >
-        {tawaran ? (
-          <KartuLatihanSnbt tawaran={tawaran} masuk={masuk} />
-        ) : (
-          <Kartu
-            judul="Latihan Soal SNBT"
-            gradasi="linear-gradient(135deg, #0D9488, #38BDF8)"
-            lencana={null}
-            teks="5 soal per latihan, langsung ada pembahasan. Pilih subtes yang kamu mau."
-            tombol={
-              <Link href="/latihan" className={buttonClassName({ size: "lg" })}>
-                Coba Latihan
-              </Link>
-            }
-          />
-        )}
+      <div className="grid w-full max-w-[760px] grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
+        <Kartu
+          judul="Latihan Soal SNBT"
+          gradasi="linear-gradient(135deg, #0D9488, #38BDF8)"
+          lencana={null}
+          teks="5 soal per latihan, langsung ada pembahasan. Pilih subtes yang kamu mau."
+          tombol={
+            <Link href="/latihan" className={buttonClassName({ size: "lg" })}>
+              Mulai Latihan
+            </Link>
+          }
+        />
         <Kartu
           judul="Try Out"
           gradasi="linear-gradient(135deg, #4F46E5, #7C3AED)"
@@ -105,29 +80,6 @@ function LatihanDanTryout({ tawaran, masuk }: { tawaran: TawaranLanding | null; 
         />
       </div>
     </section>
-  );
-}
-
-/** Kartu latihan dengan dua pilihan berdampingan. Bingkai dan banner sama dengan Kartu lain. */
-function KartuLatihanSnbt({ tawaran, masuk }: { tawaran: TawaranLanding; masuk: boolean }) {
-  return (
-    <article className="flex flex-col overflow-hidden rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white shadow-[1px_2px_4px_0px_rgba(0,0,0,0.1)]">
-      <div className="flex min-h-32 flex-col items-start justify-between gap-4 p-4 text-left" style={{ backgroundImage: "linear-gradient(135deg, #0D9488, #38BDF8)" }}>
-        <div className="min-h-5" />
-        <h3 className="text-xl font-bold text-white sm:text-2xl">Latihan Soal SNBT</h3>
-      </div>
-      <div className="flex flex-1 flex-col gap-4 p-4 pb-5">
-        <p className="text-left text-sm leading-[1.5] text-[#7E7C7C]">5 soal per latihan, langsung ada pembahasan. Pilih subtes yang kamu mau.</p>
-        <PilihanLatihan
-          batas={KUOTA_LATIHAN.TOTAL}
-          gratis={{
-            href: "/latihan",
-            catatan: masuk ? null : `${KUOTA_LATIHAN.ANON} latihan bisa dicoba tanpa akun`,
-          }}
-          akses={{ href: hrefAksesPenuh(tawaran.produkId, masuk), hargaMulai: tawaran.hargaMulai, denganKetentuan: true }}
-        />
-      </div>
-    </article>
   );
 }
 

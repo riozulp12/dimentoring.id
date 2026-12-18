@@ -22,7 +22,7 @@ const lembar = (s: SoalMuatan) => ({ tipe: s.tipe, redaksi: s.redaksi, konten: s
 export default function LatihanSesi({
   sesi,
   tautanKonsultasi,
-  hrefPilih = "/latihan",
+  hrefPilih = "/latihan/subtes",
   stokMenipis = false,
   penawaranAwal = null,
 }: {

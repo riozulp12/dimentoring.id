@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import AksesSaya from "@/components/latihan/AksesSaya";
 import { JARAK_HALAMAN_NAVBAR } from "@/components/latihan/jarakHalaman";
+import KelasCocok from "@/components/latihan/KelasCocok";
 import KatalogPaketView, { type PeranKatalog } from "@/components/latihan/KatalogPaket";
-import KategoriKelasGrid from "@/components/program/KategoriKelasGrid";
 import Footer from "@/components/sections/Footer";
 import BackLink from "@/components/ui/BackLink";
 import { buttonClassName } from "@/components/ui/buttonClassName";
@@ -11,9 +12,9 @@ import Navbar from "@/components/ui/Navbar";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
-import { getKelasByKategori } from "@/lib/dashboard/getProgramData";
 import { TAUTAN_WA } from "@/lib/email/layoutEmail";
 import { getKatalogPaket } from "@/lib/latihan/katalogPaket";
+import { muatAksesSaya, muatKelasCocok } from "@/lib/latihan/titikMasuk";
 import { getTagihanMenunggu } from "@/lib/payment/tagihanSiswa";
 import { produkSorot } from "@/lib/shared/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
@@ -30,13 +31,15 @@ const TAUTAN_MINAT = `${TAUTAN_WA}?text=${encodeURIComponent(
 export default async function LatihanPaketPage({ searchParams }: { searchParams: Promise<{ produk?: string | string[] }> }) {
   if (!isLatihanSiswaAktif()) notFound();
   const { produk } = await searchParams;
-  const session = await bacaSesi((await cookies()).get(SESSION_COOKIE_NAME)?.value);
-  const [navbarProps, kelas, katalog, tagihan] = await Promise.all([
+  const kuki = await cookies();
+  const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
+  const [navbarProps, cocok, katalog, tagihan, akses] = await Promise.all([
     getNavbarProps(session),
-    getKelasByKategori("snbt"),
+    muatKelasCocok(kuki),
     getKatalogPaket(session?.userId ?? null),
     // Per siswa, tidak lewat cache bersama. Galat baca = tanpa tagihan (kartu tampil seperti biasa).
     session && (session.role === "student" || session.role === "admin") ? getTagihanMenunggu(session.userId) : Promise.resolve(null),
+    session ? muatAksesSaya(session.userId) : Promise.resolve([]),
   ]);
   const peran: PeranKatalog = !session ? "tamu" : session.role === "student" ? "siswa" : session.role === "admin" ? "admin" : "lain";
   const adaPaket = katalog !== "gagal" && katalog.reguler.length + katalog.hots.length > 0;
@@ -48,14 +51,22 @@ export default async function LatihanPaketPage({ searchParams }: { searchParams:
       <Navbar {...navbarProps} />
       <main className={`mx-auto flex min-h-[60vh] w-full max-w-[1100px] flex-col gap-8 px-4 sm:px-6 ${JARAK_HALAMAN_NAVBAR}`}>
         <div className="flex flex-col">
-          <BackLink href="/latihan">Latihan Soal</BackLink>
+          <BackLink href={session?.role === "student" ? "/latihan-soal" : "/latihan"}>Latihan Soal</BackLink>
           <h1 className="text-2xl font-bold text-black">Lanjut belajar bareng Dimentoring</h1>
           <p className="text-base text-muted">Pilih akses penuh untuk membuka semua soal per subtes, tanpa kuota.</p>
         </div>
 
+        {akses === "gagal" ? (
+          <p role="alert" className="text-sm text-danger">
+            Gagal memuat aksesmu. Coba muat ulang halaman ini.
+          </p>
+        ) : (
+          <AksesSaya akses={akses} hrefSubtes={session?.role === "student" ? "/latihan-soal/subtes" : "/latihan/subtes"} />
+        )}
+
         {adaPaket ? (
           <KatalogPaketView katalog={katalog} peran={peran} sorot={sorot} tagihan={(tagihan ?? []).filter((t) => !t.kedaluwarsa)} />
-        ) : (
+        ) : akses !== "gagal" && akses.length > 0 ? null : (
           <section className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-5">
             <h2 className="text-lg font-semibold text-black">Akses Penuh Latihan Soal segera hadir</h2>
             <p className="text-sm text-black">Tertarik? Kirim pesan ke kami supaya kamu dikabari lebih dulu.</p>
@@ -70,16 +81,7 @@ export default async function LatihanPaketPage({ searchParams }: { searchParams:
           </section>
         )}
 
-        <section aria-labelledby="kelas-snbt" className="flex flex-col gap-4">
-          <h2 id="kelas-snbt" className="text-lg font-semibold text-black">
-            Kelas SNBT
-          </h2>
-          {kelas.length > 0 ? (
-            <KategoriKelasGrid items={kelas} sessionRole={session?.role ?? null} />
-          ) : (
-            <p className="text-sm text-muted">Belum ada kelas SNBT yang dibuka saat ini.</p>
-          )}
-        </section>
+        <KelasCocok {...cocok} sessionRole={session?.role ?? null} />
       </main>
       <Footer />
     </div>

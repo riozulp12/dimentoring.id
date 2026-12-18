@@ -17,6 +17,8 @@ import { teksBadgeKapasitas, type KapasitasKelas } from "@/lib/shared/kapasitasK
  *   disembunyikan, diganti progress bar materi di kotak bawah.
  * - "diampu" — Kelas Saya (Mentor, kelas yang diampu): semua elemen jualan
  *   disembunyikan, diganti badge jumlah siswa aktif di pojok kiri atas.
+ * - "menu" — kartu pilihan yang bukan kelas (langkah 1 Latihan Soal): hanya
+ *   judul dan `lencana` opsional.
  */
 
 // Satu-satunya pose maskot dengan topi wisuda + melambai yang tersedia di
@@ -78,7 +80,7 @@ export interface KelasCardVisualDiskon {
  * "diampu" — Kelas Saya (Mentor), kelas yang diampu (bukan dijual ke mentor
  * itu sendiri), diganti badge jumlah siswa aktif.
  */
-export type KelasCardVisualVariant = "jual" | "dimiliki" | "diampu";
+export type KelasCardVisualVariant = "jual" | "dimiliki" | "diampu" | "menu";
 
 export interface KelasCardVisualProps {
   namaKelas: string;
@@ -94,13 +96,15 @@ export interface KelasCardVisualProps {
   selesai?: boolean;
   /** Dipakai variant "diampu" saja — jumlah siswa enrollment lunas di kelas ini. */
   jumlahSiswaAktif?: number;
+  /** Dipakai variant "menu" saja — teks badge pojok kiri atas. */
+  lencana?: string;
   /** Diterima untuk kompatibilitas signature props (PRD 7.5) — TIDAK dipakai
    * di dalam banner ini (tagline lama sudah digantikan badge target kelas,
    * poin 8). Teks deskripsi penuh sekarang tampil di card content bawah
    * banner, lihat components/program/KelasCardMeta.tsx. */
   deskripsi?: string;
-  programKategori: string;
-  tingkatKelas: string;
+  programKategori?: string;
+  tingkatKelas?: string;
   subtesNama?: string | null;
   className?: string;
   /** "card" (default) — proporsi grid card seperti biasa (/program, Kelas
@@ -124,9 +128,10 @@ export default function KelasCardVisual({
   kapasitasInfo = null,
   selesai = false,
   jumlahSiswaAktif = 0,
-  programKategori,
-  tingkatKelas,
+  programKategori = "",
+  tingkatKelas = "",
   subtesNama,
+  lencana,
   className,
   size = "card",
   compact = false,
@@ -227,14 +232,14 @@ export default function KelasCardVisual({
           "tanpa prefix" berlaku di SEMUA ukuran termasuk mobile sampai
           di-override sm: — kebalikan urutan dari media query desktop-first
           di spek asli, tapi angka pxnya sama persis, tidak dihitung ulang). */}
-      {isJual && teksBadge ? (
+      {(isJual && teksBadge) || (variant === "menu" && lencana) ? (
         <span
           className={[
             "absolute top-2 left-2 z-20 rounded-full px-2 py-[3px] text-[10px] font-medium sm:top-3 sm:left-3 sm:px-3 sm:py-1 sm:text-xs",
             isPenuh ? "bg-[#6B7280] text-white" : "bg-[#FACC15] text-[#422006]",
           ].join(" ")}
         >
-          {teksBadge}
+          {variant === "menu" ? lencana : teksBadge}
         </span>
       ) : variant === "diampu" ? (
         <span className="absolute top-2 left-2 z-20 rounded-full bg-[#FACC15] px-2 py-[3px] text-[10px] font-medium text-[#422006] sm:top-3 sm:left-3 sm:px-3 sm:py-1 sm:text-xs">
@@ -264,11 +269,13 @@ export default function KelasCardVisual({
           lalu kotak CTA urgency (poin 5, 6, 8, 9). */}
       <div className={`absolute inset-x-0 bottom-0 z-10 flex flex-col ${contentGapClass} ${contentPaddingClass}`}>
         <div className={`flex flex-col ${titleBlockGapClass} ${isCompactCard ? "w-[78%]" : "w-[70%]"} sm:w-[64%]`}>
-          <span
-            className={`inline-flex w-fit items-center rounded-full bg-white/20 text-[9px] font-semibold text-white ring-1 ring-white/30 backdrop-blur-sm sm:text-[10px] ${badgePaddingClass}`}
-          >
-            {targetLabel}
-          </span>
+          {variant === "menu" ? null : (
+            <span
+              className={`inline-flex w-fit items-center rounded-full bg-white/20 text-[9px] font-semibold text-white ring-1 ring-white/30 backdrop-blur-sm sm:text-[10px] ${badgePaddingClass}`}
+            >
+              {targetLabel}
+            </span>
+          )}
           <p
             className={[
               "line-clamp-2 leading-[1.1] font-extrabold tracking-tight text-white uppercase drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)] sm:text-xl lg:text-2xl",
@@ -277,11 +284,13 @@ export default function KelasCardVisual({
           >
             {namaDisplay}
           </p>
-          <span
-            className={`inline-flex w-fit items-center rounded-full bg-[#EDE9FE] text-[9px] font-bold tracking-wide text-[#6D28D9] sm:text-[10px] ${badgePaddingClass}`}
-          >
-            {intensifLabel}
-          </span>
+          {variant === "menu" ? null : (
+            <span
+              className={`inline-flex w-fit items-center rounded-full bg-[#EDE9FE] text-[9px] font-bold tracking-wide text-[#6D28D9] sm:text-[10px] ${badgePaddingClass}`}
+            >
+              {intensifLabel}
+            </span>
+          )}
         </div>
 
         {/* Kotak bawah — tergantung variant: "jual" = CTA urgency (SELALU

@@ -8,7 +8,7 @@ import { buttonClassName } from "@/components/ui/buttonClassName";
 import { KUOTA_LATIHAN } from "@/lib/shared/latihan/kuota";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-/** Ajakan masuk saat jatah anonim habis. Sesudah masuk kembali ke /latihan (klaim terjadi di sana). */
+/** Ajakan masuk saat jatah anonim habis. Sesudah masuk kembali ke /latihan/subtes (klaim terjadi di sana). */
 export default function KartuMasuk({ adaJawaban }: { adaJawaban: boolean }) {
   // Tanpa client ID, tombol Google hanya akan menampilkan galat teknis: tawarkan email saja.
   const adaGoogle = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
@@ -22,7 +22,7 @@ export default function KartuMasuk({ adaJawaban }: { adaJawaban: boolean }) {
       supabase: getSupabaseBrowserClient(),
       idToken,
       // Akun baru mengisi profil dulu; tujuan ini dititipkan sampai selesai.
-      returnTo: "/latihan",
+      returnTo: "/latihan/subtes",
     });
     if (!r.success || !r.redirectTo) {
       setGalat(r.error ?? "Gagal masuk dengan Google. Coba lagi, ya.");
@@ -30,7 +30,7 @@ export default function KartuMasuk({ adaJawaban }: { adaJawaban: boolean }) {
       return;
     }
     // Muat penuh supaya server membaca akun yang baru masuk.
-    window.location.assign(r.role === "student" ? "/latihan" : r.redirectTo);
+    window.location.assign(r.role === "student" ? "/latihan/subtes" : r.redirectTo);
   }
 
   return (
@@ -50,7 +50,7 @@ export default function KartuMasuk({ adaJawaban }: { adaJawaban: boolean }) {
         {galat}
       </p>
       <Link
-        href="/login?returnTo=%2Flatihan"
+        href="/login?returnTo=%2Flatihan%2Fsubtes"
         className={
           adaGoogle
             ? "w-fit py-1 text-sm font-medium text-primary hover:underline"
