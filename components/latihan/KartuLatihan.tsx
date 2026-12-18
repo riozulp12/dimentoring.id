@@ -6,27 +6,29 @@ import type { TagihanMenunggu } from "@/lib/shared/tagihanMenunggu";
 
 /**
  * Kartu Latihan Soal di Dashboard Siswa. Hanya jatah & hitungan, tanpa isi soal.
- * `tawarkan` (diputuskan server: penjualan aktif atau admin, siswa belum punya akses penuh): kartu ini jadi satu-satunya pintu
- * ke halaman /latihan, tempat siswa membandingkan latihan gratis dan Akses Penuh.
+ * `tawarkan` (diputuskan server: penjualan aktif atau admin, siswa belum punya akses penuh): tombol menuju langkah 1
+ * (/latihan-soal), tempat siswa membandingkan Coba Gratis dan Akses Penuh.
  */
 export default function KartuLatihan({
   kuota,
   berjalan,
   tawarkan = false,
   tagihanMenunggu = [],
+  aksesAktif = [],
 }: DataKartuLatihan & {
   tawarkan?: boolean;
   tagihanMenunggu?: TagihanMenunggu[];
+  /** Nama akses latihan yang sedang berlaku (termasuk bonus kelas). */
+  aksesAktif?: string[];
 }) {
   const tujuan = berjalan
     ? { href: `/latihan/${berjalan.sesiId}`, teks: "Lanjutkan" }
     : tawarkan
-      ? {
-          href: "/latihan",
-          teks: kuota.sisa > 0 ? "Mulai Latihan" : "Lihat Pilihan Lanjut",
-        }
-      : kuota.sisa > 0
+      ? kuota.sisa > 0
         ? { href: "/latihan-soal", teks: "Mulai Latihan" }
+        : { href: "/latihan/paket", teks: "Lihat Pilihan Lanjut" }
+      : kuota.sisa > 0 || aksesAktif.length > 0
+        ? { href: "/latihan-soal/subtes", teks: "Mulai Latihan" }
         : { href: "/latihan/paket", teks: "Lihat Pilihan Lanjut" };
   const keterangan = berjalan
     ? `Latihanmu belum selesai: ${berjalan.subtes.nama}, ${berjalan.dijawab} dari ${berjalan.jumlahSoal} dijawab`
@@ -49,12 +51,26 @@ export default function KartuLatihan({
           </h3>
           {tawarkan ? (
             <p className="text-sm text-muted">
-              Mulai gratis, atau buka semua soal
+              <Link href="/latihan-soal/subtes" className="underline">
+                Mulai gratis
+              </Link>
+              , atau{" "}
+              <Link href="/latihan/paket" className="underline">
+                buka semua soal
+              </Link>
             </p>
           ) : null}
           <p className="text-base font-medium text-primary">{`Sisa ${kuota.sisa} dari ${kuota.batas} latihan`}</p>
           {keterangan ? (
             <p className="text-sm text-muted">{keterangan}</p>
+          ) : null}
+          {aksesAktif.length > 0 ? (
+            <p className="text-sm text-black">
+              {`Akses aktif: ${aksesAktif.join(", ")} · `}
+              <Link href="/latihan/paket" className="font-semibold text-primary underline">
+                Lihat paket
+              </Link>
+            </p>
           ) : null}
         </div>
         <Link

@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import KartuBatasAkun from "@/components/latihan/KartuBatasAkun";
 import BannerVerifikasi from "@/components/latihan/BannerVerifikasi";
+import { ChipKuota, LatihanBerjalan, useKlaim } from "@/components/latihan/Bersama";
 import Turnstile from "@/components/auth/Turnstile";
 import KartuMasuk from "@/components/latihan/KartuMasuk";
-import PilihanLatihan from "@/components/latihan/PilihanLatihan";
-import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SisaKuota } from "@/lib/latihan/server";
 import {
   buatAlurLatihan,
   kondisiKartu,
   labelAkses,
+  semuaSubtesTerbuka,
   teksBonus,
   type AksesKartu,
   type KondisiKartu,
@@ -21,7 +21,7 @@ import {
   type SubtesPilihan,
 } from "@/lib/shared/latihan/klien";
 import { SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
-import { tampilBarisPaketKartu, tampilKolomAksesPenuh, teksSisaGratis } from "@/lib/shared/latihan/titikMasuk";
+import { tampilBarisPaketKartu, teksSisaGratis } from "@/lib/shared/latihan/titikMasuk";
 
 function labelKartu(kondisi: KondisiKartu, sisa: number): string {
   if (kondisi === "lanjutkan") return "Lanjutkan →";
@@ -46,7 +46,6 @@ export default function PilihSubtes({
   perluCaptcha,
   dashboard,
   tampilPaket = false,
-  hargaMulai = null,
 }: {
   subtes: SubtesPilihan[];
   kuota: SisaKuota;
@@ -61,13 +60,10 @@ export default function PilihSubtes({
   dashboard?: { subtesPernah: string[]; akses?: AksesKartu };
   /** Ajakan ke Paket Latihan boleh tampil (penjualan aktif atau admin); diputuskan server. */
   tampilPaket?: boolean;
-  /** Harga paket termurah dari data (rupiah); null = tidak ada paket yang dijual, kolom Akses Penuh tidak tampil. */
-  hargaMulai?: number | null;
 }) {
   const router = useRouter();
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
-  const [ditolakVerifikasi, setDitolakVerifikasi] = useState(false);
-  const [batasAkun, setBatasAkun] = useState<string | null>(null);
+  const { ditolakVerifikasi, setDitolakVerifikasi, batasAkun, setBatasAkun } = useKlaim(alur, perluKlaim);
   const [kosong, setKosong] = useState<{ id: string; teks: string; paket?: boolean } | null>(null);
   const [memuatId, setMemuatId] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
@@ -79,26 +75,11 @@ export default function PilihSubtes({
   const pakaiCaptcha = perluCaptcha && kunciSitus !== "";
   const kotakMasuk = useRef<HTMLDivElement>(null);
 
-  // Baru masuk: pindahkan latihan anonim ke akun, lalu minta server mengirim jatah & latihan terbaru.
-  useEffect(() => {
-    if (!perluKlaim) return;
-    let batal = false;
-    alur.klaim().then((hasil) => {
-      if (batal) return;
-      if (hasil === true) router.refresh();
-      else if (hasil.aksi === "batas_akun") setBatasAkun(hasil.teks);
-      else if (hasil.aksi === "verifikasi") setDitolakVerifikasi(true);
-    });
-    return () => {
-      batal = true;
-    };
-  }, [alur, perluKlaim, router]);
-
   const adaBerjalan = berjalan.length > 0;
   const akses = dashboard?.akses ?? {};
   const punyaAkses = Object.keys(akses).length > 0;
   /** Semua subtes yang bisa dikerjakan sudah terbuka: jatah gratis tidak relevan lagi. */
-  const semuaTerbuka = punyaAkses && subtes.every((s) => !s.tersedia || akses[s.id]);
+  const semuaTerbuka = semuaSubtesTerbuka(subtes, akses);
   const tampilMasuk = !siswa && !adaBerjalan && (mintaMasuk || kuota.sisa === 0);
 
   useEffect(() => {
@@ -125,28 +106,8 @@ export default function PilihSubtes({
     setMemuatId(null);
   }
 
-  const sisaJatah = semuaTerbuka ? null : (
-      <p className="w-fit rounded-full bg-primary-soft px-4 py-2 text-sm font-semibold text-primary" aria-live="polite">
-        {`Sisa ${kuota.sisa} dari ${kuota.batas} latihan${adaBerjalan ? `, ${berjalan.length} sedang berjalan` : ""}`}
-      </p>
-  );
-  const latihanBerjalan = (
-    <>
-      {berjalan.map((s) => (
-        <section
-          key={s.sesiId}
-          className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-        >
-          <p className="text-sm font-medium text-black">
-            {`Latihanmu belum selesai: ${s.subtes.nama}, ${s.dijawab} dari ${s.jumlahSoal} soal dijawab`}
-          </p>
-          <Link href={`/latihan/${s.sesiId}`} className={buttonClassName({ size: "lg", className: "w-full shrink-0 sm:w-auto" })}>
-            Lanjutkan
-          </Link>
-        </section>
-      ))}
-    </>
-  );
+  const sisaJatah = semuaTerbuka ? null : <ChipKuota sisa={kuota.sisa} batas={kuota.batas} berjalan={berjalan.length} />;
+  const latihanBerjalan = <LatihanBerjalan berjalan={berjalan} />;
   const pemberitahuan = (
     <>
       <div ref={kotakMasuk} tabIndex={-1} className="outline-none empty:hidden">
@@ -202,7 +163,7 @@ export default function PilihSubtes({
           const susunan = dashboard ? "flex-col items-start justify-between" : "items-center justify-between";
           const nama = <span className={`text-base font-semibold ${belumAda ? "text-muted" : "text-black"}`}>{s.nama}</span>;
           return (
-            <li key={s.id} className="flex flex-col">
+            <li key={s.id} id={`subtes-${s.id}`} className="flex scroll-mt-24 flex-col">
               {kondisi === "bonus_habis" ? (
                 // Kuota bonus subtes ini habis dan tidak ada akses lain: tombol beli hanya bila penjualan dibuka.
                 <div className={`${KELAS_KARTU} ${susunan}`}>
@@ -279,29 +240,12 @@ export default function PilihSubtes({
     </>
   );
 
-  // "Pilih cara latihanmu": dua pilihan berdampingan. Hanya yang benar-benar beda di kode: jatah gratis (KUOTA_LATIHAN,
-  // SOAL_PER_LATIHAN) dan akses penuh tanpa kuota (pemegang akses tidak memakai jatah gratis; harga dari data paket).
-  const aksesPenuh = tampilKolomAksesPenuh({ tampilPaket, hargaMulai, semuaTerbuka });
-  const pilihCara = aksesPenuh ? (
-    <section aria-labelledby="pilih-cara" className="flex flex-col gap-3">
-      <h2 id="pilih-cara" className="text-lg font-semibold text-black">
-        Pilih cara latihanmu
-      </h2>
-      <PilihanLatihan
-        batas={kuota.batas}
-        gratis={{ href: "#daftar-subtes", habis: kuota.sisa <= 0 }}
-        akses={{ href: "/latihan/paket", hargaMulai: hargaMulai as number }}
-      />
-    </section>
-  ) : null;
-
   if (!dashboard) {
     return (
       <div className="flex flex-col gap-4">
         {sisaJatah}
         {latihanBerjalan}
         {pemberitahuan}
-        {pilihCara}
         {daftarSubtes}
       </div>
     );
@@ -309,7 +253,6 @@ export default function PilihSubtes({
   return (
     <div className="flex flex-col gap-8">
       {berjalan.length > 0 ? <div className="flex flex-col gap-3">{latihanBerjalan}</div> : null}
-      {pilihCara}
       <section aria-labelledby="pilih-subtes" className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 id="pilih-subtes" className="text-lg font-semibold text-black">

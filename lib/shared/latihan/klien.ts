@@ -194,6 +194,10 @@ export const teksBonus = (b: { sisa: number; kuota: number; aksesLain?: boolean 
       : "Kuota bonus subtes ini sudah terpakai"
     : `Bonus kelas: sisa ${b.sisa} dari ${b.kuota} soal`;
 
+/** Semua subtes yang bisa dikerjakan sudah terbuka lewat akses: jatah gratis tidak relevan lagi. */
+export const semuaSubtesTerbuka = (subtes: readonly SubtesPilihan[], akses: AksesKartu): boolean =>
+  Object.keys(akses).length > 0 && subtes.every((s) => !s.tersedia || akses[s.id]);
+
 export const labelAkses = (sampai: string | null, tanpaBatas = false): string =>
   tanpaBatas
     ? "Akses tanpa batas waktu"

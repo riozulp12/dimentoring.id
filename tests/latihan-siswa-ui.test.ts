@@ -68,6 +68,8 @@ describe("flag mati", () => {
       "app/latihan/page.tsx",
       "app/latihan/[sesiId]/page.tsx",
       "app/latihan/paket/page.tsx",
+      "app/latihan/subtes/page.tsx",
+      "app/(protected)/(siswa)/latihan-soal/subtes/page.tsx",
       "app/(protected)/(siswa)/latihan-soal/page.tsx",
       "app/(protected)/(siswa)/latihan-soal/[sesiId]/page.tsx",
     ]) {
@@ -309,7 +311,7 @@ describe("layar pilih subtes", () => {
   it("tanpa client ID Google: hanya masuk pakai email, tanpa teks galat", () => {
     const tanpa = render(KARTU_MASUK, { adaJawaban: false }, { NEXT_PUBLIC_GOOGLE_CLIENT_ID: "" });
     assert.doesNotMatch(tanpa, /belum dikonfigurasi|NEXT_PUBLIC|Atau masuk/);
-    assert.match(tanpa, /href="\/login\?returnTo=%2Flatihan"[^>]*>Masuk pakai email/);
+    assert.match(tanpa, /href="\/login\?returnTo=%2Flatihan%2Fsubtes"[^>]*>Masuk pakai email/);
     const dengan = render(KARTU_MASUK, { adaJawaban: false }, adaGoogle);
     assert.match(dengan, /Atau masuk pakai email/);
     assert.doesNotMatch(dengan, /belum dikonfigurasi/);
@@ -322,7 +324,7 @@ describe("layar pilih subtes", () => {
     const habis = render(PILIH, propsPilih(0));
     assert.match(habis, /Sisa 0 dari 1 latihan/);
     assert.match(habis, /Masuk dulu untuk lanjut latihan gratis/);
-    assert.match(habis, /href="\/login\?returnTo=%2Flatihan"/);
+    assert.match(habis, /href="\/login\?returnTo=%2Flatihan%2Fsubtes"/);
     assert.match(habis, /Penalaran Umum/, "sesi berjalan masih bisa dilanjutkan");
   });
 
@@ -367,7 +369,7 @@ describe("layar latihan", () => {
     assert.match(html, /2 dari 3/);
     for (const n of [1, 2, 3]) assert.match(html, new RegExp(`Pembahasan ${n}`));
     assert.match(html, /Jawaban yang benar/);
-    assert.match(html, /href="\/latihan"[^>]*>Latihan lagi/);
+    assert.match(html, /href="\/latihan\/subtes"[^>]*>Latihan lagi/);
     assert.match(html, /href="https:\/\/wa\.me\/1\?text=halo"/);
   });
 });
@@ -406,7 +408,7 @@ describe("section landing", () => {
     assert.doesNotMatch(html, />Gratis</, "kartu latihan tanpa lencana Gratis");
     assert.doesNotMatch(html, /Akses Penuh|berbayar|tak terbatas/i, "tanpa tawaran: tidak ada kolom Akses Penuh di HTML");
     assert.match(html, />Segera hadir</);
-    assert.match(html, /<a [^>]*href="\/latihan"[^>]*>Coba Latihan<\/a>/);
+    assert.match(html, /<a [^>]*href="\/latihan\/subtes"[^>]*>Coba Latihan<\/a>/);
     assert.ok(html.includes(TOMBOL_TRYOUT));
     assert.match(html, /grid-cols-1[^"]*sm:grid-cols-2/);
   });
@@ -434,7 +436,7 @@ describe("kartu latihan di dashboard", () => {
   it("tanpa latihan berjalan: Mulai Latihan, atau ke paket bila jatah habis", () => {
     const ada = kartu(4);
     assert.match(ada, />Sisa 4 dari 7 latihan</);
-    assert.match(ada, /href="\/latihan-soal"[^>]*>Mulai Latihan</);
+    assert.match(ada, /href="\/latihan-soal\/subtes"[^>]*>Mulai Latihan</);
     const habis = kartu(0);
     assert.match(habis, /Jatah latihan gratismu sudah habis/);
     assert.match(habis, /href="\/latihan\/paket"[^>]*>Lihat Pilihan Lanjut</);
@@ -443,7 +445,7 @@ describe("kartu latihan di dashboard", () => {
 
   it("dipasang hanya di Dashboard Siswa, dan hanya bila datanya ada", () => {
     const baca = (b: string) => readFileSync(b, "utf8");
-    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? \(\s*<KartuLatihan \{\.\.\.latihan\} tawarkan=\{kartuPaket\} tagihanMenunggu=\{tagihanMenunggu\} \/>\s*\) : \(\s*<KartuTagihanMandiri tagihan=\{tagihanMenunggu\} \/>\s*\)\}/);
+    assert.match(baca("components/dashboard/DashboardOverview.tsx"), /\{latihan \? \(\s*<KartuLatihan \{\.\.\.latihan\} tawarkan=\{kartuPaket\} tagihanMenunggu=\{tagihanMenunggu\} aksesAktif=\{aksesLatihan\} \/>\s*\) : \(\s*<KartuTagihanMandiri tagihan=\{tagihanMenunggu\} \/>\s*\)\}/);
     assert.match(baca("app/(protected)/dashboard/siswa/page.tsx"), /muatKartuLatihan\(cookieStore\)/);
     for (const b of [
       "components/dashboard/MentorDashboardOverview.tsx",
@@ -628,7 +630,7 @@ describe("latihan di dashboard", () => {
     assert.match(html, /href="\/latihan-soal\/riwayat\?hal=3"/);
     const kosong = render("./components/latihan/RiwayatLatihan.tsx", { item: [], halaman: 1, jumlahHalaman: 1 });
     assert.match(kosong, /Belum ada riwayat\. Kerjakan latihan pertamamu\./);
-    assert.match(kosong, /<a[^>]*href="\/latihan-soal"/);
+    assert.match(kosong, /<a[^>]*href="\/latihan-soal\/subtes"/);
   });
 
   it("layar lebar: dua kolom, panel menempel berlebar tetap; di bawah lg terlipat di atas soal", () => {

@@ -149,9 +149,8 @@ export function paketTermurah<T extends Pick<PaketRingkas, "id" | "nama" | "harg
   return [...sah].sort((a, b) => a.harga - b.harga || a.nama.localeCompare(b.nama, "id"))[0] ?? null;
 }
 
-/** Blok "Pilih cara latihanmu" di daftar subtes: kolom Akses Penuh hanya bila boleh ditawarkan, ada paket, dan belum semua subtes terbuka. */
-export const tampilKolomAksesPenuh = (a: { tampilPaket: boolean; hargaMulai: number | null; semuaTerbuka: boolean }): boolean =>
-  a.tampilPaket && a.hargaMulai !== null && !a.semuaTerbuka;
+/** Kartu Akses Penuh di langkah 1: boleh ditawarkan, atau sudah dibeli (akses yang dibeli tidak disembunyikan saklar). */
+export const tampilKartuAksesPenuh = (a: { bolehPaket: boolean; punyaAksesBeli: boolean }): boolean => a.bolehPaket || a.punyaAksesBeli;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

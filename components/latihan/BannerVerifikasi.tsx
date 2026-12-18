@@ -9,7 +9,7 @@ export default function BannerVerifikasi() {
       <p className="text-sm text-black">
         Kami kirim tautannya ke email akunmu. Sesudah diklik, muat ulang halaman ini. Cek juga folder spam.
       </p>
-      <KirimUlang lanjut="/latihan" label="Kirim email verifikasi" />
+      <KirimUlang lanjut="/latihan/subtes" label="Kirim email verifikasi" />
     </section>
   );
 }

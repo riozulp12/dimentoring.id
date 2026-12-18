@@ -229,72 +229,39 @@ describe("daftar Latihan Soal, dashboard, dan menu", () => {
   const PILIH = "./components/latihan/PilihSubtes.tsx";
 
   const blok = (lain: Record<string, unknown> = {}, akses: Record<string, unknown> = {}) =>
-    render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses }, tampilPaket: true, hargaMulai: 25000, ...lain });
+    render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses }, tampilPaket: true, ...lain });
 
-  it("bendera menyala: blok 'Pilih cara latihanmu' dua kolom, 'Mulai dari' dari data, baris kecil per kartu (kecuali pemilik akses)", () => {
+  it("daftar subtes (langkah 2): tanpa blok pilih cara; baris kecil 'Buka semua soal' ke paket kecuali pemilik akses", () => {
     const html = blok({}, { a: { sampai: null, tanpaBatas: true } });
-    assert.match(html, /Pilih cara latihanmu/);
-    assert.match(html, /Coba Gratis/);
-    assert.match(html, /7 latihan, 35 soal/);
-    assert.match(html, /<a[^>]*href="#daftar-subtes"[^>]*>Mulai latihan gratis</);
-    assert.match(html, /Akses Penuh/);
-    assert.match(html, /Paling lengkap/);
-    assert.match(html, /Semua soal per subtes, tanpa kuota/);
-    assert.match(html, /Mulai dari Rp\s?25\.000/);
-    assert.match(html, /<a[^>]*href="\/latihan\/paket"[^>]*>Lihat Akses Penuh</);
+    assert.doesNotMatch(html, /Pilih cara latihanmu|Coba Gratis|Akses Penuh/);
     assert.match(html, /id="daftar-subtes"/);
-    assert.ok(html.indexOf("Pilih cara latihanmu") < html.indexOf('id="daftar-subtes"'), "blok di atas daftar");
+    assert.match(html, /id="subtes-a"/);
     assert.equal(html.match(/3 latihan gratis tersisa/g)?.length, 1, "hanya subtes yang belum dimiliki");
-    assert.match(html, /3 latihan gratis tersisa · <a[^>]*>Buka semua soal<\/a>/);
+    assert.match(html, /3 latihan gratis tersisa · <a[^>]*href="\/latihan\/paket"[^>]*>Buka semua soal<\/a>/);
     assert.doesNotMatch(html, /Mau akses semua soal|tak terbatas|berbayar/i);
   });
 
-  it("'Mulai dari' mengikuti hargaMulai dari data, bukan angka tetap", () => {
-    assert.match(blok({ hargaMulai: 18500 }), /Mulai dari Rp\s?18\.500/);
-    assert.doesNotMatch(blok({ hargaMulai: 18500 }), /25\.000/);
-  });
-
-  it("jatah gratis habis: kolom kiri tanpa tombol mulai", () => {
-    const html = blok({ kuota: { terpakai: 7, batas: 7, sisa: 0 } });
-    assert.match(html, /Coba Gratis/);
-    assert.doesNotMatch(html, /Mulai latihan gratis/);
-  });
-
-  it("bendera mati, tanpa harga, atau halaman tamu: blok dan baris kecil tidak ada, halaman seperti semula", () => {
-    const sebelum = render(PILIH, { ...dasar, dashboard: { subtesPernah: [], akses: {} } });
-    assert.doesNotMatch(sebelum, /Pilih cara latihanmu|Akses Penuh|latihan gratis tersisa|Buka semua soal</);
-    for (const lain of [{ tampilPaket: false }, { hargaMulai: null }]) {
-      assert.doesNotMatch(blok(lain), /Pilih cara latihanmu|Akses Penuh|Mulai dari/, JSON.stringify(lain));
+  it("bendera mati atau halaman tamu: baris kecil tidak ada", () => {
+    for (const lain of [{ tampilPaket: false }, { dashboard: undefined }]) {
+      assert.doesNotMatch(blok(lain), /latihan gratis tersisa|Buka semua soal</, JSON.stringify(lain));
     }
-    const publik = render(PILIH, { ...dasar, tampilPaket: false });
-    assert.doesNotMatch(publik, /Pilih cara latihanmu|latihan gratis tersisa/);
   });
 
-  it("admin di halaman publik /latihan: blok tampil (tampilPaket dikirim server), baris kecil per kartu tidak", () => {
-    const html = render(PILIH, { ...dasar, siswa: false, tampilPaket: true, hargaMulai: 25000 });
-    assert.match(html, /Pilih cara latihanmu/);
-    assert.doesNotMatch(html, /latihan gratis tersisa/);
-  });
-
-  it("pemilik akses semua subtes: tidak ada ajakan sama sekali", () => {
-    const akses = { a: { sampai: null, tanpaBatas: true }, b: { sampai: null, tanpaBatas: true } };
-    const html = blok({}, akses);
-    assert.doesNotMatch(html, /Pilih cara latihanmu|Akses Penuh|latihan gratis tersisa/);
-  });
-
-  it("kartu Latihan di dashboard: satu pintu ke /latihan saat ditawarkan; tanpa tawaran tetap seperti semula", () => {
+  it("kartu Latihan di dashboard: langkah 1 saat ditawarkan, paket saat jatah habis; tanpa tawaran tetap seperti semula", () => {
     const KARTU = "./components/latihan/KartuLatihan.tsx";
     const props = { kuota: { terpakai: 3, batas: 7, sisa: 4 }, berjalan: null };
     const tawar = render(KARTU, { ...props, tawarkan: true });
     assert.match(tawar, />Latihan Soal SNBT</);
-    assert.match(tawar, /Mulai gratis, atau buka semua soal/);
-    assert.match(tawar, /href="\/latihan"[^>]*>Mulai Latihan</);
-    assert.doesNotMatch(tawar, /latihan\/paket|berbayar|Paket Latihan/i);
+    assert.match(tawar.replace(/<[^>]+>/g, ""), /Mulai gratis, atau buka semua soal/);
+    assert.match(tawar, /<a[^>]*href="\/latihan-soal\/subtes"[^>]*>Mulai gratis<\/a>/);
+    assert.match(tawar, /<a[^>]*href="\/latihan\/paket"[^>]*>buka semua soal<\/a>/);
+    assert.match(tawar, /href="\/latihan-soal"[^>]*>Mulai Latihan</);
+    assert.doesNotMatch(tawar, /berbayar|Paket Latihan/i);
     const habis = render(KARTU, { kuota: { terpakai: 7, batas: 7, sisa: 0 }, berjalan: null, tawarkan: true });
-    assert.match(habis, /href="\/latihan"[^>]*>Lihat Pilihan Lanjut</);
+    assert.match(habis, /href="\/latihan\/paket"[^>]*>Lihat Pilihan Lanjut</);
     const biasa = render(KARTU, props);
     assert.match(biasa, />Latihan Soal</);
-    assert.doesNotMatch(biasa, /Latihan Soal SNBT|buka semua soal|href="\/latihan"/);
+    assert.doesNotMatch(biasa, /Latihan Soal SNBT|buka semua soal|latihan\/paket|Akses aktif/);
     const baca = (b: string) => readFileSync(b, "utf8");
     assert.doesNotMatch(baca("components/dashboard/DashboardOverview.tsx"), /KartuPaketLatihan/, "card paket terpisah dihapus");
   });
@@ -312,6 +279,8 @@ describe("daftar Latihan Soal, dashboard, dan menu", () => {
       "components/latihan/PenawaranLatihan.tsx",
       "components/latihan/KartuLatihan.tsx",
       "components/latihan/LatihanSesi.tsx",
+      "components/latihan/LangkahSatu.tsx",
+      "components/latihan/AksesSaya.tsx",
       "app/latihan/page.tsx",
       "app/(protected)/(siswa)/latihan-soal/page.tsx",
       "app/latihan/paket/page.tsx",
@@ -334,8 +303,9 @@ describe("daftar Latihan Soal, dashboard, dan menu", () => {
 
   it("sumber: halaman daftar subtes memakai pemutus server yang sama", () => {
     const sumber = (p: string) => readFileSync(p, "utf8");
-    assert.match(sumber("app/(protected)/(siswa)/latihan-soal/page.tsx"), /muatTawaranDaftar\(session\.role\)/);
-    assert.match(sumber("app/latihan/page.tsx"), /session\?\.role === "admin" \? muatTawaranDaftar\("admin"\)/);
+    assert.match(sumber("app/(protected)/(siswa)/latihan-soal/page.tsx"), /muatKartuAksesPenuh\(session\)/);
+    assert.match(sumber("app/latihan/page.tsx"), /muatKartuAksesPenuh\(session\)/);
+    assert.match(sumber("app/(protected)/(siswa)/latihan-soal/subtes/page.tsx"), /muatTawaranDaftar\(session\.role\)/);
     assert.match(sumber("lib/latihan/titikMasuk.ts"), /bolehTampilPaket\(\{ penjualanAktif: await bacaPenjualanAktif\(\), admin: role === "admin" \}\)/);
     const rute = sumber("app/api/latihan/[sesiId]/penawaran/route.ts");
     assert.match(rute, /export async function GET/);
@@ -367,7 +337,7 @@ describe("landing page: section Latihan Soal SNBT", () => {
       const html = landing(props);
       assert.match(html, />Latihan Soal SNBT</);
       assert.doesNotMatch(html, /Akses Penuh|Paling lengkap|Mulai dari Rp|Ketentuan pengembalian dana|>Gratis</);
-      assert.match(html, /<a [^>]*href="\/latihan"[^>]*>Coba Latihan<\/a>/);
+      assert.match(html, /<a [^>]*href="\/latihan\/subtes"[^>]*>Coba Latihan<\/a>/);
       assert.equal((html.match(/<article/g) ?? []).length, 2);
       assert.match(html, /Mulai dari latihan soal gratis, lalu uji kesiapanmu lewat try out\./, "subjudul section tidak berubah");
     }

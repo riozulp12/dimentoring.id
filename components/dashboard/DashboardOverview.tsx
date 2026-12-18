@@ -82,6 +82,8 @@ export interface DashboardOverviewProps {
   kartuPaket?: boolean;
   /** Tagihan Paket Latihan menunggu yang masih berlaku, terbaru dulu, maksimal 4 (dibaca per siswa; lihat getTagihanBerlakuRingkas). */
   tagihanMenunggu?: TagihanMenunggu[];
+  /** Nama akses latihan yang sedang berlaku; baris di kartu Latihan Soal. */
+  aksesLatihan?: string[];
 }
 
 /** Sama dengan konvensi warna Keketatan di Hasil Assessment (PRD 7.4.3). */
@@ -236,6 +238,7 @@ export default function DashboardOverview({
   latihan,
   kartuPaket = false,
   tagihanMenunggu = [],
+  aksesLatihan = [],
 }: DashboardOverviewProps) {
   return (
     <div
@@ -296,7 +299,7 @@ export default function DashboardOverview({
       {hasilSnbt ? <KartuHasilSnbt {...hasilSnbt} /> : null}
 
       {latihan ? (
-        <KartuLatihan {...latihan} tawarkan={kartuPaket} tagihanMenunggu={tagihanMenunggu} />
+        <KartuLatihan {...latihan} tawarkan={kartuPaket} tagihanMenunggu={tagihanMenunggu} aksesAktif={aksesLatihan} />
       ) : (
         <KartuTagihanMandiri tagihan={tagihanMenunggu} />
       )}

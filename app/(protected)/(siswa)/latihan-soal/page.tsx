@@ -4,13 +4,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageTitle from "@/components/dashboard/PageTitle";
 import { RiwayatIcon } from "@/components/dashboard/sidebarIcons";
-import PilihSubtes from "@/components/latihan/PilihSubtes";
+import LangkahSatu from "@/components/latihan/LangkahSatu";
 import Terhalang from "@/components/latihan/Terhalang";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { muatAksesKartu, muatHalamanPilih } from "@/lib/latihan/halaman";
-import { muatTawaranDaftar } from "@/lib/latihan/titikMasuk";
+import { muatKartuAksesPenuh } from "@/lib/latihan/titikMasuk";
+import { semuaSubtesTerbuka } from "@/lib/shared/latihan/klien";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id" };
@@ -23,7 +24,7 @@ export default async function LatihanSoalPage() {
   const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   if (session.role !== "student") redirect("/latihan");
-  const [data, tawaran] = await Promise.all([muatHalamanPilih(kuki, kepala), muatTawaranDaftar(session.role)]);
+  const [data, kartuAkses] = await Promise.all([muatHalamanPilih(kuki, kepala), muatKartuAksesPenuh(session)]);
   const akses = data.status === "ok" ? await muatAksesKartu(kuki, data.subtes) : {};
 
   return (
@@ -38,18 +39,14 @@ export default async function LatihanSoalPage() {
           </Link>
         </div>
         {data.status === "ok" ? (
-          <PilihSubtes
-            subtes={data.subtes}
+          <LangkahSatu
             kuota={data.kuota}
-            siswa={data.siswa}
-            perluKlaim={data.perluKlaim}
             berjalan={data.berjalan}
-            adaJawaban={data.adaJawaban}
+            perluKlaim={data.perluKlaim}
             perluVerifikasi={data.perluVerifikasi}
-            perluCaptcha={data.perluCaptcha}
-            dashboard={{ subtesPernah: data.subtesPernah, akses }}
-            tampilPaket={tawaran.tampilPaket}
-            hargaMulai={tawaran.hargaMulai}
+            semuaTerbuka={semuaSubtesTerbuka(data.subtes, akses)}
+            akses={kartuAkses}
+            hrefGratis="/latihan-soal/subtes"
           />
         ) : (
           <Terhalang status={data.status} />

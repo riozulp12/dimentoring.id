@@ -1,7 +1,7 @@
 import type { KapasitasKelas } from "@/lib/shared/kapasitasKelas";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import KelasCardVisual from "@/components/ui/KelasCardVisual";
+import KelasCardVisual, { type KelasCardVisualVariant } from "@/components/ui/KelasCardVisual";
 import type { DiskonAktif } from "@/lib/dashboard/getProgramData";
 
 /**
@@ -17,12 +17,15 @@ export interface KelasCardFrameProps {
   namaKelas: string;
   index: number;
   /** Diskon kelas sendiri (ikut terlihat di harga) — satu-satunya pemicu ribbon & border merah. */
-  diskonAktif: DiskonAktif | null;
+  diskonAktif?: DiskonAktif | null;
   /** Hasil hitungKapasitasKelas (lib/shared/kapasitasKelas.ts) — badge Hampir habis / Penuh. */
-  kapasitasInfo: KapasitasKelas;
-  programKategori: string;
-  tingkatKelas: string;
-  subtesNama: string | null;
+  kapasitasInfo?: KapasitasKelas;
+  programKategori?: string;
+  tingkatKelas?: string;
+  subtesNama?: string | null;
+  /** "menu" = kartu pilihan yang bukan kelas (lihat KelasCardVisual). */
+  variant?: KelasCardVisualVariant;
+  lencana?: string;
   /** Card dirender 2 kolom di breakpoint mobile (grid /program & /program/
    * [kategori]) — padding card & tipografi banner dikecilkan HANYA di
    * breakpoint dasar (<640px). Mulai `sm:` semuanya kembali ke ukuran
@@ -43,6 +46,8 @@ export default function KelasCardFrame({
   programKategori,
   tingkatKelas,
   subtesNama,
+  variant,
+  lencana,
   compact = false,
   className,
   children,
@@ -79,6 +84,8 @@ export default function KelasCardFrame({
         tingkatKelas={tingkatKelas}
         subtesNama={subtesNama}
         compact={compact}
+        variant={variant}
+        lencana={lencana}
       />
 
       <div className={`flex min-w-0 flex-1 flex-col ${compact ? "gap-1 p-3 sm:gap-1.5 sm:p-4" : "gap-1.5 p-4"}`}>

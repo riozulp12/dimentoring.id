@@ -90,7 +90,7 @@ function LatihanDanTryout({ tawaran, masuk }: { tawaran: TawaranLanding | null; 
             lencana={null}
             teks="5 soal per latihan, langsung ada pembahasan. Pilih subtes yang kamu mau."
             tombol={
-              <Link href="/latihan" className={buttonClassName({ size: "lg" })}>
+              <Link href="/latihan/subtes" className={buttonClassName({ size: "lg" })}>
                 Coba Latihan
               </Link>
             }
@@ -121,7 +121,7 @@ function KartuLatihanSnbt({ tawaran, masuk }: { tawaran: TawaranLanding; masuk: 
         <PilihanLatihan
           batas={KUOTA_LATIHAN.TOTAL}
           gratis={{
-            href: "/latihan",
+            href: "/latihan/subtes",
             catatan: masuk ? null : `${KUOTA_LATIHAN.ANON} latihan bisa dicoba tanpa akun`,
           }}
           akses={{ href: hrefAksesPenuh(tawaran.produkId, masuk), hargaMulai: tawaran.hargaMulai, denganKetentuan: true }}

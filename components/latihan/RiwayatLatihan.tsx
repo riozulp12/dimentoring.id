@@ -17,7 +17,7 @@ export default function RiwayatLatihan({ item, halaman, jumlahHalaman }: Riwayat
     return (
       <div className="flex flex-col items-center gap-3 rounded-[16px] border border-line bg-white p-6 text-center">
         <p className="text-sm text-black">Belum ada riwayat. Kerjakan latihan pertamamu.</p>
-        <Link href="/latihan-soal" className={buttonClassName({ size: "lg" })}>
+        <Link href="/latihan-soal/subtes" className={buttonClassName({ size: "lg" })}>
           Mulai latihan
         </Link>
       </div>

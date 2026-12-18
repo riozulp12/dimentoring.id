@@ -6,7 +6,7 @@ import { formatRupiah } from "@/lib/shared/kelasDiskon";
 import { KUOTA_LATIHAN, SOAL_PER_LATIHAN } from "@/lib/shared/latihan/kuota";
 
 /**
- * Dua pilihan berdampingan: Coba Gratis dan Akses Penuh. Dipakai di daftar subtes (/latihan) dan di landing page.
+ * Dua pilihan berdampingan: Coba Gratis dan Akses Penuh. Dipakai di landing page.
  * Hanya perbedaan yang ada di kode: jatah gratis (KUOTA_LATIHAN, SOAL_PER_LATIHAN) dan akses semua soal tanpa kuota
  * (pemegang akses tidak memakai jatah gratis). Kolom Akses Penuh TIDAK dirender (bukan disembunyikan CSS) bila `akses` null.
  */
