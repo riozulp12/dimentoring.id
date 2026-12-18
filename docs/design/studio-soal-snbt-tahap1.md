@@ -59,7 +59,7 @@
 | Pengetahuan dan Pemahaman Umum | tps | Bahasa Indonesia | e29c4fec-… |
 | Pemahaman Bacaan dan Menulis | tps | Bahasa Indonesia | 814a9d37-… |
 | Pengetahuan Kuantitatif | tps | Matematika | fbd9822e-… |
-| Literasi dalam Bahasa Indonesia | literasi | Bahasa Indonesia | ac18ca92-… |
+| Literasi Ilmu Pengetahuan | literasi | Bahasa Indonesia | ac18ca92-… |
 | Literasi dalam Bahasa Inggris | literasi | Bahasa Inggris | d0e54ab5-… |
 | Penalaran Matematika | literasi | Matematika | 19a2e581-… |
 

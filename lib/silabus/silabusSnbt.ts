@@ -86,9 +86,9 @@ export const SILABUS_SNBT: Subtes[] = [
   },
   {
     kunci: "lbi",
-    nama: "Literasi dalam Bahasa Indonesia",
-    // "literasi dalam bahasa ..." = nama resmi di tabel subtes (db/seed_subtes.sql); alias lama tetap agar pencocokan tidak putus.
-    aliasNama: ["literasi bahasa indonesia", "lbi", "literasi dalam bahasa indonesia"],
+    nama: "Literasi Ilmu Pengetahuan",
+    // Alias = nama lama subtes ini (masa transisi) dan kode "lbi"; tetap agar pencocokan tidak putus.
+    aliasNama: ["literasi bahasa indonesia", "lbi", "literasi dalam bahasa indonesia", "literasi b. indonesia", "literasi indonesia"],
     kemampuanInti: "Menemukan, memahami, menilai, dan merefleksikan informasi dalam teks berbahasa Indonesia, dengan penekanan literasi sains.",
     tipeSoal: [
       b("Proses", "Menemukan informasi dalam teks", "Pindai kata kunci dari pertanyaan ke teks. Informasi yang ditanyakan langsung selalu bisa ditunjuk di teks."),

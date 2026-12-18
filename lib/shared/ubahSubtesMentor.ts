@@ -13,6 +13,8 @@
  *   kelas yang memuat subtes itu.
  */
 
+import { subtesNamaCandidates } from "./mapelSubtesOptions";
+
 export interface SubtesMaster {
   id: string;
   nama: string;
@@ -43,10 +45,12 @@ export function validasiDaftarSubtes(input: unknown, master: SubtesMaster[]): Ha
   const idPerNama = new Map(master.map((s) => [s.nama, s.id]));
   const ids: string[] = [];
   for (const n of nama) {
-    const id = idPerNama.get(n);
+    // Nama lama/baru sama-sama diterima (masa transisi ganti nama subtes).
+    const id = subtesNamaCandidates(n).map((c) => idPerNama.get(c)).find(Boolean);
     if (!id) return { ok: false, error: PESAN_SUBTES_TIDAK_DIKENAL, status: 400 };
     ids.push(id);
   }
+  if (new Set(ids).size !== ids.length) return { ok: false, error: PESAN_SUBTES_DUPLIKAT, status: 400 };
   return { ok: true, subtesIds: ids };
 }
 

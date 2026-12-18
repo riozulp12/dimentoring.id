@@ -16,6 +16,7 @@ import { parseAngka } from "./angka";
 import { POLA_KODE_GAMBAR, type GambarEntri } from "./gambar";
 import { validasiRumusSoal, validasiRumusStimulus } from "./rumus";
 import { normalisasiTeks, panjangTrim } from "./teks";
+import { subtesNamaCandidates } from "../mapelSubtesOptions";
 import { BATAS, LABEL_OPSI, TINGKAT_KESULITAN, isSubtesSnbt, type BlokStimulus } from "./tipe";
 import { validasiSoal, validasiStimulus, type ErrorValidasi } from "./validasi";
 
@@ -333,7 +334,9 @@ export function susunImpor(masukan: MasukanImpor): HasilImpor {
 
   for (const g of masukan.galatTambahan ?? []) tambah(g.berkas, g.baris, g.kolom, g.pesan, g.tingkat);
 
-  const petaSubtes = new Map(masukan.subtes.map((s) => [rapikanNama(s.nama), s]));
+  // Nama lama di berkas impor (atau di database, masa transisi) tetap kena subtes yang sama; nama persis menang.
+  const petaSubtes = new Map(masukan.subtes.flatMap((s) => subtesNamaCandidates(s.nama).map((n) => [rapikanNama(n), s] as const)));
+  for (const s of masukan.subtes) petaSubtes.set(rapikanNama(s.nama), s);
   const petaTopik = new Map(masukan.topik.map((t) => [`${t.subtes_id}|${rapikanNama(t.nama)}`, t]));
   const redaksiBank = new Set([...(masukan.redaksiAda ?? [])].map((r) => normalisasiTeks(r)));
 

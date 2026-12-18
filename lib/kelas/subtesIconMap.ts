@@ -31,7 +31,7 @@ const KEYWORD_RULES: { keywords: string[]; icon: SubtesIconKey }[] = [
   { keywords: ["fisika"], icon: "atom-2" },
   { keywords: ["kimia"], icon: "flask" },
   { keywords: ["biologi"], icon: "dna-2" },
-  { keywords: ["indonesia"], icon: "book-2" },
+  { keywords: ["indonesia", "literasi ilmu"], icon: "book-2" },
   { keywords: ["inggris"], icon: "language" },
   { keywords: ["ekonomi"], icon: "chart-line" },
   { keywords: ["geografi"], icon: "world" },

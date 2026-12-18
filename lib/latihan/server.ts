@@ -1,3 +1,4 @@
+import { namaSubtesResmi } from "@/lib/shared/mapelSubtesOptions";
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 // Dipakai apa adanya dari area admin: di sini hanya dipanggil sesudah kepemilikan sesi
@@ -128,7 +129,7 @@ const URUTAN_SUBTES = [
   "Pengetahuan dan Pemahaman Umum",
   "Pemahaman Bacaan dan Menulis",
   "Pengetahuan Kuantitatif",
-  "Literasi dalam Bahasa Indonesia",
+  "Literasi Ilmu Pengetahuan",
   "Literasi dalam Bahasa Inggris",
   "Penalaran Matematika",
 ];
@@ -150,7 +151,7 @@ export async function daftarSubtesLatihan(): Promise<SubtesPilihan[] | "gagal"> 
   );
   const rusak = contoh.find((r) => r.error);
   if (rusak) return gagal(rusak.error);
-  const urut = (nama: string) => (URUTAN_SUBTES.indexOf(nama) + 1 || URUTAN_SUBTES.length + 1);
+  const urut = (nama: string) => (URUTAN_SUBTES.indexOf(namaSubtesResmi(nama)) + 1 || URUTAN_SUBTES.length + 1);
   return subtes
     .map(({ id, nama }, i) => ({ id, nama, tersedia: (contoh[i].data?.length ?? 0) > 0 }))
     .sort((a, b) => urut(a.nama) - urut(b.nama) || a.nama.localeCompare(b.nama));

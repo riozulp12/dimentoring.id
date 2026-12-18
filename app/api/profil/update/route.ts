@@ -1,3 +1,4 @@
+import { subtesNamaCandidates } from "@/lib/shared/mapelSubtesOptions";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
@@ -49,14 +50,16 @@ function isValidWhatsapp(value: string): boolean {
 
 async function resolveSubtesIds(names: string[]): Promise<string[] | null> {
   if (names.length === 0) return [];
-  const { data, error } = await supabaseServer.from("subtes").select("id, nama").in("nama", names);
+  const { data, error } = await supabaseServer.from("subtes").select("id, nama").in("nama", names.flatMap(subtesNamaCandidates));
   if (error) {
     console.error("[profil/update] query subtes failed:", error);
     return null;
   }
   const rows = data ?? [];
-  if (rows.length !== names.length) return null; // salah satu nama tidak dikenali
-  return rows.map((row) => row.id as string);
+  // Nama lama/baru sama-sama diterima; nama yang persis sama dicoba lebih dulu.
+  const ids = names.map((n) => subtesNamaCandidates(n).map((c) => rows.find((r) => r.nama === c)).find(Boolean)?.id as string | undefined);
+  if (ids.some((id) => !id)) return null; // salah satu nama tidak dikenali
+  return [...new Set(ids as string[])];
 }
 
 export async function PATCH(request: NextRequest) {

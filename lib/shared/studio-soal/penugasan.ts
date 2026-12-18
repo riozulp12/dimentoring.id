@@ -9,6 +9,8 @@
  * RPC, dan perhitungan tampilan (peringatan < 2 mentor).
  */
 
+import { namaSubtesResmi } from "../mapelSubtesOptions";
+
 export const AKSI_PENUGASAN = ["tugaskan", "cabut"] as const;
 export type AksiPenugasan = (typeof AKSI_PENUGASAN)[number];
 
@@ -21,7 +23,7 @@ export const URUTAN_SUBTES_SNBT = [
   "Pengetahuan dan Pemahaman Umum",
   "Pemahaman Bacaan dan Menulis",
   "Pengetahuan Kuantitatif",
-  "Literasi dalam Bahasa Indonesia",
+  "Literasi Ilmu Pengetahuan",
   "Literasi dalam Bahasa Inggris",
   "Penalaran Matematika",
 ] as const;
@@ -123,7 +125,7 @@ export const PESAN_PERINGATAN: Record<Exclude<PeringatanSubtes, null>, string> =
 /** Urutkan subtes mengikuti URUTAN_SUBTES_SNBT; nama lain di belakang (abjad). */
 export function urutkanSubtes<T extends { nama: string }>(subtes: T[]): T[] {
   const posisi = (nama: string) => {
-    const i = (URUTAN_SUBTES_SNBT as readonly string[]).indexOf(nama);
+    const i = (URUTAN_SUBTES_SNBT as readonly string[]).indexOf(namaSubtesResmi(nama));
     return i === -1 ? URUTAN_SUBTES_SNBT.length : i;
   };
   return [...subtes].sort((a, b) => posisi(a.nama) - posisi(b.nama) || a.nama.localeCompare(b.nama, "id"));

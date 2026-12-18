@@ -70,7 +70,7 @@ describe("data silabus", () => {
     }
   });
   it("judul dua subtes literasi sama dengan nama resmi di tabel subtes; alias lama tetap cocok", () => {
-    assert.equal(SILABUS_SNBT.find((s) => s.kunci === "lbi")!.nama, "Literasi dalam Bahasa Indonesia");
+    assert.equal(SILABUS_SNBT.find((s) => s.kunci === "lbi")!.nama, "Literasi Ilmu Pengetahuan");
     assert.equal(SILABUS_SNBT.find((s) => s.kunci === "lbing")!.nama, "Literasi dalam Bahasa Inggris");
     assert.equal(cariSilabusSnbt("Literasi Bahasa Indonesia", "snbt")?.kunci, "lbi");
     assert.equal(cariSilabusSnbt("Literasi Bahasa Inggris", "snbt")?.kunci, "lbing");
@@ -151,8 +151,8 @@ describe("render PetaMateri", () => {
     assert.ok(html.includes("Cari aturannya dari 2-3 contoh dulu."));
     assert.ok(html.includes("Alur 10 sesi") && html.includes(ALUR_SESI));
   });
-  it("Literasi dalam Bahasa Indonesia merender dua kelompok Proses dan Konteks dengan hook per tipe", () => {
-    const html = render({ ...propsPu, subtesNama: ["Literasi dalam Bahasa Indonesia"], dalamKotakMateri: true }, NYALA);
+  it("Literasi Ilmu Pengetahuan merender dua kelompok Proses dan Konteks dengan hook per tipe", () => {
+    const html = render({ ...propsPu, subtesNama: ["Literasi Ilmu Pengetahuan"], dalamKotakMateri: true }, NYALA);
     assert.ok(html.indexOf(">Proses<") > 0 && html.indexOf(">Proses<") < html.indexOf(">Konteks<"));
     assert.ok(html.includes("Konteks sains (kimia, fisika, biologi)"));
     assert.ok(html.includes("Pindai kata kunci dari pertanyaan ke teks."));
