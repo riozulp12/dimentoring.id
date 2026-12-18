@@ -33,12 +33,22 @@ export interface LatihanLengkap {
   paket: PaketRingkas[];
 }
 
-/** Isi panel di layar hasil latihan; dihitung di server, dikirim apa adanya ke tampilan. */
-export interface PenawaranHasil extends LatihanLengkap {
+/**
+ * Isi penawaran di layar hasil latihan; dihitung di server, dikirim apa adanya ke tampilan.
+ * `subtesTerlemah`, `rekomendasiPaket`, `rekomendasiKelas` = blok di bawah rekap; `paket` dan `kelas` = panel.
+ */
+export interface PenawaranHasil {
+  /** Subtes dengan skor terendah (atau subtes latihan ini bila belum ada pembanding). */
+  subtesTerlemah: string | null;
+  rekomendasiPaket: PaketRingkas[];
+  rekomendasiKelas: KartuRekomendasi | null;
+  paket: PaketRingkas[];
+  /** Kelas lain untuk panel; tidak mengulang rekomendasiKelas. */
   kelas: KartuRekomendasi[];
 }
 
 export const MAKS_PAKET_LATIHAN = 3;
+export const MAKS_PAKET_REKOMENDASI = 2;
 
 /** Ajakan BELI paket hanya bila penjualan aktif, atau pengguna admin (untuk uji). Card kelas tidak memakai ini. */
 export const bolehTampilPaket = (k: { penjualanAktif: boolean; admin: boolean }): boolean => k.penjualanAktif || k.admin;
@@ -90,6 +100,18 @@ export function pilihPaketLengkap(paket: readonly PaketRingkas[], subtes: string
   const relevan = urutkanPaketRelevan(paket, subtes);
   const semua = relevan.filter((p) => p.cakupan === "semua").slice(0, 1);
   return [...relevan.filter((p) => p.cakupan !== "semua").slice(0, MAKS_PAKET_LATIHAN - semua.length), ...semua];
+}
+
+/**
+ * Kartu rekomendasi di rekap: paket termurah yang mencakup subtes, lalu paket gabungan/semua yang paling hemat
+ * (hanya bila benar-benar lebih hemat dari membeli satuan).
+ */
+export function pilihRekomendasiPaket(paket: readonly PaketRingkas[], subtes: string | null): PaketRingkas[] {
+  const relevan = urutkanPaketRelevan(paket, subtes);
+  const termurah = [...relevan].sort((a, b) => a.harga - b.harga || a.nama.localeCompare(b.nama, "id"))[0];
+  if (!termurah) return [];
+  const terhemat = relevan.filter((p) => p.id !== termurah.id && p.hemat > 0).sort((a, b) => b.hemat - a.hemat || a.harga - b.harga)[0];
+  return [termurah, ...(terhemat ? [terhemat] : [])].slice(0, MAKS_PAKET_REKOMENDASI);
 }
 
 /** Kelas yang memuat subtes itu dulu; sisanya mengikuti urutan katalog (sort stabil). */

@@ -14,6 +14,7 @@ import {
   bolehTampilPaket,
   MAKS_PAKET_LATIHAN,
   pilihPaketLengkap,
+  pilihRekomendasiPaket,
   produkSorot,
   punyaAksesBerbayar,
   subtesTerlemah,
@@ -125,6 +126,13 @@ describe("urutan relevansi", () => {
     assert.deepEqual(pilihPaketLengkap([paket("pm", "subtes", [PM], 1)], PU), []);
   });
 
+  it("rekomendasi: paket termurah yang mencakup, lalu yang paling hemat bila ada", () => {
+    assert.deepEqual(pilihRekomendasiPaket(KATALOG, PU).map((p) => p.id), ["pu-hots", "all"]);
+    assert.deepEqual(pilihRekomendasiPaket(KATALOG.filter((p) => p.tingkat === "reguler"), PU).map((p) => p.id), ["pu", "all"]);
+    assert.deepEqual(pilihRekomendasiPaket([paket("pu", "subtes", [PU], 1)], PU).map((p) => p.id), ["pu"]);
+    assert.deepEqual(pilihRekomendasiPaket([], PU), []);
+  });
+
   it("subtes terlemah: persentase benar terendah digabung per subtes", () => {
     assert.equal(subtesTerlemah([]), null);
     assert.equal(subtesTerlemah([{ subtesNama: PU, benar: 4, total: 5 }, { subtesNama: PM, benar: 1, total: 5 }]), PM);
@@ -135,6 +143,8 @@ describe("urutan relevansi", () => {
 
 const penawaran = (lain: Partial<PenawaranHasil> = {}): PenawaranHasil => ({
   subtesTerlemah: PU,
+  rekomendasiPaket: [paket("pu", "subtes", [PU], 30000), paket("gab", "pilihan", [PU, PM], 45000, { hemat: 15000 })],
+  rekomendasiKelas: kartu("k0"),
   paket: [paket("pu", "subtes", [PU], 30000), paket("gab", "pilihan", [PU, PM], 45000, { hemat: 15000 })],
   kelas: [kartu("k1"), kartu("k2")],
   ...lain,
@@ -142,12 +152,32 @@ const penawaran = (lain: Partial<PenawaranHasil> = {}): PenawaranHasil => ({
 const PENAWARAN = "./components/latihan/PenawaranLatihan.tsx";
 
 describe("tampilan penawaran di layar hasil", () => {
+  it("blok di bawah rekap: subtes terlemah, paket, satu kartu kelas baru, tombol", () => {
+    const html = render(PENAWARAN, { penawaran: penawaran() }, "RekomendasiHasil");
+    assert.match(html, /Lanjut perkuat subtes terlemahmu/);
+    assert.match(html, /Dari latihanmu, Penalaran Umum paling perlu diasah\./);
+    assert.match(html, /akses semua soal, tanpa kuota/);
+    assert.match(html, /<a[^>]*href="\/latihan\/paket\?produk=pu"[^>]*>Lihat Akses Penuh<\/a>/);
+    assert.match(html, /Mulai dari (<!-- -->)?Rp 100\.000/);
+    assert.match(html, /line-clamp-2/);
+    assert.match(html, /href="\/program\/kelas\/k0"[^>]*>Lihat kelas →/);
+    assert.match(html, /href="\/program"[^>]*>Lihat semua →/);
+    assert.doesNotMatch(html, /<img|tak terbatas|tanpa batas/i);
+  });
+
+  it("blok tanpa paket: kelas tetap ada, tanpa tautan latihan", () => {
+    const html = render(PENAWARAN, { penawaran: penawaran({ rekomendasiPaket: [] }) }, "RekomendasiHasil");
+    assert.doesNotMatch(html, /latihan\/paket|Hemat/);
+    assert.match(html, /href="\/program\/kelas\/k0"/);
+    assert.match(html, />Lihat kelas<\/a>/);
+  });
+
   it("panel: latihan di atas kelas; paket dengan harga, tautan sorot, dan 'Lihat semua'", () => {
     const html = render(PENAWARAN, { penawaran: penawaran() }, "PanelPenawaran");
     assert.match(html, /lg:sticky lg:top-6/);
     assert.ok(html.indexOf("Latihan Lebih Lengkap") >= 0 && html.indexOf("Latihan Lebih Lengkap") < html.indexOf("Lanjut Belajar"));
     assert.match(html, /Buka semua soal per subtes, tanpa kuota\./);
-    assert.match(html, /Penalaran Umum paling perlu diasah/);
+    assert.doesNotMatch(html, /paling perlu diasah/, "kalimatnya sudah ada di blok bawah rekap");
     assert.match(html, /Rp\s?30\.000/);
     assert.match(html, /Hemat Rp\s?15\.000/);
     assert.match(html, /href="\/latihan\/paket\?produk=pu"/);
@@ -162,6 +192,7 @@ describe("tampilan penawaran di layar hasil", () => {
     assert.doesNotMatch(html, /Latihan Lebih Lengkap|latihan\/paket/);
     assert.match(html, /Lanjut Belajar/);
     assert.equal(render(PENAWARAN, { penawaran: penawaran({ paket: [], kelas: [] }) }, "PanelPenawaran"), "");
+    assert.equal(render(PENAWARAN, { penawaran: penawaran({ rekomendasiPaket: [], rekomendasiKelas: null }) }, "RekomendasiHasil"), "");
   });
 
   it("layar hasil: tanpa penawaran tidak ada panel; hasil lama tetap utuh", () => {
@@ -177,6 +208,9 @@ describe("tampilan penawaran di layar hasil", () => {
     const dengan = render("./components/latihan/LatihanSesi.tsx", { ...props, penawaranAwal: penawaran() });
     assert.match(dengan, /data-dua-kolom/);
     assert.ok(dengan.indexOf("Latihan lagi") < dengan.indexOf("Latihan Lebih Lengkap"), "panel sesudah hasil (di bawah pada HP)");
+    const blok = dengan.indexOf("Lanjut perkuat subtes terlemahmu");
+    assert.ok(blok >= 0 && blok < dengan.indexOf("Latihan lagi"), "blok subtes terlemah di bawah rekap");
+    assert.equal(dengan.match(/href="\/program\/kelas\/k0"/g)?.length, 1, "kelas di blok tidak diulang di panel");
   });
 });
 

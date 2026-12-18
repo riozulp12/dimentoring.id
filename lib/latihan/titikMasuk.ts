@@ -16,6 +16,7 @@ import {
   bolehTampilPaket,
   paketTermurah,
   pilihPaketLengkap,
+  pilihRekomendasiPaket,
   punyaAksesBerbayar,
   subtesTerlemah,
   sudahTercakup,
@@ -65,14 +66,15 @@ function muatKelasSnbt(): Promise<{ kelas: KelasRingkas[]; kartu: KelasCardPrevi
   }, { bolehSimpan: (h) => h.utuh });
 }
 
-/** Rekomendasi kelas SNBT untuk satu pengunjung: belum diikuti, yang memuat subtes terlemah dulu, maksimal 5. */
-async function kelasUntuk(userId: string | null, terlemah: string | null): Promise<KartuRekomendasi[]> {
+/** Kelas SNBT untuk satu pengunjung: masih bisa dibeli, belum diikuti, yang memuat subtes terlemah dulu. */
+async function kelasCocokUntuk(userId: string | null, terlemah: string | null) {
   const [{ kelas, kartu }, diikuti] = await Promise.all([muatKelasSnbt(), userId ? idKelasDiikuti(userId) : new Set<string>()]);
+  const subtesPer = new Map(kelas.map((k) => [k.id, k.subtes]));
   // Gagal baca kelas yang diikuti: jangan sampai menawarkan ulang kelas yang sudah dimiliki.
-  if (diikuti === null) return [];
-  const urut = urutkanKelasRelevan(kelas, terlemah).filter((k) => !diikuti.has(k.id));
+  if (diikuti === null) return { urut: [] as KelasCardPreview[], subtesPer };
   const perId = new Map(kartu.map((k) => [k.id, k]));
-  return kartuRekomendasi(urut.flatMap((k) => perId.get(k.id) ?? []), new Map(kelas.map((k) => [k.id, k.subtes])));
+  const urut = urutkanKelasRelevan(kelas, terlemah).filter((k) => !diikuti.has(k.id));
+  return { urut: urut.flatMap((k) => perId.get(k.id) ?? []), subtesPer };
 }
 
 /** id subtes -> nama (sama untuk semua siswa). null = gagal baca. */
@@ -116,39 +118,38 @@ export interface TawaranDaftar {
   hargaMulai: number | null;
 }
 
-/**
- * "Latihan Lebih Lengkap" untuk satu pengunjung: hanya bila saklar/admin mengizinkan. Subtes yang sudah dibeli tidak
- * ditawarkan. Gagal baca katalog, akses, atau kepemilikan = kosong (jangan dianggap tidak punya).
- */
-async function latihanLengkap(
-  session: Pick<Sesi, "userId" | "role"> | null,
-  skor: readonly SkorSubtes[],
-): Promise<LatihanLengkap> {
-  const kosong: LatihanLengkap = { subtesTerlemah: null, paket: [] };
-  if (!(await bolehTampilPaketUntuk(session?.role))) return kosong;
+/** Paket yang belum tercakup milik pengunjung, beserta aksesnya. null = tidak boleh tampil atau ada data gagal dibaca. */
+async function paketUntuk(session: Pick<Sesi, "userId" | "role"> | null) {
+  if (!(await bolehTampilPaketUntuk(session?.role))) return null;
   const [katalog, akses, miliki] = await Promise.all([
     katalogUmum(),
     session ? bacaAksesRingkas(session.userId) : [],
     session ? produkDimilikiSiswa(session.userId) : new Set<string>(),
   ]);
-  if (katalog === "gagal" || akses === null || miliki === "gagal") return kosong;
+  if (katalog === "gagal" || akses === null || miliki === "gagal") return null;
+  const paket = [...katalog.reguler, ...katalog.hots]
+    .map((p): PaketRingkas => ({ ...p, dimiliki: miliki.has(p.id) }))
+    .filter((p) => !sudahTercakup(p, akses));
+  return { paket, akses };
+}
 
-  const beli = akses.filter((a) => a.sumber !== "bonus_kelas");
+/** "Latihan Lebih Lengkap": subtes yang sudah dibeli (tingkat apa pun) tidak ditawarkan. */
+function latihanLengkap(data: Awaited<ReturnType<typeof paketUntuk>>, skor: readonly SkorSubtes[]): LatihanLengkap {
+  if (!data) return { subtesTerlemah: null, paket: [] };
+  const beli = data.akses.filter((a) => a.sumber !== "bonus_kelas");
   const semuaDibeli = beli.some((a) => a.cakupan === "semua");
   const dibeli = new Set(beli.flatMap((a) => (a.subtes ? [namaSubtesResmi(a.subtes)] : [])));
   const sudahDibeli = (nama: string) => semuaDibeli || dibeli.has(namaSubtesResmi(nama));
-  const paket = [...katalog.reguler, ...katalog.hots]
-    .map((p): PaketRingkas => ({ ...p, dimiliki: miliki.has(p.id) }))
-    .filter((p) => !sudahTercakup(p, akses) && !(p.isi.length > 0 && p.isi.every(sudahDibeli)));
+  const paket = data.paket.filter((p) => !(p.isi.length > 0 && p.isi.every(sudahDibeli)));
   const terlemah = subtesTerlemah(skor.filter((s) => !sudahDibeli(s.subtesNama)));
   const pilihan = pilihPaketLengkap(paket, terlemah);
   return { subtesTerlemah: pilihan.length > 0 ? terlemah : null, paket: pilihan };
 }
 
 /**
- * Panel layar hasil latihan. null = tidak ditampilkan (bukan siswa/admin, fitur mati, atau tidak ada isi).
- * `pemilik` dan `sesi` sudah diverifikasi kepemilikannya oleh pemanggil (route). Subtes terlemah = skor terendah dari
- * latihan selesai terakhir, termasuk latihan ini.
+ * Penawaran di layar hasil latihan (blok subtes terlemah dan panel). null = tidak ditampilkan (bukan siswa/admin,
+ * fitur mati, atau tidak ada isi). `pemilik` dan `sesi` sudah diverifikasi kepemilikannya oleh pemanggil (route).
+ * Subtes terlemah = skor terendah dari latihan selesai terakhir, termasuk latihan ini.
  */
 export async function muatPenawaranHasil(kuki: Kuki, pemilik: Pemilik, sesi: RingkasanSesi): Promise<PenawaranHasil | null> {
   const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
@@ -163,9 +164,15 @@ export async function muatPenawaranHasil(kuki: Kuki, pemilik: Pemilik, sesi: Rin
   const terlemah = subtesTerlemah(skor) ?? sesi.subtes.nama;
 
   // Latihan dan kelas independen: saklar penjualan hanya menyentuh latihan.
-  const [latihan, kelas] = await Promise.all([latihanLengkap(session, skor), kelasUntuk(session.userId, terlemah)]);
-  if (latihan.paket.length === 0 && kelas.length === 0) return null;
-  return { ...latihan, kelas };
+  const [data, cocok] = await Promise.all([paketUntuk(session), kelasCocokUntuk(session.userId, terlemah)]);
+  const rekomendasiPaket = data ? pilihRekomendasiPaket(data.paket, terlemah) : [];
+  const { paket } = latihanLengkap(data, skor);
+  // Kelas teratas tampil di blok subtes terlemah; panel berisi sisanya (tanpa pengulangan).
+  const [teratas, ...lain] = cocok.urut;
+  const rekomendasiKelas = teratas ? (kartuRekomendasi([teratas], cocok.subtesPer)[0] ?? null) : null;
+  const kelas = kartuRekomendasi(lain, cocok.subtesPer);
+  if (rekomendasiPaket.length === 0 && !rekomendasiKelas && paket.length === 0 && kelas.length === 0) return null;
+  return { subtesTerlemah: terlemah, rekomendasiPaket, rekomendasiKelas, paket, kelas };
 }
 
 /**
@@ -177,7 +184,7 @@ export async function muatLatihanAssessment(
   nilai: readonly { subtes: string; skor: number }[],
 ): Promise<LatihanLengkap> {
   return latihanLengkap(
-    session,
+    await paketUntuk(session),
     nilai.map((n) => ({ subtesNama: cariSilabusSnbt(n.subtes, "snbt")?.nama ?? n.subtes, benar: n.skor, total: 1000 })),
   );
 }
@@ -255,5 +262,6 @@ export async function muatKelasCocok(kuki: Kuki): Promise<{ items: KartuRekomend
   const session = await bacaSesi(kuki.get(SESSION_COOKIE_NAME)?.value);
   const pemilik = await pemilikDariKuki(kuki);
   const riwayat = pemilik && pemilik !== "gagal" ? await riwayatLatihan(pemilik, 1) : "gagal";
-  return { items: await kelasUntuk(session?.userId ?? null, riwayat === "gagal" ? null : subtesTerlemah(riwayat.item)) };
+  const { urut, subtesPer } = await kelasCocokUntuk(session?.userId ?? null, riwayat === "gagal" ? null : subtesTerlemah(riwayat.item));
+  return { items: kartuRekomendasi(urut, subtesPer) };
 }

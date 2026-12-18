@@ -17,6 +17,7 @@ export default function RekomendasiKelas({ kelas, satuKolom = false }: { kelas: 
             key={k.id}
             className="relative flex min-w-0 flex-col gap-1.5 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white p-4 shadow-[1px_2px_4px_0px_rgba(0,0,0,0.1)] transition-shadow hover:shadow-[1px_2px_8px_0px_rgba(0,0,0,0.15)]"
           >
+            {k.status ? <span className="w-fit rounded-full bg-[#FFF5BA] px-3 py-1 text-xs font-medium text-[#988101]">{k.status}</span> : null}
             <p className="line-clamp-2 text-base leading-[1.5] font-semibold tracking-[-0.36px] break-words text-black">{k.nama}</p>
             {k.deskripsi ? <p className="line-clamp-2 text-sm break-words text-[#7E7C7C]">{k.deskripsi}</p> : null}
             <p className="text-lg font-bold text-[#081EEA]">Mulai dari {k.hargaMulai}</p>

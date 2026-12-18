@@ -45,6 +45,12 @@ describe("kartu rekomendasi kelas", () => {
     assert.equal(render({ kelas: [] }), "");
   });
 
+  it("label 'Menunggu pembayaran' dirender pada kartunya saja", () => {
+    const html = render({ kelas: [{ ...kartu("a"), status: "Menunggu pembayaran" }, kartu("b")] });
+    assert.equal(html.match(/>Menunggu pembayaran</g)?.length, 1);
+    assert.doesNotMatch(render({ kelas: [kartu("b")] }), /Menunggu pembayaran/);
+  });
+
   it("harga memakai helper /program; penuh/ditutup dibuang; maksimal 5; deskripsi kosong memakai subtes", () => {
     const asli = process.env.SESI_PILIHAN_AKTIF;
     try {

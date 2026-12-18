@@ -19,20 +19,26 @@ export interface KartuRekomendasi {
   deskripsi: string;
   /** Sudah diformat rupiah. */
   hargaMulai: string;
+  /** Penanda pada kartu, mis. "Menunggu pembayaran". */
+  status?: string;
 }
 
 /** Kelas penuh atau pendaftarannya ditutup tidak disarankan (kartunya tidak punya penanda status). */
 export const bisaDitawarkan = (k: Pick<KelasCardPreview, "kapasitasInfo">): boolean =>
   !k.kapasitasInfo.penuh && !k.kapasitasInfo.ditutup;
 
-/** Maksimal 5 kartu, urutan masukan dipertahankan. */
+/**
+ * Maksimal 5 kartu, urutan masukan dipertahankan. `menunggu` = kelas yang pembayarannya masih menunggu: diberi label
+ * dan tetap tampil walau penuh/ditutup (kursinya bisa jadi milik pendaftaran itu sendiri).
+ */
 export function kartuRekomendasi(
   kelas: readonly KelasCardPreview[],
   subtesPerKelas?: ReadonlyMap<string, readonly string[]>,
+  menunggu?: ReadonlySet<string>,
 ): KartuRekomendasi[] {
   const aktif = sesiPilihanAktif();
   return kelas
-    .filter(bisaDitawarkan)
+    .filter((k) => menunggu?.has(k.id) || bisaDitawarkan(k))
     .slice(0, MAKS_KELAS_REKOMENDASI)
     .map((k) => {
       const mulai = ringkasanHargaKartu({
@@ -48,6 +54,7 @@ export function kartuRekomendasi(
         nama: k.nama,
         deskripsi: k.deskripsi?.trim() || subtesPerKelas?.get(k.id)?.join(", ") || k.subtesNama || "",
         hargaMulai: mulai?.mulaiDari ?? formatRupiah(k.hargaSetelahDiskon),
+        ...(menunggu?.has(k.id) ? { status: "Menunggu pembayaran" } : {}),
       };
     });
 }
