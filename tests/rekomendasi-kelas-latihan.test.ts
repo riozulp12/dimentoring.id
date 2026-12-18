@@ -11,15 +11,16 @@ const baca = (f: string) => readFileSync(f, "utf8");
 const KOMPONEN = "./components/program/RekomendasiKelas.tsx";
 
 /** Render di proses terpisah (tanpa kondisi react-server). */
-function render(props: unknown): string {
+function render(props: unknown, komponen = KOMPONEN, ekspor = "default"): string {
   const kode = `
     const React = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const mod = await import(process.argv[1]);
-    const K = typeof mod.default === "function" ? mod.default : mod.default.default;
+    const d = typeof mod.default === "function" ? mod : mod.default;
+    const K = (d && d[process.argv[3]]) || mod[process.argv[3]];
     process.stdout.write(renderToStaticMarkup(React.createElement(K, JSON.parse(process.argv[2]))));
   `;
-  return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", kode, KOMPONEN, JSON.stringify(props)], {
+  return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", kode, komponen, JSON.stringify(props), ekspor], {
     cwd: process.cwd(), encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" },
   });
 }
@@ -32,17 +33,41 @@ const preview = (id: string, lain: Partial<KelasCardPreview> = {}) =>
   }) as unknown as KelasCardPreview;
 
 describe("kartu rekomendasi kelas", () => {
-  it("tanpa thumbnail, 'Mulai dari', deskripsi 2 baris, maksimal 5 + 'Lihat semua'", () => {
+  it("tanpa thumbnail, 'Mulai dari', deskripsi 2 baris, tombol primary, maksimal 5", () => {
     const html = render({ kelas: ["a", "b", "c", "d", "e", "f", "g"].map(kartu) });
     assert.equal(html.match(/<li /g)?.length, 5);
     assert.doesNotMatch(html, /<img|<svg|Daftar Sekarang/);
-    assert.match(html, />Mulai dari (<!-- -->)?Rp 100\.000</);
+    assert.match(html, />Mulai dari<\/span><span[^>]*>Rp 100\.000</);
     assert.match(html, /class="line-clamp-2[^"]*">Penalaran Umum, Penalaran Matematika</);
-    assert.match(html, /href="\/program\/kelas\/a"[^>]*>Lihat kelas →/);
-    assert.match(html, /href="\/program"[^>]*>Lihat semua →/);
+    // Tombol primary selebar kartu di dasarnya; after:inset-0 di <a> (seluruh kartu bisa diklik), filter di span.
+    assert.match(html, /<a[^>]*class="mt-auto[^"]*after:inset-0"[^>]*href="\/program\/kelas\/a"[^>]*><span class="[^"]*bg-\[#081EEA\] text-white[^"]*">Lihat kelas →<\/span>|<a[^>]*href="\/program\/kelas\/a"[^>]*><span class="[^"]*bg-\[#081EEA\] text-white[^"]*">Lihat kelas →<\/span>/);
+    assert.doesNotMatch(html, /Lihat semua/, "tautannya milik baris judul section");
     assert.match(html, /grid-cols-1[^"]*sm:grid-cols-2[^"]*lg:grid-cols-3/);
-    assert.match(render({ kelas: [kartu("a")] }), /Lihat semua →/);
     assert.equal(render({ kelas: [] }), "");
+  });
+
+  it("gaya harga = kartu /program (HargaMulaiDari compact); tombol sama dengan kartu paket", () => {
+    const program = render(
+      { ringkasan: { mulaiDari: "Rp 100.000", hargaPaket: "Rp 600.000", jumlahSesi: 8 }, harga: 800000, diskonAktif: false, varian: "kartu", compact: true },
+      "./components/program/HargaMulaiDari.tsx",
+    );
+    const gaya = (h: string) => {
+      const m = h.match(/<span class="([^"]*)">Mulai dari<\/span><span class="([^"]*)">/);
+      assert.ok(m, h);
+      return [m[1].split(" ").sort(), m[2].split(" ").sort()];
+    };
+    assert.deepEqual(gaya(render({ kelas: [kartu("a")] })), gaya(program));
+    const tombol = /buttonClassName\(\{ size: "lg", className: "[^"]*w-full" \}\)/;
+    assert.match(baca("components/program/RekomendasiKelas.tsx"), tombol);
+    assert.match(baca("components/latihan/LatihanLebihLengkap.tsx"), tombol);
+    assert.match(baca("components/latihan/LatihanLebihLengkap.tsx"), /<HargaRingkas /);
+  });
+
+  it("baris judul: 'Lihat semua' tautan teks di kanan, boleh turun baris", () => {
+    const html = render({ href: "/program", children: "Judul" }, "./components/program/KepalaRekomendasi.tsx");
+    assert.match(html, /class="[^"]*flex-wrap[^"]*">Judul<span class="ml-auto"><a[^>]*href="\/program"[^>]*>Lihat semua →<\/a>/);
+    assert.doesNotMatch(html, /bg-\[#081EEA\]/);
+    assert.doesNotMatch(render({ href: null, children: "Judul" }, "./components/program/KepalaRekomendasi.tsx"), /Lihat semua/);
   });
 
   it("label 'Menunggu pembayaran' dirender pada kartunya saja", () => {
@@ -83,6 +108,15 @@ describe("tempat pemakaian", () => {
     for (const f of TEMPAT) {
       assert.match(baca(f), /<RekomendasiKelas /, f);
       assert.doesNotMatch(baca(f), /KelasCardFrame|KelasCardVisual|KelasCardMeta/, f);
+    }
+  });
+
+  it("'Lihat semua' ada di baris judul setiap tempat pemakaian", () => {
+    for (const f of TEMPAT.filter((t) => !t.endsWith("CtaHasil.tsx"))) assert.match(baca(f), /<KepalaRekomendasi href=/, f);
+    assert.match(baca("components/latihan/LatihanLebihLengkap.tsx"), /<KepalaRekomendasi href="\/latihan\/paket">/);
+    for (const f of ["app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx", "app/assessment/hasil/[id]/HasilSnbt.tsx"]) {
+      assert.match(baca(f), /lihatSemua="\/latihan\/paket" rapat/, f);
+      assert.match(baca(f), /kelasRekomendasi\.length > 0 \? "\/program" : null/, f);
     }
   });
 

@@ -48,6 +48,19 @@ export default function HargaMulaiDari({
 }
 
 /**
+ * Harga kartu rekomendasi kelas dan kartu paket: gaya yang SAMA dengan harga kartu /program (HargaMulaiDari ukuran
+ * compact): label kecil abu-abu, angka tebal primary. `label` kosong = angka saja (harga satu paket).
+ */
+export function HargaRingkas({ angka, label }: { angka: string; label?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      {label ? <span className="font-normal text-[#7E7C7C] text-[11px] sm:text-xs">{label}</span> : null}
+      <span className="font-bold whitespace-nowrap text-[#081EEA] text-lg sm:text-xl">{angka}</span>
+    </div>
+  );
+}
+
+/**
  * Harga satu angka untuk kartu kelas NON-private-online (mis. offline, grup): tipografi IDENTIK dengan HargaMulaiDari
  * (label kecil abu-abu, harga tebal primary lebih besar), label "Harga paket" menggantikan "Mulai dari", tanpa kalimat
  * ajakan sesi. Nilai TIDAK berubah: `hargaSetelahDiskon` (sama dengan yang ditagih; = harga bila tanpa diskon).

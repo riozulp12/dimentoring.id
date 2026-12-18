@@ -10,6 +10,7 @@ import { kartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import PageTitle from "@/components/dashboard/PageTitle";
 import { ListCard } from "@/components/dashboard/DashboardOverview";
 import KelasSayaCard from "@/components/siswa/KelasSayaCard";
+import KepalaRekomendasi from "@/components/program/KepalaRekomendasi";
 import RekomendasiKelas from "@/components/program/RekomendasiKelas";
 
 /**
@@ -84,7 +85,10 @@ export default async function KelasSayaPage({
         ) : null}
 
         <section className="flex flex-col gap-4 sm:gap-6">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-black sm:text-2xl">Kelas Saya</h2>
+          {/* Belum punya kelas: section ini berisi rekomendasi, jadi "Lihat semua" ada di barisnya. */}
+          <KepalaRekomendasi href={!punyaKelas && kelasTawaran.length > 0 ? "/program" : null}>
+            <h2 className="text-xl font-semibold tracking-[-0.02em] text-black sm:text-2xl">Kelas Saya</h2>
+          </KepalaRekomendasi>
           {punyaKelas ? (
             <>
               <KelasSayaGroup judul="Sedang Berjalan" items={kelasBerjalan} indexOffset={0} />
@@ -102,9 +106,11 @@ export default async function KelasSayaPage({
 
         {punyaKelas && kelasTawaran.length > 0 ? (
           <section className="flex flex-col gap-4 sm:gap-6">
-            <h2 className="text-xl font-semibold tracking-[-0.02em] text-black sm:text-2xl">
-              Rekomendasi Kelas
-            </h2>
+            <KepalaRekomendasi href="/program">
+              <h2 className="text-xl font-semibold tracking-[-0.02em] text-black sm:text-2xl">
+                Rekomendasi Kelas
+              </h2>
+            </KepalaRekomendasi>
             <RekomendasiKelas kelas={kelasTawaran} />
           </section>
         ) : null}

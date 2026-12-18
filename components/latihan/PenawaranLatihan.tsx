@@ -1,5 +1,7 @@
 import Link from "next/link";
 import LatihanLebihLengkap from "@/components/latihan/LatihanLebihLengkap";
+import { HargaRingkas } from "@/components/program/HargaMulaiDari";
+import KepalaRekomendasi from "@/components/program/KepalaRekomendasi";
 import RekomendasiKelas from "@/components/program/RekomendasiKelas";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import { formatRupiah } from "@/lib/shared/kelasDiskon";
@@ -27,7 +29,7 @@ function KartuPaketMini({ paket }: { paket: PaketRingkas }) {
       <p className="text-sm text-muted">{`${LABEL_CAKUPAN[paket.cakupan]} · akses semua soal, tanpa kuota`}</p>
       {paket.isi.length > 0 ? <p className="text-sm text-black">{paket.isi.join(", ")}</p> : null}
       <div className="flex items-center justify-between gap-3">
-        <p className="text-lg font-semibold text-black">{formatRupiah(paket.harga)}</p>
+        <HargaRingkas angka={formatRupiah(paket.harga)} />
         <Link href={hrefPaket(paket.id)} className="text-sm font-medium text-primary">
           Lihat →
         </Link>
@@ -44,9 +46,11 @@ export function RekomendasiHasil({ penawaran }: { penawaran: PenawaranHasil }) {
   return (
     <section aria-labelledby="rekomendasi-lanjut" className="flex flex-col gap-3 rounded-[20px] border border-primary-line bg-primary-soft p-4 sm:p-5">
       <div className="flex flex-col gap-1">
-        <h2 id="rekomendasi-lanjut" className="text-lg font-semibold text-black">
-          Lanjut perkuat subtes terlemahmu
-        </h2>
+        <KepalaRekomendasi href={rekomendasiKelas ? "/program" : null}>
+          <h2 id="rekomendasi-lanjut" className="text-lg font-semibold text-black">
+            Lanjut perkuat subtes terlemahmu
+          </h2>
+        </KepalaRekomendasi>
         {subtesTerlemah ? <p className="text-sm text-black">{`Dari latihanmu, ${subtesTerlemah} paling perlu diasah.`}</p> : null}
       </div>
       {adaPaket ? (
@@ -78,9 +82,11 @@ export function PanelPenawaran({ penawaran }: { penawaran: PenawaranHasil }) {
       <LatihanLebihLengkap paket={penawaran.paket} subtesTerlemah={null} satuKolom />
       {penawaran.kelas.length > 0 ? (
         <section aria-labelledby="panel-lanjut-belajar" className="flex min-w-0 flex-col gap-3">
-          <h2 id="panel-lanjut-belajar" className="text-lg font-semibold text-black">
-            Lanjut Belajar
-          </h2>
+          <KepalaRekomendasi href="/program">
+            <h2 id="panel-lanjut-belajar" className="text-lg font-semibold text-black">
+              Lanjut Belajar
+            </h2>
+          </KepalaRekomendasi>
           <RekomendasiKelas kelas={penawaran.kelas} satuKolom />
         </section>
       ) : null}

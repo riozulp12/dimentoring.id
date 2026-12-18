@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import LencanaSegera from "@/components/ui/LencanaSegera";
 import { CtaDaftar, DaftarKelas } from "./CtaHasil";
 import LatihanLebihLengkap from "@/components/latihan/LatihanLebihLengkap";
+import { TautanLihatSemua } from "@/components/program/KepalaRekomendasi";
 import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
@@ -86,36 +87,53 @@ function AccordionSection({
   subtitle,
   open,
   onToggle,
+  lihatSemua,
+  rapat = false,
   children,
 }: {
   title: ReactNode;
   subtitle?: string;
   open: boolean;
   onToggle: () => void;
+  /** Tujuan "Lihat semua" di kiri chevron; kosong = tanpa tautan. */
+  lihatSemua?: string | null;
+  /** Isi diawali paragraf keterangan: jarak judul ke paragraf diperkecil. */
+  rapat?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="w-full rounded-[32px] border-[0.6px] border-[#E3E3E3] bg-white shadow-[1px_2px_4px_rgba(0,0,0,0.1)]">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 px-5 py-5 text-left sm:gap-4 sm:px-10 sm:py-8 lg:px-16"
+      <div
+        className={`relative flex w-full items-center gap-3 px-5 sm:gap-4 sm:px-10 lg:px-16 ${open && rapat ? "pt-5 pb-2 sm:pt-8" : "py-5 sm:py-8"}`}
       >
-        <span className="min-w-0 flex-1 text-lg font-semibold leading-[1.5] tracking-[-0.02em] text-[#081EEA] sm:text-xl">
-          {title}
-          {subtitle ? (
-            <span className="ml-2 text-sm font-normal text-[#7E7C7C] sm:text-base">{subtitle}</span>
+        {/* Judul dan tautan turun baris bila sempit; chevron tetap di kanan. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            // after:inset-0 = seluruh kepala bisa diketuk; tautan di atasnya (z-10) tetap bisa diklik sendiri.
+            className="min-w-0 text-left text-lg font-semibold leading-[1.5] tracking-[-0.02em] text-[#081EEA] after:absolute after:inset-0 sm:text-xl"
+          >
+            {title}
+            {subtitle ? (
+              <span className="ml-2 text-sm font-normal text-[#7E7C7C] sm:text-base">{subtitle}</span>
+            ) : null}
+          </button>
+          {lihatSemua ? (
+            <span className="relative z-10 ml-auto">
+              <TautanLihatSemua href={lihatSemua} />
+            </span>
           ) : null}
-        </span>
+        </div>
         <Image
           src="/icons/assessment-accordion-chevron.svg"
           width={24}
           height={24}
           alt=""
-          className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}
+          className={`pointer-events-none shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}
         />
-      </button>
+      </div>
       {open ? (
         <div className="flex flex-col gap-6 px-5 pb-8 sm:gap-8 sm:px-10 sm:pb-10 lg:px-16 lg:pb-16">{children}</div>
       ) : null}
@@ -124,10 +142,20 @@ function AccordionSection({
 }
 
 /** Bagian yang bisa ditutup, awalnya terbuka; untuk halaman yang dirender server. */
-export function AccordionTerbuka({ title, children }: { title: string; children: ReactNode }) {
+export function AccordionTerbuka({
+  title,
+  lihatSemua,
+  rapat,
+  children,
+}: {
+  title: string;
+  lihatSemua?: string | null;
+  rapat?: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(true);
   return (
-    <AccordionSection title={title} open={open} onToggle={() => setOpen((v) => !v)}>
+    <AccordionSection title={title} open={open} onToggle={() => setOpen((v) => !v)} lihatSemua={lihatSemua} rapat={rapat}>
       {children}
     </AccordionSection>
   );
@@ -301,13 +329,15 @@ export default function AssessmentHasilAccordions({ data }: { data: AssessmentHa
       </AccordionSection>
 
       {data.latihan && data.latihan.paket.length > 0 ? (
-        <AccordionTerbuka title="Latihan Lebih Lengkap">
+        <AccordionTerbuka title="Latihan Lebih Lengkap" lihatSemua="/latihan/paket" rapat>
           <LatihanLebihLengkap {...data.latihan} tanpaJudul />
         </AccordionTerbuka>
       ) : null}
 
       <AccordionSection
         title="Rekomendasi Kelas"
+        lihatSemua={data.kelasRekomendasi.length > 0 ? "/program" : null}
+        rapat
         open={openSections.rekomendasiKelas}
         onToggle={() => toggle("rekomendasiKelas")}
       >

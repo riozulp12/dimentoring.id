@@ -158,9 +158,10 @@ describe("tampilan penawaran di layar hasil", () => {
     assert.match(html, /Dari latihanmu, Penalaran Umum paling perlu diasah\./);
     assert.match(html, /akses semua soal, tanpa kuota/);
     assert.match(html, /<a[^>]*href="\/latihan\/paket\?produk=pu"[^>]*>Lihat Akses Penuh<\/a>/);
-    assert.match(html, /Mulai dari (<!-- -->)?Rp 100\.000/);
+    assert.match(html, />Mulai dari<\/span><span[^>]*>Rp 100\.000</);
     assert.match(html, /line-clamp-2/);
-    assert.match(html, /href="\/program\/kelas\/k0"[^>]*>Lihat kelas →/);
+    assert.match(html, /href="\/program\/kelas\/k0"[^>]*><span[^>]*>Lihat kelas →/);
+    assert.ok(html.indexOf("Lihat semua") < html.indexOf("<ul"), "'Lihat semua' di baris judul, bukan di bawah daftar");
     assert.match(html, /href="\/program"[^>]*>Lihat semua →/);
     assert.doesNotMatch(html, /<img|tak terbatas|tanpa batas/i);
   });
