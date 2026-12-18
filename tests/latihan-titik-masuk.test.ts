@@ -330,59 +330,29 @@ describe("landing page: section Latihan Soal SNBT", () => {
       env: { ...process.env, NODE_OPTIONS: "", ...env },
     });
   };
-  const ID = "11111111-1111-4111-8111-111111111111";
 
-  it("bendera mati atau tanpa paket (tawaran null): tidak ada kolom Akses Penuh di HTML; kartu kiri hanya Coba Latihan bertajuk Latihan Soal SNBT", () => {
-    for (const props of [{}, { tawaran: null, masuk: true }]) {
-      const html = landing(props);
-      assert.match(html, />Latihan Soal SNBT</);
-      assert.doesNotMatch(html, /Akses Penuh|Paling lengkap|Mulai dari Rp|Ketentuan pengembalian dana|>Gratis</);
-      assert.match(html, /<a [^>]*href="\/latihan\/subtes"[^>]*>Coba Latihan<\/a>/);
-      assert.equal((html.match(/<article/g) ?? []).length, 2);
-      assert.match(html, /Mulai dari latihan soal gratis, lalu uji kesiapanmu lewat try out\./, "subjudul section tidak berubah");
-    }
-  });
-
-  it("bendera menyala dan ada paket: dua pilihan dengan paket termurah dan harga dari data; tamu lewat daftar, siswa langsung", () => {
-    const tamu = landing({ tawaran: { produkId: ID, hargaMulai: 18500 }, masuk: false });
-    assert.match(tamu, />Latihan Soal SNBT</);
-    assert.match(tamu, /Coba Gratis/);
-    assert.match(tamu, /7 latihan, 35 soal/);
-    assert.match(tamu, /1 latihan bisa dicoba tanpa akun/);
-    assert.match(tamu, /Akses Penuh/);
-    assert.match(tamu, /Paling lengkap/);
-    assert.match(tamu, /Semua soal per subtes, tanpa kuota/);
-    assert.match(tamu, /Mulai dari Rp\s?18\.500/);
-    assert.match(tamu, new RegExp(`href="/daftar\\?returnTo=${encodeURIComponent(`/latihan/paket?produk=${ID}`).replace(/%/g, "%")}"[^>]*>Lihat Akses Penuh<`));
-    assert.match(tamu, /href="\/kebijakan#paket-latihan"[^>]*>Ketentuan pengembalian dana</);
-    assert.doesNotMatch(tamu, /berbayar|tak terbatas|tanpa batas|>Gratis</i);
-    const siswa = landing({ tawaran: { produkId: ID, hargaMulai: 18500 }, masuk: true });
-    assert.match(siswa, new RegExp(`href="/latihan/paket\\?produk=${ID}"[^>]*>Lihat Akses Penuh<`));
-    assert.doesNotMatch(siswa, /tanpa akun/);
-  });
-
-  it("card Try Out tidak berubah di kedua keadaan", () => {
-    const tryout = (html: string) => html.slice(html.indexOf("<article", html.indexOf("Try Out</h3>") - 600));
-    const mati = landing({});
-    const nyala = landing({ tawaran: { produkId: ID, hargaMulai: 18500 }, masuk: false });
-    const kartuTryout = (h: string) => h.match(/<article[^>]*>(?:(?!<\/article>)[\s\S])*Try Out<\/h3>[\s\S]*?<\/article>/g)?.at(-1);
-    assert.ok(kartuTryout(mati));
-    assert.equal(kartuTryout(mati), kartuTryout(nyala));
-    assert.ok(tryout(nyala).includes("Mulai Try Out"));
+  it("kartu latihan = kartu biasa: satu tombol ke /latihan, tanpa harga, tanpa tautan refund", () => {
+    const html = landing({});
+    assert.match(html, />Latihan Soal SNBT</);
+    assert.match(html, /5 soal per latihan, langsung ada pembahasan\. Pilih subtes yang kamu mau\./);
+    assert.match(html, /<a [^>]*href="\/latihan"[^>]*>Mulai Latihan<\/a>/);
+    assert.equal((html.match(/href="\/latihan/g) ?? []).length, 1);
+    assert.equal((html.match(/<article/g) ?? []).length, 2);
+    assert.doesNotMatch(html, /Coba Gratis|Akses Penuh|Paling lengkap|Mulai dari Rp|pengembalian dana|berbayar|tak terbatas/i);
+    assert.match(html, /Mulai dari latihan soal gratis, lalu uji kesiapanmu lewat try out\./, "subjudul section tidak berubah");
   });
 
   it("flag Latihan mati: section Try Out lama, tanpa kartu latihan", () => {
-    const html = landing({ tawaran: { produkId: ID, hargaMulai: 1000 }, masuk: false }, { LATIHAN_SISWA_AKTIF: "" });
-    assert.doesNotMatch(html, /Latihan Soal SNBT|Akses Penuh/);
+    const html = landing({}, { LATIHAN_SISWA_AKTIF: "" });
+    assert.doesNotMatch(html, /Latihan Soal SNBT|href="\/latihan/);
+    assert.match(html, /Mulai Try Out/);
   });
 
-  it("sumber: halaman beranda mengisi tawaran dari data (bukan angka tetap) dan tak ada pelacakan baru", () => {
-    const beranda = readFileSync("app/page.tsx", "utf8");
-    assert.match(beranda, /muatTawaranDaftar\(session\?\.role\)/);
-    assert.match(beranda, /produkId: tawaranLatihan\.produkTermurahId/);
-    const cta = readFileSync("components/sections/TryoutCTA.tsx", "utf8");
-    assert.doesNotMatch(cta, /fbq|gtag|pixel|document\.cookie|localStorage/i);
-    assert.match(cta, /KUOTA_LATIHAN/);
+  it("sumber: beranda dan section tidak membaca penjualan_aktif; tak ada pelacakan baru", () => {
+    for (const b of ["app/page.tsx", "components/sections/TryoutCTA.tsx"]) {
+      assert.doesNotMatch(readFileSync(b, "utf8"), /muatTawaranDaftar|titikMasuk|penjualan|PilihanLatihan|formatRupiah/i, b);
+    }
+    assert.doesNotMatch(readFileSync("components/sections/TryoutCTA.tsx", "utf8"), /fbq|gtag|pixel|document\.cookie|localStorage/i);
   });
 });
 

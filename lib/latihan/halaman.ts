@@ -175,3 +175,40 @@ export async function muatRiwayatSesi(kuki: Kuki, kepala: Kepala, sesiId: string
     belumDijawab: soal.length - dijawab.length,
   };
 }
+
+export interface ItemRiwayatSingkat {
+  sesiId: string;
+  subtesNama: string;
+  /** Waktu selesai, atau waktu mulai bila masih berlangsung. */
+  waktu: string;
+  selesai: boolean;
+  /** Selesai: jumlah benar. Berlangsung: jumlah soal dijawab. */
+  nilai: number;
+  total: number;
+}
+
+export interface RiwayatSingkatData {
+  item: ItemRiwayatSingkat[];
+  /** Ada latihan selesai: halaman Riwayat penuh punya isi. */
+  adaSelesai: boolean;
+}
+
+export const MAKS_RIWAYAT_SINGKAT = 5;
+
+/** "Riwayat latihan" di bawah kartu langkah 1. Khusus siswa, hanya miliknya; gagal baca = kosong (tidak dirender). */
+export async function muatRiwayatSingkat(
+  kuki: Kuki,
+  berjalan: SesiBerjalan[],
+  mulaiBerjalan: Readonly<Record<string, string>>,
+): Promise<RiwayatSingkatData> {
+  const pemilik = await pemilikDariKuki(kuki);
+  if (pemilik === "gagal" || pemilik?.tipe !== "siswa") return { item: [], adaSelesai: false };
+  const riwayat = await riwayatLatihan(pemilik, 1);
+  const selesai = riwayat === "gagal" ? [] : riwayat.item;
+  const item: ItemRiwayatSingkat[] = [
+    ...berjalan.map((b) => ({ sesiId: b.sesiId, subtesNama: b.subtes.nama, waktu: mulaiBerjalan[b.sesiId] ?? "", selesai: false, nilai: b.dijawab, total: b.jumlahSoal })),
+    ...selesai.map((x) => ({ sesiId: x.sesiId, subtesNama: x.subtesNama, waktu: x.selesaiPada, selesai: true, nilai: x.benar, total: x.total })),
+  ];
+  item.sort((a, b) => (Date.parse(b.waktu) || 0) - (Date.parse(a.waktu) || 0));
+  return { item: item.slice(0, MAKS_RIWAYAT_SINGKAT), adaSelesai: selesai.length > 0 };
+}

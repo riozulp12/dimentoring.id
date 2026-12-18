@@ -163,6 +163,12 @@ export interface ProgresLatihan {
   adaJawaban: boolean;
   /** Id subtes yang sudah pernah dilatih (berjalan maupun selesai). */
   subtesPernah: string[];
+  /** Jumlah soal dijawab per id subtes, semua latihan milik pemilik ini. */
+  dikerjakan: Record<string, number>;
+  /** Jumlah soal dijawab pada latihan yang memakai jatah gratis. */
+  soalGratis: number;
+  /** Waktu mulai tiap latihan berjalan, per id sesi (untuk daftar riwayat). */
+  mulaiBerjalan: Record<string, string>;
 }
 
 /**
@@ -171,7 +177,7 @@ export interface ProgresLatihan {
  * isi jawaban, kunci, dan pembahasan tidak pernah dibaca.
  */
 export async function progresLatihan(pemilik: Pemilik | null): Promise<ProgresLatihan | "gagal"> {
-  const kosong: ProgresLatihan = { berjalan: [], adaJawaban: false, subtesPernah: [] };
+  const kosong: ProgresLatihan = { berjalan: [], adaJawaban: false, subtesPernah: [], dikerjakan: {}, soalGratis: 0, mulaiBerjalan: {} };
   if (!pemilik) return kosong;
   const gagal = (galat: unknown) => {
     console.error("[latihan] baca progres gagal:", galat);
@@ -179,35 +185,54 @@ export async function progresLatihan(pemilik: Pemilik | null): Promise<ProgresLa
   };
   const s = await supabaseServer
     .from("latihan_sesi")
-    .select("id, subtes_id, status, jumlah_soal")
+    .select("id, subtes_id, status, jumlah_soal, sumber_akses, dibuat_pada")
     .eq("pemilik_tipe", pemilik.tipe)
     .eq("pemilik_id", pemilik.id)
     .order("dibuat_pada", { ascending: false });
   if (s.error) return gagal(s.error);
-  const sesi = (s.data ?? []) as { id: string; subtes_id: string; status: string; jumlah_soal: number }[];
+  const sesi = (s.data ?? []) as { id: string; subtes_id: string; status: string; jumlah_soal: number; sumber_akses: string; dibuat_pada: string }[];
   if (sesi.length === 0) return kosong;
 
   const jalan = sesi.filter((x) => x.status === "berjalan");
-  const [j, t] = await Promise.all([
-    supabaseServer
-      .from("latihan_jawaban")
-      .select("sesi_id")
-      .in("sesi_id", sesi.map((x) => x.id))
-      .not("dijawab_pada", "is", null),
+  // Dipotong per 100 sesi: satu jawaban PostgREST dibatasi 1000 baris, pemegang akses bisa melewatinya.
+  const potongan = Array.from({ length: Math.ceil(sesi.length / 100) }, (_, i) => sesi.slice(i * 100, (i + 1) * 100));
+  const [jawaban, t] = await Promise.all([
+    Promise.all(
+      potongan.map((bagian) =>
+        supabaseServer
+          .from("latihan_jawaban")
+          .select("sesi_id")
+          .in("sesi_id", bagian.map((x) => x.id))
+          .not("dijawab_pada", "is", null),
+      ),
+    ),
     supabaseServer.from("subtes").select("id, nama").in("id", jalan.map((x) => x.subtes_id)),
   ]);
-  if (j.error || t.error) return gagal(j.error ?? t.error);
-  const terjawab = (j.data ?? []) as { sesi_id: string }[];
+  const rusak = jawaban.find((j) => j.error)?.error ?? t.error;
+  if (rusak) return gagal(rusak);
+  const terjawab = jawaban.flatMap((j) => (j.data ?? []) as { sesi_id: string }[]);
+  const perSesi = new Map<string, number>();
+  for (const a of terjawab) perSesi.set(a.sesi_id, (perSesi.get(a.sesi_id) ?? 0) + 1);
+  const dikerjakan: Record<string, number> = {};
+  let soalGratis = 0;
+  for (const x of sesi) {
+    const n = perSesi.get(x.id) ?? 0;
+    dikerjakan[x.subtes_id] = (dikerjakan[x.subtes_id] ?? 0) + n;
+    if (x.sumber_akses !== "berbayar") soalGratis += n;
+  }
   const nama = new Map(((t.data ?? []) as { id: string; nama: string }[]).map((x) => [x.id, x.nama]));
   return {
     berjalan: jalan.map((x) => ({
       sesiId: x.id,
       subtes: { id: x.subtes_id, nama: nama.get(x.subtes_id) ?? "Latihan" },
-      dijawab: terjawab.filter((a) => a.sesi_id === x.id).length,
+      dijawab: perSesi.get(x.id) ?? 0,
       jumlahSoal: x.jumlah_soal,
     })),
     adaJawaban: terjawab.length > 0,
     subtesPernah: [...new Set(sesi.map((x) => x.subtes_id))],
+    dikerjakan,
+    soalGratis,
+    mulaiBerjalan: Object.fromEntries(jalan.map((x) => [x.id, x.dibuat_pada])),
   };
 }
 

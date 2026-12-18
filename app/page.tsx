@@ -18,7 +18,6 @@ import FAQ from "@/components/sections/FAQ";
 import Statement from "@/components/sections/Statement";
 import Footer from "@/components/sections/Footer";
 import { getLandingMentors } from "@/lib/landing/getLandingMentors";
-import { muatTawaranDaftar } from "@/lib/latihan/titikMasuk";
 import { getPtnJurusanOptions } from "@/lib/landing/getPtnJurusanOptions";
 
 /**
@@ -55,7 +54,7 @@ export default async function Home() {
   // session, tapi session sendiri sudah siap tanpa query DB) — jalankan
   // barengan lewat Promise.all, bukan berurutan, supaya waktu tunggu
   // total = query paling lambat, bukan jumlah semuanya.
-  const [ptnJurusanOptions, navbarProps, mentors, campaign, tawaranLatihan] = await Promise.all([
+  const [ptnJurusanOptions, navbarProps, mentors, campaign] = await Promise.all([
     // Widget Cek Keketatan (PRD 7.4.5/FR-3.11) — data publik, tidak butuh
     // login/session, murni dipakai buat isi 3 dropdown berjenjang di landing
     // page. Query di-paginate di getPtnJurusanOptions supaya tidak kena batas
@@ -67,9 +66,6 @@ export default async function Home() {
     // Campaign aktif (PRD Bagian 13 landing_campaign — BARU) — null kalau
     // tidak ada campaign valid, CampaignChrome otomatis tidak render apa pun.
     getActiveLandingCampaign(),
-    // Kolom Akses Penuh di section latihan: bendera Penjualan aktif + paket termurah dari data (cache 60 detik per proses).
-    // Halaman ini dinamis (membaca cookie), jadi perubahan bendera terlihat paling lambat sekitar 1 menit.
-    muatTawaranDaftar(session?.role),
   ]);
 
   return (
@@ -82,14 +78,7 @@ export default async function Home() {
       <Hero />
       <Value />
       <Prediction ptnJurusanOptions={ptnJurusanOptions} />
-      <TryoutCTA
-        masuk={session !== null}
-        tawaran={
-          tawaranLatihan.tampilPaket && tawaranLatihan.produkTermurahId !== null && tawaranLatihan.hargaMulai !== null
-            ? { produkId: tawaranLatihan.produkTermurahId, hargaMulai: tawaranLatihan.hargaMulai }
-            : null
-        }
-      />
+      <TryoutCTA />
       <Testimonial />
       <Why />
       <InfoBeasiswa />

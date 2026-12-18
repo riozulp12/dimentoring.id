@@ -70,8 +70,23 @@ export function gabungAkses(
 export const teksMasaAkses = (k: Pick<KartuAksesSaya, "sumber" | "berakhirPada">): string =>
   k.berakhirPada === null && k.sumber !== "bonus_kelas" ? "Akses tidak ada batas waktu" : labelAkses(k.berakhirPada);
 
-/** Jumlah subtes berbeda yang tercakup akses; 'semua' = seluruh subtes yang ada. */
-export function jumlahSubtesAkses(akses: readonly { cakupan: "subtes" | "semua"; subtes_id: string | null }[], total: number): number {
-  if (akses.some((a) => a.cakupan === "semua")) return total;
-  return new Set(akses.flatMap((a) => (a.subtes_id ? [a.subtes_id] : []))).size;
+export const MAKS_SUBTES_PROGRES = 3;
+
+export interface ProgresAksesBeli {
+  subtes: { nama: string; dikerjakan: number }[];
+  /** Subtes dimiliki lainnya yang tidak ditampilkan. */
+  lainnya: number;
+}
+
+/** Progres per subtes yang dibeli: yang paling banyak dikerjakan dulu, sisanya mengikuti urutan daftar subtes. */
+export function progresAksesBeli(
+  daftar: readonly { id: string; nama: string }[],
+  milik: { semua: boolean; subtesIds: readonly string[] },
+  dikerjakan: Readonly<Record<string, number>>,
+): ProgresAksesBeli {
+  const punya = daftar
+    .filter((s) => milik.semua || milik.subtesIds.includes(s.id))
+    .map((s) => ({ nama: s.nama, dikerjakan: dikerjakan[s.id] ?? 0 }))
+    .sort((a, b) => b.dikerjakan - a.dikerjakan);
+  return { subtes: punya.slice(0, MAKS_SUBTES_PROGRES), lainnya: Math.max(punya.length - MAKS_SUBTES_PROGRES, 0) };
 }

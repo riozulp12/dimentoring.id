@@ -408,7 +408,7 @@ describe("section landing", () => {
     assert.doesNotMatch(html, />Gratis</, "kartu latihan tanpa lencana Gratis");
     assert.doesNotMatch(html, /Akses Penuh|berbayar|tak terbatas/i, "tanpa tawaran: tidak ada kolom Akses Penuh di HTML");
     assert.match(html, />Segera hadir</);
-    assert.match(html, /<a [^>]*href="\/latihan\/subtes"[^>]*>Coba Latihan<\/a>/);
+    assert.match(html, /<a [^>]*href="\/latihan"[^>]*>Mulai Latihan<\/a>/);
     assert.ok(html.includes(TOMBOL_TRYOUT));
     assert.match(html, /grid-cols-1[^"]*sm:grid-cols-2/);
   });
@@ -602,13 +602,14 @@ describe("latihan di dashboard", () => {
 
   const HALAMAN = "app/(protected)/(siswa)/latihan-soal";
 
-  it("/latihan-soal: kartu Lanjutkan & subtes tetap, tanpa daftar riwayat, ada tombol Riwayat", () => {
+  it("/latihan-soal: kartu Lanjutkan & subtes tetap, tanpa daftar riwayat, tanpa tombol Riwayat di kanan atas", () => {
     const html = dashboard(4, ["a"], { berjalan: [jalan] });
     assert.doesNotMatch(html, /Riwayat/);
     assert.ok(html.indexOf("<ul") > html.indexOf("Latihanmu belum selesai"));
     const page = readFileSync(`${HALAMAN}/page.tsx`, "utf8");
-    assert.doesNotMatch(page, /RiwayatLatihan|muatHalamanRiwayat/);
-    assert.match(page, /className="flex justify-end">\s*<Link href="\/latihan-soal\/riwayat"[^>]*>\s*<RiwayatIcon[^>]*\/>\s*Riwayat\s*<\/Link>/);
+    assert.doesNotMatch(page, /<RiwayatLatihan|muatHalamanRiwayat/);
+    assert.doesNotMatch(page, /RiwayatIcon|justify-end|href="\/latihan-soal\/riwayat"/);
+    assert.match(page, /<LangkahSatu[\s\S]*<RiwayatSingkat /, "riwayat di bawah kartu");
   });
 
   it("halaman riwayat berdiri sendiri; detail kembali ke sana", () => {

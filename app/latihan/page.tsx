@@ -11,6 +11,7 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { muatHalamanPilih } from "@/lib/latihan/halaman";
 import { muatKartuAksesPenuh } from "@/lib/latihan/titikMasuk";
+import { progresAksesBeli } from "@/lib/shared/latihan/aksesSaya";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
 export const metadata: Metadata = { title: "Latihan Soal | Dimentoring.id" };
@@ -39,7 +40,15 @@ export default async function LatihanPage() {
             berjalan={data.berjalan}
             perluKlaim={data.perluKlaim}
             perluVerifikasi={data.perluVerifikasi}
-            akses={akses}
+            // Tamu (belum masuk): tanpa progres.
+            soalGratis={session ? data.soalGratis : null}
+            akses={
+              akses && {
+                bolehPaket: akses.bolehPaket,
+                hargaMulai: akses.hargaMulai,
+                progres: akses.milik && progresAksesBeli(data.subtes, akses.milik, data.dikerjakan),
+              }
+            }
             hrefGratis="/latihan/subtes"
           />
         ) : (
