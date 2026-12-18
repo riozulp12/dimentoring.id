@@ -42,6 +42,7 @@ export interface PenawaranHasil {
   subtesTerlemah: string | null;
   rekomendasiPaket: PaketRingkas[];
   rekomendasiKelas: KartuRekomendasi | null;
+  /** Paket untuk panel; tidak mengulang rekomendasiPaket. */
   paket: PaketRingkas[];
   /** Kelas lain untuk panel; tidak mengulang rekomendasiKelas. */
   kelas: KartuRekomendasi[];

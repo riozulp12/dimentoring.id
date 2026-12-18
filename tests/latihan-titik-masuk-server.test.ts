@@ -174,16 +174,24 @@ describe("bendera Penjualan aktif", () => {
     assert.equal(jumlah("rpc:latihan_produk_dijual"), 0, "katalog paket tidak dibaca saat penjualan mati");
   });
 
-  it("menyala: paket relevan; yang sudah dimiliki tidak ditawarkan", async () => {
+  it("paket di blok subtes terlemah tidak diulang di panel", async () => {
+    const { penawaran } = await baca(await panggil(ID_A, SESI_A));
+    assert.deepEqual(ids(penawaran?.rekomendasiPaket), ["pu"]);
+    assert.deepEqual(ids(penawaran?.paket), ["all"]);
+  });
+
+  it("yang sudah dimiliki tidak ditawarkan; semua paket relevan sudah di blok = panel tanpa paket", async () => {
     milikProduk[ID_A] = ["pu"];
     const { penawaran } = await baca(await panggil(ID_A, SESI_A));
-    assert.deepEqual(ids(penawaran?.paket), ["all"], "pu dimiliki, pm tidak mencakup Penalaran Umum");
+    assert.deepEqual(ids(penawaran?.rekomendasiPaket), ["all"], "pu dimiliki, pm tidak mencakup Penalaran Umum");
+    assert.deepEqual(penawaran?.paket, []);
   });
 
   it("subtes yang sudah dibeli tidak ditawarkan; beralih ke subtes lain", async () => {
     aksesPerSiswa[ID_A] = [akses("subtes", SUB_PU)];
     const { penawaran } = await baca(await panggil(ID_A, SESI_A));
-    assert.deepEqual(ids(penawaran?.paket), ["pm", "all"]);
+    assert.deepEqual(ids(penawaran?.rekomendasiPaket), ["all"]);
+    assert.deepEqual(ids(penawaran?.paket), ["pm"]);
   });
 
   it("kelas yang sudah diikuti tidak ditawarkan", async () => {
@@ -196,7 +204,7 @@ describe("bendera Penjualan aktif", () => {
   it("admin: melihat paket walau penjualan mati", async () => {
     siapkan(false);
     const p = await titik.muatPenawaranHasil(kuki(ID_ADMIN, "admin").cookies, { tipe: "anon", id: "anon-1" }, { sesiId: SESI_A, subtes: { id: SUB_PU, nama: "Penalaran Umum" }, benar: 2, total: 5 });
-    assert.ok(p && p.paket.length > 0);
+    assert.ok(p && p.rekomendasiPaket.length > 0);
   });
 
   it("hasil Assessment: saklar/admin, subtes terlemah dari skor, kepemilikan", async () => {

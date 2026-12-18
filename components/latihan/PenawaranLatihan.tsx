@@ -61,11 +61,7 @@ export function RekomendasiHasil({ penawaran }: { penawaran: PenawaranHasil }) {
         <Link href={hrefPaket(rekomendasiPaket[0].id)} className={buttonClassName({ size: "lg", className: "w-full" })}>
           Lihat Akses Penuh
         </Link>
-      ) : (
-        <Link href="/program" className={buttonClassName({ size: "lg", className: "w-full" })}>
-          Lihat kelas
-        </Link>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -166,7 +166,9 @@ export async function muatPenawaranHasil(kuki: Kuki, pemilik: Pemilik, sesi: Rin
   // Latihan dan kelas independen: saklar penjualan hanya menyentuh latihan.
   const [data, cocok] = await Promise.all([paketUntuk(session), kelasCocokUntuk(session.userId, terlemah)]);
   const rekomendasiPaket = data ? pilihRekomendasiPaket(data.paket, terlemah) : [];
-  const { paket } = latihanLengkap(data, skor);
+  // Paket yang sudah tampil di blok subtes terlemah tidak diulang di panel.
+  const diBlok = new Set(rekomendasiPaket.map((p) => p.id));
+  const { paket } = latihanLengkap(data && { ...data, paket: data.paket.filter((p) => !diBlok.has(p.id)) }, skor);
   // Kelas teratas tampil di blok subtes terlemah; panel berisi sisanya (tanpa pengulangan).
   const [teratas, ...lain] = cocok.urut;
   const rekomendasiKelas = teratas ? (kartuRekomendasi([teratas], cocok.subtesPer)[0] ?? null) : null;

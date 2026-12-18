@@ -169,7 +169,16 @@ describe("tampilan penawaran di layar hasil", () => {
     const html = render(PENAWARAN, { penawaran: penawaran({ rekomendasiPaket: [] }) }, "RekomendasiHasil");
     assert.doesNotMatch(html, /latihan\/paket|Hemat/);
     assert.match(html, /href="\/program\/kelas\/k0"/);
-    assert.match(html, />Lihat kelas<\/a>/);
+    assert.equal(html.match(/href="\/program"/g)?.length, 1, "satu tautan ke /program");
+    assert.match(html, /href="\/program"[^>]*>Lihat semua →/);
+    assert.match(html, />Lihat kelas →</);
+    assert.doesNotMatch(html, />Lihat kelas<\/a>/);
+  });
+
+  it("panel tanpa paket tersisa: section latihan tidak dirender, kelas tetap", () => {
+    const html = render(PENAWARAN, { penawaran: penawaran({ paket: [] }) }, "PanelPenawaran");
+    assert.doesNotMatch(html, /Latihan Lebih Lengkap|latihan\/paket/);
+    assert.match(html, /Lanjut Belajar/);
   });
 
   it("panel: latihan di atas kelas; paket dengan harga, tautan sorot, dan 'Lihat semua'", () => {
