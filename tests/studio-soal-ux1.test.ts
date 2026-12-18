@@ -76,7 +76,7 @@ describe("jenis ujian", () => {
     { id: "mtk", nama: "Matematika", kategori: "tka_wajib" },
     { id: "pm", nama: "Penalaran Matematika", kategori: "literasi" },
     { id: "pu", nama: "Penalaran Umum", kategori: "tps" },
-    { id: "lbi", nama: "Literasi dalam Bahasa Indonesia", kategori: "literasi" },
+    { id: "lbi", nama: "Literasi Ilmu Pengetahuan", kategori: "literasi" },
   ];
 
   it("SNBT = subtes tps + literasi, urut seperti biasa; TKA tidak ikut", () => {

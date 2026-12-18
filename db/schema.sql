@@ -5330,7 +5330,7 @@ SELECT 2026, 1, false, 'resmi', NULL, 2026,
       {"kode": "ppu", "nama": "Pengetahuan dan Pemahaman Umum", "urutan": 2},
       {"kode": "pbm", "nama": "Pemahaman Bacaan dan Menulis", "urutan": 3},
       {"kode": "pk",  "nama": "Pengetahuan Kuantitatif", "urutan": 4},
-      {"kode": "lbi", "nama": "Literasi Bahasa Indonesia", "urutan": 5},
+      {"kode": "lbi", "nama": "Literasi Ilmu Pengetahuan", "urutan": 5},
       {"kode": "lbe", "nama": "Literasi Bahasa Inggris", "urutan": 6},
       {"kode": "pm",  "nama": "Penalaran Matematika", "urutan": 7}
     ]$j$::jsonb,

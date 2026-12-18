@@ -26,7 +26,7 @@ export const SUBTES_SNBT = [
   "Pengetahuan dan Pemahaman Umum",
   "Pemahaman Bacaan dan Menulis",
   "Pengetahuan Kuantitatif",
-  "Literasi dalam Bahasa Indonesia",
+  "Literasi Ilmu Pengetahuan",
   "Literasi dalam Bahasa Inggris",
   "Penalaran Matematika",
 ] as const;
@@ -53,21 +53,30 @@ export const MAPEL_SUBTES_GROUPS: ChecklistGroup[] = [
 export const MAPEL_SUBTES_ALL: string[] = MAPEL_SUBTES_GROUPS.flatMap((group) => group.options);
 
 /**
- * Alias nama lama di tabel master `subtes` untuk 3 subtes yang redaksinya
- * berbeda dari nama resmi di atas. Dipakai saat resolve pilihan checklist ->
- * `subtes.id` (app/api/auth/lengkapi-profil/route.ts) supaya pilihan user
- * TIDAK hilang diam-diam kalau db/rename_subtes_nama_resmi.sql belum
- * dijalankan di Supabase. Setelah migration itu jalan, nama resmi langsung
- * match dan alias ini cuma jadi jaring pengaman.
+ * Nama lama di tabel master `subtes`, per nama resmi di atas. Dipakai untuk semua pencocokan lewat NAMA
+ * (pilihan checklist, profil mentor, berkas impor soal) supaya tetap kena subtes yang sama selama masa
+ * transisi: database yang belum menjalankan db/rename_subtes_*.sql, layar yang dimuat sebelum ganti nama,
+ * dan berkas Excel/template lama.
  */
 const SUBTES_NAMA_ALIAS: Record<string, string[]> = {
   "Pemahaman Bacaan dan Menulis": ["Pemahaman Bacaan & Menulis"],
-  "Literasi dalam Bahasa Indonesia": ["Literasi B. Indonesia"],
+  "Literasi Ilmu Pengetahuan": [
+    "Literasi dalam Bahasa Indonesia",
+    "Literasi Bahasa Indonesia",
+    "Literasi B. Indonesia",
+    "Literasi Indonesia",
+  ],
   "Literasi dalam Bahasa Inggris": ["Literasi B. Inggris"],
 };
 
-/** Semua kemungkinan `subtes.nama` untuk satu label checklist — label resmi
- * itu sendiri plus alias lamanya (kalau ada). */
+/** Nama resmi untuk nama lama; nama lain dikembalikan apa adanya. */
+export function namaSubtesResmi(nama: string): string {
+  const kunci = nama.trim().toLowerCase();
+  return Object.entries(SUBTES_NAMA_ALIAS).find(([, lama]) => lama.some((a) => a.toLowerCase() === kunci))?.[0] ?? nama;
+}
+
+/** Semua kemungkinan `subtes.nama` untuk satu nama: nama itu sendiri, nama resmi, lalu alias lamanya. */
 export function subtesNamaCandidates(label: string): string[] {
-  return [label, ...(SUBTES_NAMA_ALIAS[label] ?? [])];
+  const resmi = namaSubtesResmi(label);
+  return [...new Set([label, resmi, ...(SUBTES_NAMA_ALIAS[resmi] ?? [])])];
 }

@@ -126,7 +126,7 @@ describe("peringatan < 2 mentor per subtes", () => {
 
   it("ringkasPenugasan hanya menghitung mentor aktif, tanpa hitung ganda, dan urut resmi", () => {
     const subtes = [
-      { id: LBI, nama: "Literasi dalam Bahasa Indonesia" },
+      { id: LBI, nama: "Literasi Ilmu Pengetahuan" },
       { id: PK, nama: "Pengetahuan Kuantitatif" },
       { id: PU, nama: "Penalaran Umum" },
     ];
@@ -143,7 +143,7 @@ describe("peringatan < 2 mentor per subtes", () => {
       [
         ["Penalaran Umum", 2, null],
         ["Pengetahuan Kuantitatif", 1, "satu"],
-        ["Literasi dalam Bahasa Indonesia", 0, "kosong"],
+        ["Literasi Ilmu Pengetahuan", 0, "kosong"],
       ],
     );
   });
@@ -348,7 +348,7 @@ beforeEach(() => {
     subtes: [
       { id: PU, nama: "Penalaran Umum", kategori: "tps" },
       { id: PK, nama: "Pengetahuan Kuantitatif", kategori: "tps" },
-      { id: LBI, nama: "Literasi dalam Bahasa Indonesia", kategori: "literasi" },
+      { id: LBI, nama: "Literasi Ilmu Pengetahuan", kategori: "literasi" },
       { id: MTK, nama: "Matematika", kategori: "tka_wajib" },
     ],
     mentor_profiles: [
@@ -476,7 +476,7 @@ describe("data layer", () => {
     assert.deepEqual(data.subtes.map((s) => s.nama), [
       "Penalaran Umum",
       "Pengetahuan Kuantitatif",
-      "Literasi dalam Bahasa Indonesia",
+      "Literasi Ilmu Pengetahuan",
     ]);
     assert.deepEqual(data.mentor.map((m) => [m.nama, m.aktif]), [
       ["Mentor Dua", true],

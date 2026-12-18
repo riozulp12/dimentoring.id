@@ -8,7 +8,7 @@
 -- Nama di kolom `nama` SENGAJA disamakan persis dengan daftar opsi checklist
 -- onboarding di lib/shared/mapelSubtesOptions.ts, supaya langsung match tanpa
 -- perlu ubah frontend. Sejak Oktober 2026 redaksinya memakai nama RESMI SNBT
--- ("Pemahaman Bacaan dan Menulis", "Literasi dalam Bahasa Indonesia/Inggris")
+-- ("Pemahaman Bacaan dan Menulis", "Literasi Ilmu Pengetahuan", "Literasi dalam Bahasa Inggris")
 -- -- untuk database yang sudah berisi redaksi lama, jalankan
 -- db/rename_subtes_nama_resmi.sql.
 --
@@ -49,10 +49,13 @@ FROM (VALUES
     ('Pengetahuan Kuantitatif', 'tps'),
 
     -- Literasi (termasuk Penalaran Matematika, lihat catatan di atas)
-    ('Literasi dalam Bahasa Indonesia', 'literasi'),
+    ('Literasi Ilmu Pengetahuan', 'literasi'),
     ('Literasi dalam Bahasa Inggris', 'literasi'),
     ('Penalaran Matematika', 'literasi')
 ) AS v(nama, kategori)
 WHERE NOT EXISTS (
     SELECT 1 FROM subtes s WHERE s.nama = v.nama
+       -- Database yang masih memakai nama lama: jangan sampai tercipta baris kembar.
+       OR (v.nama = 'Literasi Ilmu Pengetahuan'
+           AND s.nama IN ('Literasi dalam Bahasa Indonesia', 'Literasi Bahasa Indonesia', 'Literasi B. Indonesia'))
 );
