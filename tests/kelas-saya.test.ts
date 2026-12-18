@@ -306,16 +306,16 @@ describe("getKelasSaya", () => {
 });
 
 describe("getRekomendasiKelas", () => {
-  it("tanpa mapel tersulit: fallback ke kelas katalog yang belum diikuti, maks 6, urut slot tersisa", async () => {
+  it("tanpa mapel tersulit: fallback ke kelas katalog yang belum diikuti, maks 5, urut slot tersisa", async () => {
     const items = await kelasSayaData.getRekomendasiKelas(SISWA, "kelas_12");
     assert.deepEqual(
       items.map((k) => k.id),
-      ["X1", "X2", "X3", "X4", "X5", "MTK"],
+      ["X1", "X2", "X3", "X4", "X5"],
     );
   });
 
   it("tingkat kelas belum diisi: tetap fallback", async () => {
-    assert.equal((await kelasSayaData.getRekomendasiKelas(SISWA, null)).length, 6);
+    assert.equal((await kelasSayaData.getRekomendasiKelas(SISWA, null)).length, 5);
   });
 
   it("mapel tersulit cocok: diprioritaskan (bukan fallback)", async () => {
@@ -326,7 +326,7 @@ describe("getRekomendasiKelas", () => {
 
   it("mapel tersulit terisi tapi tidak ada kelas cocok: fallback", async () => {
     db.user_mapel_tersulit = [{ user_id: SISWA, subtes_id: "subtes-lain" }];
-    assert.equal((await kelasSayaData.getRekomendasiKelas(SISWA, "kelas_12")).length, 6);
+    assert.equal((await kelasSayaData.getRekomendasiKelas(SISWA, "kelas_12")).length, 5);
   });
 
   it("tidak pernah menawarkan kelas yang sudah punya enrollment (termasuk 'menunggu')", async () => {

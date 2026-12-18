@@ -30,7 +30,7 @@ export interface KelasCardFrameProps {
    * [kategori]) — padding card & tipografi banner dikecilkan HANYA di
    * breakpoint dasar (<640px). Mulai `sm:` semuanya kembali ke ukuran
    * normal, jadi tablet/desktop identik dengan sebelumnya. Grid lain yang
-   * masih 1 kolom di mobile (Kelas Saya, Rekomendasi Kelas) TIDAK mengirim
+   * masih 1 kolom di mobile TIDAK mengirim
    * prop ini, jadi tampilannya tidak berubah. */
   compact?: boolean;
   className?: string;

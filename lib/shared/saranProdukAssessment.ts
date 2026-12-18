@@ -1,5 +1,4 @@
 import { safeInternalPath } from "@/lib/auth/safeInternalPath";
-import { hrefKelasDimiliki, hrefKelasJualan } from "@/lib/shared/kelasHref";
 
 /**
  * Saran Kelas & Try Out di hasil Assessment, termasuk untuk tamu (belum
@@ -19,26 +18,6 @@ import { hrefKelasDimiliki, hrefKelasJualan } from "@/lib/shared/kelasHref";
 export function hrefLoginKembali(tujuan: string | null | undefined): string {
   const aman = safeInternalPath(tujuan);
   return aman ? `/login?returnTo=${encodeURIComponent(aman)}` : "/login";
-}
-
-export type StatusKelasPengguna = "lunas" | "menunggu" | "batal" | null;
-
-export interface AksiKartuKelas {
-  href: string;
-  label: string;
-  /** Penanda status kepemilikan; null = belum punya. */
-  status: string | null;
-}
-
-/** Tujuan klik kartu saran kelas. Tidak pernah langsung ke checkout. */
-export function aksiKartuKelas(kelasId: string, statusPengguna: StatusKelasPengguna): AksiKartuKelas {
-  if (statusPengguna === "lunas") {
-    return { href: hrefKelasDimiliki(kelasId), label: "Buka Kelas", status: "Sudah kamu ikuti" };
-  }
-  if (statusPengguna === "menunggu") {
-    return { href: hrefKelasJualan(kelasId), label: "Lihat Kelas", status: "Menunggu pembayaran" };
-  }
-  return { href: hrefKelasJualan(kelasId), label: "Lihat Kelas", status: null };
 }
 
 export const HREF_TRYOUT = "/tryout";

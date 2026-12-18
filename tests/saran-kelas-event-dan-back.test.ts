@@ -408,7 +408,6 @@ describe("render komponen saran (HTML sungguhan)", () => {
   it('"Kelas lain di program ini": judul, link ke detail tiap kelas, satu kolom di HP dan maksimal tiga di desktop', () => {
     const html = render("@/components/program/SaranKelasSection", {
       items: [kartuKelas("k1", "TKA Matematika"), kartuKelas("k2", "TKA Fisika"), kartuKelas("k3", "TKA Kimia")],
-      sessionRole: null,
     });
     assert.ok(html.includes("Kelas lain di program ini"));
     for (const id of ["k1", "k2", "k3"]) assert.ok(html.includes(`href="/program/kelas/${id}"`), id);
@@ -418,7 +417,7 @@ describe("render komponen saran (HTML sungguhan)", () => {
   });
 
   it("tanpa kelas lain: tidak ada yang dirender sama sekali (tidak ada judul kosong)", () => {
-    assert.equal(render("@/components/program/SaranKelasSection", { items: [], sessionRole: null }), "");
+    assert.equal(render("@/components/program/SaranKelasSection", { items: [] }), "");
   });
 
   it('"Program lainnya": judul, kartu event menuju detail-nya, grid satu kolom di HP / tiga di desktop', () => {

@@ -6,8 +6,8 @@ import { resolveKelasDaftarAction } from "@/lib/shared/kelasDaftarTarget";
 import { isCheckoutInternalReady } from "@/lib/shared/checkoutGuard";
 
 /**
- * Tombol "Daftar Sekarang" kelas — dipakai card /program (+ Rekomendasi Kelas,
- * lewat KelasCardMeta) DAN halaman detail publik app/program/kelas/[kelasId]/page.tsx.
+ * Tombol "Daftar Sekarang" kelas — dipakai card /program (lewat KelasCardMeta)
+ * DAN halaman detail publik app/program/kelas/[kelasId]/page.tsx.
  * Aturan tujuannya ada di SATU tempat: lib/shared/kelasDaftarTarget.ts.
  *
  * Dirender sebagai <a>/<Link> dengan href asli (bukan router.push di onClick)

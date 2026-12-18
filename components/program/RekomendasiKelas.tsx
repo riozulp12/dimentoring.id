@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { MAKS_KELAS_REKOMENDASI, type KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
+import { hrefKelasJualan } from "@/lib/shared/kelasHref";
+
+/**
+ * Daftar rekomendasi kelas: SATU bentuk kartu untuk semua tempat (bagian teks kartu /program, tanpa gambar),
+ * maksimal 5 kartu + "Lihat semua". Judul section milik pemanggil. Kosong = tidak dirender.
+ * Aman dipakai di komponen klien; isinya disiapkan server (lib/shared/kartuRekomendasi.ts).
+ */
+export default function RekomendasiKelas({ kelas, satuKolom = false }: { kelas: KartuRekomendasi[]; satuKolom?: boolean }) {
+  if (kelas.length === 0) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <ul className={satuKolom ? "flex flex-col gap-3" : "grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3"}>
+        {kelas.slice(0, MAKS_KELAS_REKOMENDASI).map((k) => (
+          <li
+            key={k.id}
+            className="relative flex min-w-0 flex-col gap-1.5 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white p-4 shadow-[1px_2px_4px_0px_rgba(0,0,0,0.1)] transition-shadow hover:shadow-[1px_2px_8px_0px_rgba(0,0,0,0.15)]"
+          >
+            <p className="line-clamp-2 text-base leading-[1.5] font-semibold tracking-[-0.36px] break-words text-black">{k.nama}</p>
+            {k.deskripsi ? <p className="line-clamp-2 text-sm break-words text-[#7E7C7C]">{k.deskripsi}</p> : null}
+            <p className="text-lg font-bold text-[#081EEA]">Mulai dari {k.hargaMulai}</p>
+            {/* after:inset-0 = seluruh kartu bisa diklik, seperti kartu /program. */}
+            <Link href={hrefKelasJualan(k.id)} className="mt-auto w-fit py-1 text-sm font-semibold text-primary after:absolute after:inset-0">
+              Lihat kelas →
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link href="/program" className="w-fit py-1 text-sm font-semibold text-primary underline">
+        Lihat semua →
+      </Link>
+    </div>
+  );
+}

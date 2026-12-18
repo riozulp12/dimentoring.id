@@ -6,6 +6,7 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { muatKelasRekomendasi } from "@/lib/assessment/kelasRekomendasi";
+import { muatLatihanAssessment } from "@/lib/latihan/titikMasuk";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import HasilSnbt from "./HasilSnbt";
 import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
@@ -231,12 +232,14 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
         />
       );
     }
+    // Skor hasil (UTBK/tryout, bukan target) menentukan subtes terlemah; tanpa skor = paket umum.
+    const latihan = await muatLatihanAssessment(session, hasil.skor.find((g) => g.jenisSumber !== "target")?.butir ?? []);
     return (
       <div className="flex w-full flex-col">
         <Navbar activeItem="cek-peluang" {...navbarProps} />
         <HasilSnbt
           data={hasil}
-          cta={{ assessmentId: id, ...kelas, ...lead, isGuest: !session, showDaftarCta: !assessmentUserId }}
+          cta={{ assessmentId: id, latihan, ...kelas, ...lead, isGuest: !session, showDaftarCta: !assessmentUserId }}
         />
         <Footer />
       </div>
@@ -302,6 +305,8 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     }, null);
 
   const { kelasRekomendasi, kelasPersonal } = await muatKelasRekomendasi(assessmentUserId, session);
+  // Jalur SNBP tidak punya skor per subtes: paket umum.
+  const latihan = await muatLatihanAssessment(session, []);
 
   const tryoutSegera = !fiturTerbuka("tryout");
   const tryoutAksi = tryoutSegera
@@ -322,6 +327,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     noteAi: rapikanCatatan((assessment.note_ai as string | null) ?? CATATAN_CADANGAN),
     hasilPrediksi,
     rekomendasiJurusan,
+    latihan,
     kelasRekomendasi,
     kelasPersonal,
     tryoutAksi,

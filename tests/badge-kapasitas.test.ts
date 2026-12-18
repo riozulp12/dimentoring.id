@@ -141,7 +141,7 @@ describe("tampilan hanya memakai satu sumber (sumber kode)", () => {
       "components/program/KelasCardFrame.tsx",
       "components/program/KategoriKelasGrid.tsx",
       "app/program/page.tsx",
-      "app/(protected)/(siswa)/kelas/page.tsx",
+      "lib/shared/kartuRekomendasi.ts",
       "app/program/kelas/[kelasId]/page.tsx",
     ]) {
       const sumber = baca(f);

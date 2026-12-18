@@ -52,7 +52,7 @@ export default async function LatihanSubtesPage() {
             <Terhalang status={data.status} />
           )}
         </div>
-        <KelasCocok {...cocok} sessionRole={session?.role ?? null} />
+        <KelasCocok {...cocok} />
       </main>
       <Footer />
     </div>

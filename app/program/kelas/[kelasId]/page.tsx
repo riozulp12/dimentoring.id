@@ -8,6 +8,7 @@ import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import {
   getKelasDetailPublic,
   getKelasLainDiProgram,
+  idKelasDiikuti,
   getMateriPublicByKelasId,
   type KelasMentorInfo,
   type MateriPublicItem,
@@ -115,6 +116,9 @@ export default async function KelasDetailPublicPage({ params }: { params: Promis
 
   const cookieStore = await cookies();
   const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  // Kelas yang sudah diikuti pengunjung tidak disarankan; gagal baca = tanpa saran.
+  const diikuti = session && kelasLain.length > 0 ? await idKelasDiikuti(session.userId) : new Set<string>();
+  const saran = diikuti ? kelasLain.filter((k) => !diikuti.has(k.id)) : [];
   const navbarProps = await getNavbarProps(session);
   const isLoggedIn = Boolean(session);
   // Tamu yang login dari teaser kembali ke halaman ini (returnTo divalidasi
@@ -271,7 +275,7 @@ export default async function KelasDetailPublicPage({ params }: { params: Promis
           </div>
 
           {/* Kelas lain di program yang sama (hanya katalog, bukan kelas ini); kosong = tidak dirender */}
-          <SaranKelasSection items={kelasLain} sessionRole={session?.role ?? null} />
+          <SaranKelasSection items={saran} />
         </div>
       </main>
       <Footer />

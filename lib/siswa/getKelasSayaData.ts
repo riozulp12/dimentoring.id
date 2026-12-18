@@ -1,3 +1,4 @@
+import { bisaDitawarkan, MAKS_KELAS_REKOMENDASI } from "@/lib/shared/kartuRekomendasi";
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getNamaMentorKelas } from "@/lib/kelas/namaMentor";
@@ -126,11 +127,9 @@ export async function getKelasSaya(userId: string): Promise<KelasSayaItem[]> {
     .filter((item): item is KelasSayaItem => item !== null);
 }
 
-const MAX_REKOMENDASI = 6;
-
 /**
  * "Rekomendasi Kelas" — kelas katalog yang BELUM diikuti siswa sama sekali,
- * maks 6, diurutkan slot tersisa terbanyak. Prioritas: kelas yang subtes-nya
+ * maks 5 dan masih bisa didaftari, diurutkan slot tersisa terbanyak. Prioritas: kelas yang subtes-nya
  * termasuk mapel_tersulit siswa DAN tingkat_kelas cocok. Kalau itu kosong
  * (siswa belum isi mapel tersulit/tingkat kelas, atau memang tidak ada yang
  * cocok), FALLBACK ke kelas katalog lain yang belum diikuti — section baru
@@ -182,5 +181,5 @@ export async function getRekomendasiKelas(
   const previews = await toCardPreviewList(candidates);
   // Urut kursi tersisa terbanyak; kelas tanpa batas (sisa null) dianggap paling lega. Tie: urutan asli (sort stabil).
   const sisa = (kelas: (typeof previews)[number]) => kelas.kapasitasInfo.sisa ?? Number.POSITIVE_INFINITY;
-  return previews.sort((a, b) => (sisa(b) === sisa(a) ? 0 : sisa(b) > sisa(a) ? 1 : -1)).slice(0, MAX_REKOMENDASI);
+  return previews.sort((a, b) => (sisa(b) === sisa(a) ? 0 : sisa(b) > sisa(a) ? 1 : -1)).filter(bisaDitawarkan).slice(0, MAKS_KELAS_REKOMENDASI);
 }

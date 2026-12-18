@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import HasilSoal from "@/components/latihan/HasilSoal";
-import { PanelPenawaran, RekomendasiHasil } from "@/components/latihan/PenawaranLatihan";
+import { PanelPenawaran } from "@/components/latihan/PenawaranLatihan";
 import PanelNomor from "@/components/latihan/PanelNomor";
 import TinjauanSoal from "@/components/latihan/TinjauanSoal";
 import TampilanSoal from "@/components/studio-soal/TampilanSoal";
@@ -103,7 +103,7 @@ export default function LatihanSesi({
   if (!kini) {
     const benar = soal.filter((s) => s.hasil?.benar).length;
     const salah = soal.filter((s) => !s.hasil?.benar);
-    const adaPanel = penawaran !== null && penawaran.panel.length > 0;
+    const adaPanel = penawaran !== null && (penawaran.paket.length > 0 || penawaran.kelas.length > 0);
     return (
       // Dengan panel: hasil di kiri, panel menempel di kanan (lg); di HP panel di bawah hasil.
       <div
@@ -135,8 +135,6 @@ export default function LatihanSesi({
         ) : null}
 
         <TinjauanSoal soal={soal} />
-
-        {penawaran ? <RekomendasiHasil penawaran={penawaran} /> : null}
 
         <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4">
           <Link href={hrefPilih} className={buttonClassName({ size: "lg", className: "w-full" })}>

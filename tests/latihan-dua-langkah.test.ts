@@ -301,35 +301,33 @@ describe("Akses Latihanmu", () => {
 });
 
 describe("Kelas yang cocok untukmu", () => {
-  it("tidak bergantung pada saklar penjualan; subtes terlemah dulu; maksimal 6 + tanda ada lagi", async () => {
+  it("tidak bergantung pada saklar penjualan; subtes terlemah dulu; maksimal 5", async () => {
     siapkan(false);
     const tamu = await titik.muatKelasCocok(kuki(null));
-    assert.equal(tamu.items.length, 6);
-    assert.equal(tamu.lebih, true);
+    assert.equal(tamu.items.length, 5);
   });
 
   it("kelas yang sudah diikuti tidak ditawarkan lagi, hanya untuk pemiliknya", async () => {
     db.enrollments.push({ user_id: ID_A, kelas_id: "k1" }, { user_id: ID_A, kelas_id: "k2" });
     const a = await titik.muatKelasCocok(kuki(ID_A));
-    assert.deepEqual(a.items.map((k) => k.id), ["k3", "k4", "k5", "k6", "k7", "k8"]);
-    assert.equal(a.lebih, false);
+    assert.deepEqual(a.items.map((k) => k.id), ["k3", "k4", "k5", "k6", "k7"]);
     assert.ok((await titik.muatKelasCocok(kuki(ID_B))).items.some((k) => k.id === "k1"));
   });
 
   it("gagal baca kelas yang diikuti: tidak menawarkan apa pun", async () => {
     fake.gagal.add("enrollments");
-    assert.deepEqual(await titik.muatKelasCocok(kuki(ID_A)), { items: [], lebih: false });
+    assert.deepEqual(await titik.muatKelasCocok(kuki(ID_A)), { items: [] });
   });
 
   it("kosong = tidak dirender; terisi = kartu kelas dalam grid 1/2/3 kolom", async () => {
     const KOMPONEN = "./components/latihan/KelasCocok.tsx";
-    assert.equal(render(KOMPONEN, { items: [], lebih: false, sessionRole: null }), "");
+    assert.equal(render(KOMPONEN, { items: [] }), "");
     const { items } = await titik.muatKelasCocok(kuki(null));
-    const html = render(KOMPONEN, { items: items.slice(0, 2), lebih: true, sessionRole: null });
+    const html = render(KOMPONEN, { items: items.slice(0, 2) });
     assert.match(html, /Kelas yang cocok untukmu/);
     assert.match(html, /grid-cols-1[^"]*sm:grid-cols-2[^"]*lg:grid-cols-3/);
     assert.match(html, /href="\/program\/kelas\/k1"/);
-    assert.match(html, /href="\/program"[^>]*>Lihat semua kelas</);
+    assert.match(html, /href="\/program"[^>]*>Lihat semua →</);
   });
 
   it("dipasang di kedua halaman langkah 2, bukan di langkah 1; daftar subtes hanya di langkah 2", () => {
