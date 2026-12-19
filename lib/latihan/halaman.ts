@@ -11,6 +11,7 @@ import {
   kuotaLatihan,
   progresLatihan,
   riwayatLatihan,
+  soalBaruMenipis,
   type ProgresLatihan,
   type RiwayatLatihan,
   type SesiMuatan,
@@ -70,6 +71,12 @@ export async function muatHalamanPilih(kuki: Kuki, kepala: Kepala): Promise<Data
   const perluKlaim = siswa && !perluVerifikasi && anonDariCookie(kuki) !== null;
   const perluCaptcha = pemilik === null && turnstileAktif();
   return { status: "ok", subtes, ...ringkasan, siswa, perluKlaim, perluVerifikasi, perluCaptcha };
+}
+
+/** Sisa soal baru untuk kartu subtes, hanya milik pemanggil (identitas dari cookie). {} = tidak ada yang perlu disampaikan. */
+export async function muatSoalBaru(kuki: Kuki): Promise<Record<string, number>> {
+  const pemilik = await pemilikDariKuki(kuki);
+  return pemilik === null || pemilik === "gagal" ? {} : soalBaruMenipis(pemilik);
 }
 
 /** Akses Paket Latihan untuk kartu subtes. {} = tidak punya, bukan siswa, atau gagal baca. */

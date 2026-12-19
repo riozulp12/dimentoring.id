@@ -11,7 +11,7 @@ import Navbar from "@/components/ui/Navbar";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
-import { muatHalamanPilih } from "@/lib/latihan/halaman";
+import { muatHalamanPilih, muatSoalBaru } from "@/lib/latihan/halaman";
 import { muatKelasCocok } from "@/lib/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
@@ -26,6 +26,7 @@ export default async function LatihanSubtesPage() {
   // Halaman ini untuk tamu (dan mentor/admin); siswa login memakai versi bersidebar.
   if (session?.role === "student") redirect("/latihan-soal/subtes");
   const [navbarProps, data, cocok] = await Promise.all([getNavbarProps(session), muatHalamanPilih(kuki, kepala), muatKelasCocok(kuki)]);
+  const soalBaru = data.status === "ok" ? await muatSoalBaru(kuki) : {};
 
   return (
     <div className="flex w-full flex-col">
@@ -47,6 +48,7 @@ export default async function LatihanSubtesPage() {
               adaJawaban={data.adaJawaban}
               perluVerifikasi={data.perluVerifikasi}
               perluCaptcha={data.perluCaptcha}
+              soalBaru={soalBaru}
             />
           ) : (
             <Terhalang status={data.status} />

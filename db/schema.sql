@@ -4969,10 +4969,10 @@ BEGIN
         SELECT k.*, row_number() OVER (PARTITION BY k.tingkat_kesulitan ORDER BY k.kelompok, k.acak) AS ke
         FROM kandidat k
     ), pilih AS (
-        -- Jatah komposisi tiap tingkat diisi dulu; sisanya (termasuk kekurangan satu tingkat) dari
-        -- tingkat mana pun menurut prioritas. Komposisi NULL: kunci pertama sama untuk semua soal.
+        -- Soal yang belum pernah muncul (kelompok 0) SELALU didahulukan, baru jatah komposisi tiap tingkat; sisanya dari
+        -- tingkat mana pun menurut prioritas. Komposisi bergeser bila soal baru satu tingkat habis.
         SELECT t.id, t.kelompok FROM bertingkat t
-        ORDER BY coalesce(t.ke <= (v_komposisi->>t.tingkat_kesulitan)::int, false) DESC, t.kelompok, t.acak
+        ORDER BY (t.kelompok = 0) DESC, coalesce(t.ke <= (v_komposisi->>t.tingkat_kesulitan)::int, false) DESC, t.kelompok, t.acak
         LIMIT v_jumlah
     )
     SELECT array_agg(p.id ORDER BY random()), count(*) FILTER (WHERE p.kelompok = 0)
@@ -8453,3 +8453,76 @@ BEGIN
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f.sig);
     END LOOP;
 END $$;
+
+-- ============================== Soal baru dulu (db/fix_latihan_soal_baru_dulu.sql) ==============================
+-- ---------------------------------------------------------------- 2. latihan_soal_baru (hanya baca)
+-- Untuk SATU pemilik: subtes yang latihan BERIKUTNYA akan memuat soal ulang, beserta sisa soal barunya. Baris hanya ada
+-- bila soal baru (per keluarga_id) < jumlah soal per latihan DAN ada soal yang sudah pernah muncul di kumpulan itu.
+-- Sumber akses mengikuti latihan_mulai tanpa p_tingkat: reguler (bayar/admin, lalu bonus bila sisa > 0), hots, gratis.
+-- Kuota gratis tidak diperiksa di sini (kartu yang jatahnya habis tidak menampilkan pesan).
+CREATE OR REPLACE FUNCTION latihan_soal_baru(p_pemilik_tipe TEXT, p_pemilik_id UUID, p_jumlah_gratis INT DEFAULT 5)
+RETURNS TABLE (subtes_id UUID, baru INT)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    WITH akses AS MATERIALIZED (
+        SELECT a.tingkat, a.cakupan, a.subtes_id, a.sumber
+        FROM latihan_akses_berlaku(p_pemilik_id) a
+        WHERE p_pemilik_tipe = 'siswa'
+    ), masa AS MATERIALIZED (
+        SELECT latihan_masa_bonus(p_pemilik_id) AS awal
+        WHERE EXISTS (SELECT 1 FROM akses a WHERE a.sumber = 'bonus_kelas')
+    ), pernah AS MATERIALIZED (
+        SELECT DISTINCT b.keluarga_id
+        FROM latihan_sesi s
+        JOIN latihan_jawaban j ON j.sesi_id = s.id
+        JOIN soal_bank b ON b.id = j.soal_id
+        WHERE (s.pemilik_tipe = p_pemilik_tipe AND s.pemilik_id = p_pemilik_id)
+           OR (p_pemilik_tipe = 'anon' AND s.asal_anon_id = p_pemilik_id)
+    ), rencana AS (
+        SELECT s.id AS subtes_id, p.tingkat, p.sisa
+        FROM subtes s
+        LEFT JOIN LATERAL (
+            SELECT t.tingkat, k.sisa
+            FROM (VALUES ('reguler', 1), ('hots', 2)) AS t(tingkat, urut)
+            CROSS JOIN LATERAL (
+                SELECT coalesce(bool_or(a.sumber IN ('bayar', 'admin')), false) AS bayar,
+                       coalesce(bool_or(a.sumber = 'bonus_kelas'), false) AS bonus
+                FROM akses a
+                WHERE a.tingkat = t.tingkat AND (a.cakupan = 'semua' OR a.subtes_id = s.id)
+            ) x
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN x.bonus AND NOT x.bayar THEN
+                           (SELECT greatest(latihan_bonus_kuota()
+                                            - latihan_bonus_terpakai_sejak(p_pemilik_id, s.id, m.awal), 0)
+                            FROM masa m WHERE m.awal IS NOT NULL)
+                       END AS sisa
+            ) k
+            WHERE x.bayar OR k.sisa > 0
+            ORDER BY t.urut
+            LIMIT 1
+        ) p ON true
+        WHERE s.kategori::text IN ('tps', 'literasi')
+    ), hitung AS (
+        SELECT r.subtes_id,
+               -- least() mengabaikan NULL: sisa hanya terisi untuk bonus kelas.
+               CASE WHEN r.tingkat IS NULL THEN p_jumlah_gratis
+                    ELSE least(coalesce((SELECT g.jumlah_soal_paket FROM pengaturan_latihan_subtes g
+                                         WHERE g.subtes_id = r.subtes_id), 20), r.sisa)
+               END AS per_sesi,
+               count(*) FILTER (WHERE p.keluarga_id IS NULL)::int AS baru,
+               count(*)::int AS stok
+        FROM rencana r
+        JOIN soal_bank b ON b.subtes_id = r.subtes_id AND b.status = 'terpublikasi'
+             AND (r.tingkat IS NULL OR (b.tingkat_kesulitan = 'hots') = (r.tingkat = 'hots'))
+        LEFT JOIN pernah p ON p.keluarga_id = b.keluarga_id
+        GROUP BY r.subtes_id, r.tingkat, r.sisa
+    )
+    SELECT h.subtes_id, h.baru FROM hitung h WHERE h.baru < h.per_sesi AND h.baru < h.stok;
+$$;
+
+-- ---------------------------------------------------------------- hak eksekusi (hanya service_role)
+REVOKE ALL ON FUNCTION latihan_soal_baru(TEXT, UUID, INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION latihan_soal_baru(TEXT, UUID, INT) TO service_role;

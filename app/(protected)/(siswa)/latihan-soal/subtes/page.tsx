@@ -8,7 +8,7 @@ import Terhalang from "@/components/latihan/Terhalang";
 import BackLink from "@/components/ui/BackLink";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
-import { muatAksesKartu, muatHalamanPilih } from "@/lib/latihan/halaman";
+import { muatAksesKartu, muatHalamanPilih, muatSoalBaru } from "@/lib/latihan/halaman";
 import { muatKelasCocok, muatTawaranDaftar } from "@/lib/latihan/titikMasuk";
 import { isLatihanSiswaAktif } from "@/lib/shared/latihanSiswaFlag";
 
@@ -27,7 +27,7 @@ export default async function LatihanSoalSubtesPage() {
     muatTawaranDaftar(session.role),
     muatKelasCocok(kuki),
   ]);
-  const akses = data.status === "ok" ? await muatAksesKartu(kuki, data.subtes) : {};
+  const [akses, soalBaru] = data.status === "ok" ? await Promise.all([muatAksesKartu(kuki, data.subtes), muatSoalBaru(kuki)]) : [{}, {}];
 
   return (
     <>
@@ -47,6 +47,7 @@ export default async function LatihanSoalSubtesPage() {
               perluCaptcha={data.perluCaptcha}
               dashboard={{ subtesPernah: data.subtesPernah, akses }}
               tampilPaket={tawaran.tampilPaket}
+              soalBaru={soalBaru}
             />
           ) : (
             <Terhalang status={data.status} />

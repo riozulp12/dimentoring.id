@@ -390,7 +390,11 @@ BEGIN
     s1 := pg_temp.lt_pilih(pemilih, sk, 2, '{"hots":2}');
     PERFORM pg_temp.lt_jawab(s1, pemilih);
     s2 := pg_temp.lt_pilih(pemilih, sk, 5, '{"hots":1}');
-    PERFORM pg_temp.lt_cek(split_part(pg_temp.lt_tingkat(s2), '/', 3), '1', 'jatah tingkat dipenuhi walau soalnya pernah benar');
+    -- Sejak db/fix_latihan_soal_baru_dulu.sql soal baru mengalahkan jatah tingkat (0 hots); sebelumnya jatah dipenuhi (1 hots).
+    PERFORM pg_temp.lt_cek(split_part(pg_temp.lt_tingkat(s2), '/', 3),
+        CASE WHEN EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'latihan_mulai'
+                          AND position('ORDER BY (t.kelompok = 0) DESC' IN prosrc) > 0) THEN '0' ELSE '1' END,
+        'jatah tingkat vs soal baru');
     FOREACH v_komposisi IN ARRAY ARRAY['{"susah":1}', '{"mudah":-1}', '{"mudah":"2"}', '{"mudah":1.5}',
                                        '{"mudah":3,"hots":3}', '[1]']::jsonb[] LOOP
         PERFORM pg_temp.lt_status(latihan_mulai('siswa', gen_random_uuid(), sk, 5, 7, v_komposisi),

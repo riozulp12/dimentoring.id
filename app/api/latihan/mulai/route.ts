@@ -92,7 +92,6 @@ async function jalankan(pemilik: Pemilik, subtesId: string) {
   return sukses({
     sesiId: r.sesiId,
     dilanjutkan: r.status === "dilanjutkan",
-    stokMenipis: r.stokMenipis,
     kuota: r.kuota,
     ...(r.bonus ? { bonus: r.bonus } : {}),
   });

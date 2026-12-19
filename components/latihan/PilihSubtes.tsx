@@ -15,6 +15,7 @@ import {
   labelAkses,
   semuaSubtesTerbuka,
   teksBonus,
+  teksSoalBaru,
   type AksesKartu,
   type KondisiKartu,
   type SesiBerjalan,
@@ -46,6 +47,7 @@ export default function PilihSubtes({
   perluCaptcha,
   dashboard,
   tampilPaket = false,
+  soalBaru = {},
 }: {
   subtes: SubtesPilihan[];
   kuota: SisaKuota;
@@ -60,6 +62,8 @@ export default function PilihSubtes({
   dashboard?: { subtesPernah: string[]; akses?: AksesKartu };
   /** Ajakan ke Paket Latihan boleh tampil (penjualan aktif atau admin); diputuskan server. */
   tampilPaket?: boolean;
+  /** Id subtes -> sisa soal baru; hanya subtes yang latihan berikutnya akan mengulang. */
+  soalBaru?: Record<string, number>;
 }) {
   const router = useRouter();
   const [alur] = useState(() => buatAlurLatihan({ ambil: (url, init) => fetch(url, init), perluKlaim }));
@@ -95,7 +99,7 @@ export default function PilihSubtes({
       setCaptchaToken(null);
       setPutaranCaptcha((n) => n + 1);
     }
-    if (r.aksi === "buka") return router.push(`/latihan/${r.sesiId}${r.stokMenipis ? "?stok=menipis" : ""}`);
+    if (r.aksi === "buka") return router.push(`/latihan/${r.sesiId}`);
     if (r.aksi === "paket") return router.push("/latihan/paket");
     if (r.aksi === "masuk") setMintaMasuk(true);
     else if (r.aksi === "kosong") setKosong({ id: s.id, teks: r.teks });
@@ -160,6 +164,8 @@ export default function PilihSubtes({
           });
           const label = milik && sesi ? `Lanjutkan di soal ke-${sesi.dijawab + 1} →` : labelKartu(kondisi, kuota.sisa);
           const belumAda = kondisi === "belum_tersedia";
+          // Sesi berjalan dilanjutkan apa adanya; tanpa jatah atau akses tidak ada latihan berikutnya.
+          const bisaBaru = !lanjutan && !belumAda && (milik ? kondisi !== "bonus_habis" : kuota.sisa > 0);
           const susunan = dashboard ? "flex-col items-start justify-between" : "items-center justify-between";
           const nama = <span className={`text-base font-semibold ${belumAda ? "text-muted" : "text-black"}`}>{s.nama}</span>;
           return (
@@ -208,6 +214,9 @@ export default function PilihSubtes({
                   ) : null}
                 </button>
               )}
+              {bisaBaru && soalBaru[s.id] !== undefined ? (
+                <p className="mt-1 px-1 text-xs text-muted">{teksSoalBaru(soalBaru[s.id])}</p>
+              ) : null}
               {dashboard && tampilBarisPaketKartu({ tampilPaket, tersedia: s.tersedia, punyaAkses: milik !== undefined, sisaGratis: kuota.sisa }) ? (
                 <p className="mt-1 px-1 text-xs text-muted">
                   {`${teksSisaGratis(kuota.sisa)} · `}
