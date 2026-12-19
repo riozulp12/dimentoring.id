@@ -21,12 +21,12 @@
 --                 P12 (l) beli ulang kelas setelah refund: aktif di kueri dashboard, kuota bonus tetap 0, batas 120 hari tetap
 --                 P13     anomali idempoten/selesai, hapus akun menganonimkan refund + log
 -- Skenario tambahan sesudah review: P14 bayar ganda lalu refund pertama; P15 pembayaran kedua dengan refund aktif/akun lain/refunded tidak dihidupkan; P16 jumlah dana >= 1; P17 anomali tutup otomatis.
--- Harapan: satu NOTICE "PAKET 3B1 DRY-RUN [v6] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
+-- Harapan: satu NOTICE "PAKET 3B1 DRY-RUN [v7] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.tg_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
     IF p_dapat IS DISTINCT FROM p_harap THEN
-        RAISE EXCEPTION 'DRY-RUN GAGAL [v6]: % — diharapkan %, dapat %',
+        RAISE EXCEPTION 'DRY-RUN GAGAL [v7]: % — diharapkan %, dapat %',
             p_pesan, coalesce(p_harap, '<NULL>'), coalesce(p_dapat, '<NULL>');
     END IF;
 END $$;
@@ -143,12 +143,26 @@ CREATE FUNCTION pg_temp.tp_anomali(p_payment UUID, p_jenis TEXT) RETURNS TEXT LA
     SELECT count(*)::text FROM pembayaran_anomali WHERE payment_id = p_payment AND jenis = p_jenis AND selesai_pada IS NULL;
 $$;
 
+-- Data asli (paket aktif, pengaturan yang sudah diubah Admin) tidak boleh ikut menentukan hasil. Dipanggil di AWAL
+-- tiap sub-transaksi, jadi ikut dibatalkan. penjualan_aktif sengaja dibiarkan.
+CREATE FUNCTION pg_temp.tg1_netral() RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE k TEXT;
+BEGIN
+    UPDATE paket_latihan_produk SET aktif = false WHERE aktif;
+    FOR k IN SELECT column_name FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'pengaturan_latihan'
+               AND column_name NOT IN ('satu', 'penjualan_aktif') AND column_default IS NOT NULL LOOP
+        EXECUTE format('UPDATE pengaturan_latihan SET %I = DEFAULT', k);
+    END LOOP;
+END $$;
+
 -- ======================= P1 (a): fulfillment satuan, pilihan, semua, HOTS =======================
 DO $$
 DECLARE u UUID; a UUID; b UUID; c UUID; p1 UUID; p2 UUID; p3 UUID; p4 UUID; r JSONB;
 BEGIN
   -- skenario: P1 satuan 1 baris; pilihan 1 baris/subtes dengan grup_id sama; semua 1 baris; HOTS hanya tingkat itu; akses tanpa batas
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     a := pg_temp.tg_s('DRYRUN P1a'); b := pg_temp.tg_s('DRYRUN P1b'); c := pg_temp.tg_s('DRYRUN P1c');
     u := pg_temp.tg_akun('student');
     p1 := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
@@ -177,7 +191,7 @@ BEGIN
     p4 := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'hots', ARRAY[a]));
     PERFORM pg_temp.tg_cek(latihan_sumber_akses(u, a, 'hots'), 'berbayar', 'HOTS: akses HOTS');
     PERFORM pg_temp.tg_cek(latihan_sumber_akses(u, a, 'reguler'), NULL, 'HOTS: reguler tidak ikut');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P1: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P1: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -189,6 +203,7 @@ DECLARE u UUID; a UUID; b UUID; p UUID; r JSONB; n_log1 BIGINT; ids1 TEXT;
 BEGIN
   -- skenario: P2 dipanggil dua kali berurutan -> baris sama, tanpa galat, log sekali, grup_id tetap
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     a := pg_temp.tg_s('DRYRUN P2a'); b := pg_temp.tg_s('DRYRUN P2b');
     u := pg_temp.tg_akun('student');
     p := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('pilihan', 'reguler', ARRAY[a, b]));
@@ -205,7 +220,7 @@ BEGIN
     PERFORM pg_temp.tg_cek((SELECT count(*)::text FROM log_paket_latihan WHERE aksi = 'beri_akses_bayar' AND nilai_baru->>'payment_id' = p::text),
                            n_log1::text, 'log tidak bertambah');
     PERFORM pg_temp.tg_cek((SELECT count(*)::text FROM pembayaran_anomali WHERE payment_id = p), '0', 'tanpa anomali');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P2: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P2: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -217,6 +232,7 @@ DECLARE u UUID; a UUID; b UUID; c UUID; p1 UUID; p2 UUID; p3 UUID; p4 UUID; r JS
 BEGIN
   -- skenario: P3 beli subtes yang sama dua kali; pilihan sebagian tercakup; semua dua kali; akses sah tetap
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     a := pg_temp.tg_s('DRYRUN P3a'); b := pg_temp.tg_s('DRYRUN P3b'); c := pg_temp.tg_s('DRYRUN P3c');
     u := pg_temp.tg_akun('student');
     p1 := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
@@ -249,7 +265,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(latihan_fulfill_pembayaran(p2)->>'dilewati', '1', 'subtes tercakup paket semua: dilewati');
     p3 := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('subtes', 'hots', ARRAY[a]));
     PERFORM pg_temp.tg_cek(latihan_fulfill_pembayaran(p3)->>'diberikan', '1', 'tingkat HOTS tidak tercakup paket reguler');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P3: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P3: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -261,6 +277,7 @@ DECLARE adm UUID; u UUID; a UUID; b UUID; c UUID; prod UUID; prod2 UUID; p UUID;
 BEGIN
   -- skenario: P4 produk diubah/dinonaktifkan/diarsipkan setelah tagihan -> akses mengikuti snapshot; snapshot rusak ditolak
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin');
     a := pg_temp.tg_s('DRYRUN P4a'); b := pg_temp.tg_s('DRYRUN P4b'); c := pg_temp.tg_s('DRYRUN P4c');
     u := pg_temp.tg_akun('student');
@@ -303,7 +320,7 @@ BEGIN
     EXCEPTION WHEN check_violation THEN v_ok := false;
     END;
     PERFORM pg_temp.tg_cek(v_ok::text, 'false', 'CHECK: paket_latihan tanpa snapshot tidak bisa dibuat');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P4: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P4: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -315,6 +332,7 @@ DECLARE u UUID; a UUID; e UUID; p UUID; st TEXT;
 BEGIN
   -- skenario: P5 menunggu/gagal/kelas/tidak ada -> tidak memberi akses, status jelas
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     a := pg_temp.tg_s('DRYRUN P5a');
     u := pg_temp.tg_akun('student');
     FOREACH st IN ARRAY ARRAY['menunggu', 'gagal'] LOOP
@@ -329,7 +347,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(latihan_fulfill_pembayaran(p)->>'status', 'bukan_paket_latihan', 'item_type lainnya');
     PERFORM pg_temp.tg_cek(latihan_fulfill_pembayaran(gen_random_uuid())->>'status', 'tidak_ditemukan', 'payment tidak ada');
     PERFORM pg_temp.tg_cek((SELECT count(*)::text FROM latihan_akses WHERE user_id = u AND sumber = 'bayar'), '0', 'tidak ada akses bayar sama sekali');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P5: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P5: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -342,6 +360,7 @@ DECLARE adm UUID; u UUID; u2 UUID; a UUID; b UUID; c UUID; d UUID; e UUID; e2 UU
 BEGIN
   -- skenario: P6 ajukan (milik, dobel, validasi), putuskan (admin), paket mencabut akses payment itu saja, kelas tidak menyentuh enrollments
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin');
     a := pg_temp.tg_s('DRYRUN P6a'); b := pg_temp.tg_s('DRYRUN P6b'); c := pg_temp.tg_s('DRYRUN P6c'); d := pg_temp.tg_s('DRYRUN P6d');
     u := pg_temp.tg_akun('student'); u2 := pg_temp.tg_akun('student');
@@ -432,7 +451,7 @@ BEGIN
     PERFORM pg_temp.tg_cek((latihan_masa_bonus(u2) IS NOT DISTINCT FROM masa_sebelum)::text, 'true', 'masa bonus tidak berubah');
     PERFORM pg_temp.tg_cek(refund_tandai_selesai(rid, adm, NULL)->>'status', 'ok', 'tandai selesai kelas');
     PERFORM pg_temp.tg_cek((SELECT to_jsonb(x) FROM enrollments x WHERE id = e2)::text, j_sebelum::text, 'enrollments tetap tidak berubah sesudah selesai');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P6: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P6: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -444,6 +463,7 @@ DECLARE adm UUID; u UUID; a UUID; b UUID; p UUID; r JSONB; rid UUID;
 BEGIN
   -- skenario: P7 payment sudah refunded lalu fulfillment datang -> tidak ada akses, anomali lunas_setelah_refund
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin');
     a := pg_temp.tg_s('DRYRUN P7a'); b := pg_temp.tg_s('DRYRUN P7b');
     u := pg_temp.tg_akun('student');
@@ -466,7 +486,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(pg_temp.tp_n(p), '0', 'tidak hidup lagi');
     PERFORM pg_temp.tg_cek(latihan_sumber_akses(u, a, 'reguler'), NULL, 'tanpa akses di subtes');
     PERFORM pg_temp.tg_cek(pg_temp.tp_anomali(p, 'lunas_setelah_refund'), '1', 'anomali tercatat');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P7: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P7: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -478,6 +498,7 @@ DECLARE adm UUID; u UUID; a UUID; p UUID; r JSONB;
 BEGIN
   -- skenario: P8 akses Admin berbatas + akses bayar tanpa batas; sesudah yang berbatas habis, yang tanpa batas tetap berlaku
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin');
     a := pg_temp.tg_s('DRYRUN P8a');
     u := pg_temp.tg_akun('student');
@@ -492,7 +513,7 @@ BEGIN
     -- Dicabut lewat refund: yang tanpa batas berhenti, tidak ada yang tersisa.
     PERFORM refund_putuskan((refund_ajukan(p, u, 'x')->>'permintaan_id')::uuid, adm, true, 'kesalahan_kami', 50000, NULL);
     PERFORM pg_temp.tg_cek(akses_latihan_aktif(u, a, 'reguler')::text, 'false', 'refund menghentikan akses tanpa batas');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P8: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P8: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -504,6 +525,7 @@ DECLARE adm UUID; u1 UUID; u2 UUID; a UUID; kd UUID; kn UUID; kp UUID; pa UUID; 
 BEGIN
   -- skenario: P9 kuota 1 dua pembayaran -> satu terhitung, keduanya tetap dapat akses + anomali; idempoten; kelas lama identik; cakupan
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin');
     a := pg_temp.tg_s('DRYRUN P9a');
     u1 := pg_temp.tg_akun('student'); u2 := pg_temp.tg_akun('student');
@@ -552,7 +574,7 @@ BEGIN
     UPDATE kode_promo SET berlaku_paket_latihan = false WHERE id = kd;
     PERFORM pg_temp.tg_cek(latihan_promo_berlaku(kd, prod1)::text, 'false', 'bendera mati menutup walau ada baris');
     PERFORM pg_temp.tg_cek(latihan_promo_berlaku(gen_random_uuid(), prod1)::text, 'false', 'kode tak dikenal tidak berlaku');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P9: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P9: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -564,6 +586,7 @@ DECLARE v_buruk TEXT; v_n INT;
 BEGIN
   -- skenario: P10 semua fungsi baru/berubah: anon & authenticated tidak boleh EXECUTE, service_role boleh; tabel baru RLS aktif
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_buruk
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public' AND p.proname IN (
@@ -590,7 +613,7 @@ BEGIN
                                OR has_table_privilege('anon', t, 'INSERT') OR has_table_privilege('authenticated', t, 'INSERT')
                                OR has_table_privilege('anon', t, 'UPDATE') OR has_table_privilege('authenticated', t, 'UPDATE')), NULL,
                            'anon/authenticated tidak punya hak tabel');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P10: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P10: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -602,6 +625,7 @@ DECLARE adm UUID; u UUID; a UUID; p_lama UUID; p_baru UUID; p_kosong UUID;
 BEGIN
   -- skenario: P11 produk yang pernah dipakai pembayaran 'lainnya' (item_id = produk) ATAU 'paket_latihan' diarsipkan, bukan dihapus
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student');
     a := pg_temp.tg_s('DRYRUN P11a');
     p_lama := pg_temp.tp_produk(adm, 'P11 lama', 'subtes', a);
@@ -612,7 +636,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(latihan_hapus_produk(adm, p_lama)->>'hasil', 'diarsipkan', 'baris lama (lainnya) tetap dikenali');
     PERFORM pg_temp.tg_cek(latihan_hapus_produk(adm, p_baru)->>'hasil', 'diarsipkan', 'paket_latihan dikenali');
     PERFORM pg_temp.tg_cek(latihan_hapus_produk(adm, p_kosong)->>'hasil', 'dihapus', 'tanpa pemakaian: dihapus');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P11: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P11: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -640,6 +664,7 @@ DECLARE adm UUID; s UUID; u UUID; e UUID; p2 UUID; v_awal TIMESTAMPTZ;
 BEGIN
   -- skenario: P12 beli-pakai 30 soal-refund-beli ulang: aktif di kueri dashboard, sisa kuota tetap 0, batas 120 hari dari pendaftaran asli
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN P12', 20);
     SELECT p_user, p_enrollment INTO u, e FROM pg_temp.tg_siswa_bonus();
@@ -691,7 +716,7 @@ BEGIN
     p2 := pg_temp.tp_bayar(u, 'kelas', (SELECT kelas_id FROM enrollments WHERE id = e), 'berhasil');
     PERFORM pg_temp.tg_cek(enrollment_aktifkan_ulang(u, (SELECT kelas_id FROM enrollments WHERE id = e), p2)->>'status', 'tidak_perlu', 'alasan lain tidak disentuh');
     PERFORM pg_temp.tg_cek(enrollment_aktifkan_ulang(u, gen_random_uuid(), p2)->>'status', 'tidak_perlu', 'tanpa pendaftaran: tidak perlu');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P12: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P12: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -703,6 +728,7 @@ DECLARE adm UUID; u UUID; a UUID; p UUID; r JSONB; rid UUID; id1 UUID;
 BEGIN
   -- skenario: P13 catat anomali idempoten per (payment, jenis) selagi terbuka; selesai admin; hapus akun menganonimkan refund dan log
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student');
     a := pg_temp.tg_s('DRYRUN P13a');
     p := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
@@ -733,7 +759,7 @@ BEGIN
                             WHERE aksi = 'refund_disetujui' AND nilai_baru->>'permintaan_id' = rid::text), 'true/[dianonimkan]', 'log refund dianonimkan');
     PERFORM pg_temp.tg_cek((SELECT (nilai_baru->>'user_id' IS NULL)::text FROM log_paket_latihan WHERE aksi = 'beri_akses_bayar' AND nilai_baru->>'payment_id' = p::text),
                            'true', 'log akses bayar dianonimkan');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P13: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P13: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -754,6 +780,7 @@ DECLARE adm UUID; u UUID; a UUID; p1 UUID; p2 UUID; r JSONB;
 BEGIN
   -- skenario: P14 refund pembayaran pertama menghidupkan pembayaran kedua (anomali bayar_ganda ditutup sistem); refund kedua mencabut akses
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P14a');
     p1 := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
     p2 := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
@@ -778,7 +805,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(pg_temp.tp_n(p2), '0', 'refund kedua mencabut akses');
     PERFORM pg_temp.tg_cek(latihan_sumber_akses(u, a, 'reguler'), NULL, 'tidak ada akses berbayar tersisa');
     PERFORM pg_temp.tg_cek(jsonb_array_length(r->'payment_dihidupkan_ulang')::text, '0', 'tidak ada yang dihidupkan lagi');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P14: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P14: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -790,6 +817,7 @@ DECLARE adm UUID; u UUID; v UUID; a UUID; p1 UUID; p2 UUID; q1 UUID; q2 UUID; r 
 BEGIN
   -- skenario: P15 pembayaran kedua dengan permintaan refund aktif tidak dihidupkan; akun lain dan pembayaran refunded tidak tersentuh
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student'); v := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P15a');
     p1 := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
     p2 := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
@@ -818,7 +846,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(jsonb_array_length(r->'payment_dihidupkan_ulang')::text, '0', 'refunded tidak dihitung');
 
     -- refund KELAS tidak menjalankan fulfillment apa pun
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P15: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P15: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -830,6 +858,7 @@ DECLARE adm UUID; u UUID; a UUID; p UUID; r JSONB; rid UUID;
 BEGIN
   -- skenario: P16 jumlah_dana di bawah 1 setelah pembulatan 2 desimal ditolak dengan status jelas, bukan galat CHECK
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P16a');
     p := pg_temp.tp_beli(u, pg_temp.tp_snap('subtes', 'reguler', ARRAY[a]));
     r := refund_ajukan(p, u, 'uji'); rid := (r->>'permintaan_id')::uuid;
@@ -847,7 +876,7 @@ BEGIN
     PERFORM pg_temp.tg_cek((SELECT status::text || '/' || pg_temp.tp_n(p) FROM payments WHERE id = p), 'berhasil/1', 'penolakan tidak mengubah payment/akses');
     PERFORM pg_temp.tg_cek(refund_putuskan(rid, adm, true, 'lainnya', 1234.567, 'x')->>'status', 'ok', 'pecahan dibulatkan lalu disetujui');
     PERFORM pg_temp.tg_cek((SELECT jumlah_dana::text FROM permintaan_refund WHERE id = rid), '1234.57', 'jumlah tersimpan dibulatkan 2 desimal');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P16: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P16: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -859,6 +888,7 @@ DECLARE u UUID; a UUID; p UUID; q UUID; r JSONB;
 BEGIN
   -- skenario: P17 fulfillment_gagal tertutup otomatis setelah fulfillment berhasil; bayar_ganda tetap terbuka; nominal_beda hanya ditutup bila payment berhasil
   BEGIN
+    PERFORM pg_temp.tg1_netral();
     u := pg_temp.tg_akun('student'); a := pg_temp.tg_s('DRYRUN P17a');
     p := pg_temp.tp_bayar(u, 'paket_latihan', gen_random_uuid(), 'berhasil', '{"cakupan": "subtes", "tingkat": "reguler"}'::jsonb);
     PERFORM pg_temp.tg_cek(latihan_fulfill_pembayaran(p)->>'status', 'snapshot_tidak_valid', 'snapshot rusak');
@@ -888,7 +918,7 @@ BEGIN
     UPDATE payments SET status = 'berhasil' WHERE id = q;
     PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(q, 'nominal_beda')->>'ditutup', '1', 'nominal_beda ditutup saat payment berhasil');
     PERFORM pg_temp.tg_cek(tutup_anomali_otomatis(q, 'nominal_beda')->>'ditutup', '0', 'idempoten');
-    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v6] P17: LULUS';
+    RAISE NOTICE 'PAKET 3B1 DRY-RUN [v7] P17: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;

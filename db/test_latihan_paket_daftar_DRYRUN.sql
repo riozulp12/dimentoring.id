@@ -15,12 +15,12 @@
 --                 D6 evaluasi akses + latihan_mulai tidak berubah untuk akses gabungan
 --                 D7 produk bentuk lama (seed) + payload lama tetap bekerja     D8 hak eksekusi tertutup
 --                 D9 paket yang sedang dijual (siswa)                           D10 ubah: validasi dan kunci tetap
--- Harapan: satu NOTICE "PAKET DAFTAR DRY-RUN [v4] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
+-- Harapan: satu NOTICE "PAKET DAFTAR DRY-RUN [v5] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.pd_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
     IF p_dapat IS DISTINCT FROM p_harap THEN
-        RAISE EXCEPTION 'DRY-RUN GAGAL [v4]: % — diharapkan %, dapat %',
+        RAISE EXCEPTION 'DRY-RUN GAGAL [v5]: % — diharapkan %, dapat %',
             p_pesan, coalesce(p_harap, '<NULL>'), coalesce(p_dapat, '<NULL>');
     END IF;
 END $$;
@@ -93,12 +93,26 @@ CREATE FUNCTION pg_temp.pd_isi(p_sesi TEXT) RETURNS TEXT LANGUAGE sql AS $$
     WHERE s.id = p_sesi::uuid;
 $$;
 
+-- Data asli (paket aktif, pengaturan yang sudah diubah Admin) tidak boleh ikut menentukan hasil. Dipanggil di AWAL
+-- tiap sub-transaksi, jadi ikut dibatalkan. penjualan_aktif sengaja dibiarkan.
+CREATE FUNCTION pg_temp.pd_netral() RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE k TEXT;
+BEGIN
+    UPDATE paket_latihan_produk SET aktif = false WHERE aktif;
+    FOR k IN SELECT column_name FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'pengaturan_latihan'
+               AND column_name NOT IN ('satu', 'penjualan_aktif') AND column_default IS NOT NULL LOOP
+        EXECUTE format('UPDATE pengaturan_latihan SET %I = DEFAULT', k);
+    END LOOP;
+END $$;
+
 -- ======================= D1 (a): jendela jual =======================
 DO $$
 DECLARE adm UUID; adm2 UUID; s1 UUID; s2 UUID; s3 UUID; r JSONB; p1 UUID; p2 UUID; pd UUID; v_ok BOOLEAN;
 BEGIN
   -- skenario: D1 dua paket subtes sama berjendela berbeda boleh, beririsan ditolak, dua Admin bersamaan salah satu ditolak
   BEGIN
+    PERFORM pg_temp.pd_netral();
     adm := pg_temp.pd_akun('admin'); adm2 := pg_temp.pd_akun('admin');
     s1 := pg_temp.pd_s('DRYRUN D1a'); s2 := pg_temp.pd_s('DRYRUN D1b'); s3 := pg_temp.pd_s('DRYRUN D1c');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -154,7 +168,7 @@ BEGIN
     PERFORM pg_temp.pd_cek((SELECT count(*)::text FROM paket_latihan_produk WHERE nama = 'Paket B'), '0', 'paket B tidak tersimpan');
     PERFORM pg_temp.pd_cek(latihan_simpan_produk(adm2, NULL, pg_temp.pd_p('Paket B', 'subtes', s2, 'reguler', 13000, '2099-05-01', '2099-05-31', true))->>'status',
         'ok', 'B memilih jendela yang bebas');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D1: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D1: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -166,6 +180,7 @@ DECLARE adm UUID; ids UUID[] := ARRAY[]::uuid[]; i INT; r JSONB; v_ok BOOLEAN; p
 BEGIN
   -- skenario: D2 paket gabungan 2..6 subtes sah; 1, 7, subtes ganda, subtes bukan latihan ditolak
   BEGIN
+    PERFORM pg_temp.pd_netral();
     adm := pg_temp.pd_akun('admin');
     FOR i IN 1..7 LOOP ids := ids || pg_temp.pd_s('DRYRUN D2 ' || i); END LOOP;
     UPDATE paket_latihan_produk SET aktif = false;
@@ -219,7 +234,7 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'LP004' THEN v_ok := true;
     END;
     PERFORM pg_temp.pd_cek(v_ok::text, 'true', 'himpunan dikurangi sampai 1 ditolak database');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D2: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D2: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -231,9 +246,10 @@ DECLARE adm UUID; sa UUID; sb UUID; sc UUID; sd UUID; r JSONB; a_awal UUID; a_bi
 BEGIN
   -- skenario: D3 gabungan lebih murah dari jumlah satuan berlaku bersamaan lolos; sama/lebih mahal ditolak; ubah satuan dijaga
   BEGIN
+    PERFORM pg_temp.pd_netral();
     -- Penjaga harga dihapus db/add_latihan_3a.sql: skenario ini hanya berlaku di keadaan PR 2 (penggantinya: H1 di test_latihan_3a_DRYRUN.sql).
     IF to_regprocedure('public.paket_latihan_jaga_harga()') IS NULL THEN
-        RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D3: LULUS (penjaga harga sudah dihapus oleh add_latihan_3a.sql; lihat H1)';
+        RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D3: LULUS (penjaga harga sudah dihapus oleh add_latihan_3a.sql; lihat H1)';
         RAISE EXCEPTION USING ERRCODE = 'SIDR2';
     END IF;
     adm := pg_temp.pd_akun('admin');
@@ -301,7 +317,7 @@ BEGIN
     PERFORM pg_temp.pd_cek(latihan_simpan_produk(adm, g1, '{"harga_normal":51000}')->>'status', 'ok', 'gabungan naik tetap di bawah total baru (51000)');
     PERFORM pg_temp.pd_cek(latihan_simpan_produk(adm, g1, '{"harga_normal":51000,"harga_diskon":null}')->>'status', 'tidak_berubah', 'idempoten');
     PERFORM pg_temp.pd_cek(latihan_simpan_produk(adm, g1, '{"harga_normal":60000}')->>'status', 'harga_melanggar', 'gabungan naik melewati total ditolak');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D3: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D3: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -313,6 +329,7 @@ DECLARE adm UUID; siswa UUID; s1 UUID; s2 UUID; s3 UUID; bersih UUID; berakses U
 BEGIN
   -- skenario: D4 hapus paket belum terpakai permanen; yang punya akses/pembayaran/log diarsipkan dengan riwayat utuh
   BEGIN
+    PERFORM pg_temp.pd_netral();
     adm := pg_temp.pd_akun('admin'); siswa := pg_temp.pd_akun('student');
     s1 := pg_temp.pd_s('DRYRUN D4a'); s2 := pg_temp.pd_s('DRYRUN D4b'); s3 := pg_temp.pd_s('DRYRUN D4c');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -358,7 +375,7 @@ BEGIN
     INSERT INTO log_paket_latihan (aksi, nilai_baru) VALUES ('beri_akses', jsonb_build_object('produk_id', berlog));
     PERFORM pg_temp.pd_cek(latihan_hapus_produk(adm, berlog)->>'hasil', 'diarsipkan', 'punya log penggunaan: diarsipkan');
     PERFORM pg_temp.pd_cek((SELECT count(*)::text FROM paket_latihan_produk WHERE id = berlog), '1', 'baris tetap ada');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D4: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D4: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -370,6 +387,7 @@ DECLARE adm UUID; u UUID; sa UUID; sb UUID; sc UUID; sd UUID; gab UUID; r JSONB;
 BEGIN
   -- skenario: D5 akses admin paket gabungan: tiap subtes, satu grup, cabut sekali; refund pembayaran mematikan semua baris
   BEGIN
+    PERFORM pg_temp.pd_netral();
     adm := pg_temp.pd_akun('admin'); u := pg_temp.pd_akun('student');
     sa := pg_temp.pd_s('DRYRUN D5a'); sb := pg_temp.pd_s('DRYRUN D5b'); sc := pg_temp.pd_s('DRYRUN D5c'); sd := pg_temp.pd_s('DRYRUN D5d');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -432,7 +450,7 @@ BEGIN
     EXCEPTION WHEN unique_violation THEN v_ok := true;
     END;
     PERFORM pg_temp.pd_cek(v_ok::text, 'true', 'satu pembayaran semua subtes tidak bisa dua baris');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D5: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D5: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -444,6 +462,7 @@ DECLARE adm UUID; u UUID; sa UUID; sb UUID; sd UUID; gab UUID; r JSONB;
 BEGIN
   -- skenario: D6 akses gabungan dievaluasi berdasarkan subtes + tingkat, latihan_mulai tidak berubah perilakunya
   BEGIN
+    PERFORM pg_temp.pd_netral();
     adm := pg_temp.pd_akun('admin'); u := pg_temp.pd_akun('student');
     sa := pg_temp.pd_ss(adm, 'DRYRUN D6a', 10); sb := pg_temp.pd_ss(adm, 'DRYRUN D6b', 10); sd := pg_temp.pd_ss(adm, 'DRYRUN D6d', 10);
     UPDATE paket_latihan_produk SET aktif = false;
@@ -470,7 +489,7 @@ BEGIN
     -- Cabut grup (lewat baris mana pun): latihan berbayar ditolak.
     PERFORM latihan_cabut_akses(adm, (SELECT id FROM latihan_akses WHERE user_id = u AND subtes_id = sb), 'selesai');
     PERFORM pg_temp.pd_cek((latihan_mulai('siswa', u, sa, 5, 0)->>'status' IN ('tanpa_akses', 'kuota_habis'))::text, 'true', 'sesudah cabut grup: latihan berbayar ditolak');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D6: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D6: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -478,10 +497,12 @@ END $$;
 
 -- ======================= D7: produk bentuk lama tetap bekerja =======================
 DO $$
-DECLARE adm UUID; s1 UUID; p UUID; r JSONB;
+DECLARE v_awal BOOLEAN; adm UUID; s1 UUID; p UUID; r JSONB;
 BEGIN
   -- skenario: D7 produk bentuk seed (nonaktif, tanpa harga) dan payload lama tetap valid
   BEGIN
+    PERFORM pg_temp.pd_netral();
+    v_awal := (SELECT penjualan_aktif FROM pengaturan_latihan LIMIT 1);
     adm := pg_temp.pd_akun('admin');
     s1 := pg_temp.pd_s('DRYRUN D7');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -496,8 +517,8 @@ BEGIN
     -- Payload lama yang menyebut cakupan/tingkat yang sama tidak dianggap perubahan kunci.
     PERFORM pg_temp.pd_cek(latihan_simpan_produk(adm, p, '{"cakupan":"subtes","tingkat":"reguler","harga_normal":16000}')->>'status', 'ok', 'kunci yang sama diterima');
     -- Nilai lama penjualan_aktif dan pengaturan lain tidak tersentuh.
-    PERFORM pg_temp.pd_cek((SELECT penjualan_aktif::text FROM pengaturan_latihan LIMIT 1), 'false', 'penjualan aktif tetap mati');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D7: LULUS';
+    PERFORM pg_temp.pd_cek((SELECT penjualan_aktif::text FROM pengaturan_latihan LIMIT 1), v_awal::text, 'penjualan aktif tidak berubah');
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D7: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -509,6 +530,7 @@ DECLARE f TEXT;
 BEGIN
   -- skenario: D8 anon/authenticated tidak punya EXECUTE pada fungsi baru maupun yang diganti; tabel himpunan tertutup
   BEGIN
+    PERFORM pg_temp.pd_netral();
     FOREACH f IN ARRAY ARRAY[
         'latihan_hapus_produk(uuid,uuid)', 'latihan_simpan_produk(uuid,uuid,jsonb)',
         'latihan_beri_akses_admin(uuid,uuid,uuid,text,timestamp with time zone,text,uuid)', 'latihan_cabut_akses(uuid,uuid,text)',
@@ -526,7 +548,7 @@ BEGIN
     -- Bukan Admin ditolak di semua RPC baru.
     PERFORM pg_temp.pd_cek(latihan_simpan_produk(pg_temp.pd_akun('student'), NULL, '{}')->>'status', 'bukan_admin', 'simpan');
     PERFORM pg_temp.pd_cek(latihan_hapus_produk(pg_temp.pd_akun('student'), gen_random_uuid())->>'status', 'bukan_admin', 'hapus');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D8: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D8: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -534,10 +556,12 @@ END $$;
 
 -- ======================= D9: paket yang sedang dijual =======================
 DO $$
-DECLARE adm UUID; siswa UUID; s1 UUID; s2 UUID; p_awal UUID; p_akhir UUID;
+DECLARE v_awal BOOLEAN; adm UUID; siswa UUID; s1 UUID; s2 UUID; p_awal UUID; p_akhir UUID;
 BEGIN
   -- skenario: D9 hanya paket aktif dalam jendela jual (inklusif) yang dijual; siswa tanpa akses tidak terpengaruh
   BEGIN
+    PERFORM pg_temp.pd_netral();
+    v_awal := (SELECT penjualan_aktif FROM pengaturan_latihan LIMIT 1);
     adm := pg_temp.pd_akun('admin'); siswa := pg_temp.pd_akun('student');
     s1 := pg_temp.pd_s('DRYRUN D9a'); s2 := pg_temp.pd_s('DRYRUN D9b');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -555,8 +579,8 @@ BEGIN
     -- Siswa tanpa akses: tidak ada perubahan perilaku.
     PERFORM pg_temp.pd_cek(akses_latihan_aktif(siswa, s2, 'reguler')::text, 'false', 'siswa tanpa akses tetap tanpa akses');
     PERFORM pg_temp.pd_cek((SELECT count(*)::text FROM latihan_akses_berlaku(siswa)), '0', 'tidak ada akses berlaku');
-    PERFORM pg_temp.pd_cek((SELECT penjualan_aktif::text FROM pengaturan_latihan LIMIT 1), 'false', 'penjualan aktif tetap mati');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D9: LULUS';
+    PERFORM pg_temp.pd_cek((SELECT penjualan_aktif::text FROM pengaturan_latihan LIMIT 1), v_awal::text, 'penjualan aktif tidak berubah');
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D9: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -568,6 +592,7 @@ DECLARE adm UUID; s1 UUID; s2 UUID; s3 UUID; p UUID; g UUID; r JSONB; v_log INT;
 BEGIN
   -- skenario: D10 ubah paket: nama bebas, validasi, kunci cakupan tetap, log lengkap
   BEGIN
+    PERFORM pg_temp.pd_netral();
     adm := pg_temp.pd_akun('admin');
     s1 := pg_temp.pd_s('DRYRUN D10a'); s2 := pg_temp.pd_s('DRYRUN D10b'); s3 := pg_temp.pd_s('DRYRUN D10c');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -601,7 +626,7 @@ BEGIN
     PERFORM pg_temp.pd_cek(v_log::text, '2', 'dua simpan sukses untuk gabungan (buat + ganti nama)');
     PERFORM pg_temp.pd_cek((SELECT jsonb_array_length(nilai_baru->'subtes_ids')::text FROM log_paket_latihan WHERE aksi = 'simpan_produk' AND nilai_baru->>'id' = g::text ORDER BY id LIMIT 1),
         '2', 'log memuat himpunan subtes');
-    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v4] D10: LULUS';
+    RAISE NOTICE 'PAKET DAFTAR DRY-RUN [v5] D10: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
