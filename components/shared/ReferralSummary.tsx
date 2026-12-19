@@ -13,6 +13,7 @@ import {
 } from "@/lib/shared/referral";
 import ReferralLinkCard from "./ReferralLinkCard";
 import TukarPoinSection from "./TukarPoinSection";
+import { ATURAN_POIN_REFERRAL } from "@/lib/shared/poinReferral";
 
 /**
  * Blok "Kode & Link, Stat, Riwayat Referral, Riwayat Reward" — PRD Bagian
@@ -133,6 +134,7 @@ export default function ReferralSummary({
             Poin dari siswa baru aktif setelah pembelian kelas pertamanya. Poin merekrut mentor aktif setelah
             mentor yang direkrut menyelesaikan jumlah pertemuan minimum.
           </p>
+          <p className="text-sm text-[#7E7C7C]">{ATURAN_POIN_REFERRAL}</p>
         </div>
         {rewardHistory.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">

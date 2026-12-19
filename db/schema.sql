@@ -5525,6 +5525,25 @@ AS $$
                  THEN '/honor' ELSE '/referral' END);
 $$;
 
+-- Poin bertingkat menurut sesi yang dibeli (db/ubah_poin_referral_bertingkat.sql).
+ALTER TABLE referral_rewards ADD COLUMN IF NOT EXISTS sesi_dibeli INT;   -- sesi yang dipakai menghitung poin; NULL = baris lama / rekrut mentor
+
+CREATE OR REPLACE FUNCTION hitung_poin_referral(p_sesi INT, OUT poin_referrer INT, OUT poin_referee INT)
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF p_sesi IS NULL OR p_sesi < 1 THEN
+        RAISE EXCEPTION 'jumlah sesi dibeli tidak valid: %', coalesce(p_sesi::text, 'kosong');
+    END IF;
+    -- Sama dengan hitungPoinReferral (lib/shared/poinReferral.ts). Kali dulu baru bagi: selalu bulat tepat.
+    poin_referrer := 500 * LEAST(p_sesi, 10) / 10;
+    poin_referee := 200 * LEAST(p_sesi, 10) / 10;
+END $$;
+REVOKE ALL ON FUNCTION hitung_poin_referral(INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION hitung_poin_referral(INT) TO service_role;
+
 CREATE OR REPLACE FUNCTION konversi_referral(p_payment_id UUID) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -5533,7 +5552,7 @@ AS $$
 DECLARE
     v_bayar payments%ROWTYPE;
     v_ref referrals%ROWTYPE;
-    v_cfg referral_reward_config%ROWTYPE;
+    v_sesi INT;
     v_poin_pemberi INT;
     v_poin_diajak INT;
     v_pemberi_mentor BOOLEAN;
@@ -5573,16 +5592,10 @@ BEGIN
         RETURN jsonb_build_object('status', 'bukan_pertama');
     END IF;
 
-    SELECT * INTO v_cfg FROM referral_reward_config WHERE id = 1;
-    IF v_cfg.id IS NULL THEN
-        RAISE EXCEPTION 'referral_reward_config kosong';
-    END IF;
-    v_poin_pemberi := LEAST(GREATEST(
-        round(v_bayar.jumlah * (v_cfg.persen_referrer / 100) / (v_cfg.rupiah_per_100_poin / 100)),
-        v_cfg.poin_minimum_referrer), v_cfg.poin_maksimum_referrer);
-    v_poin_diajak := LEAST(GREATEST(
-        round(v_bayar.jumlah * (v_cfg.persen_referee / 100) / (v_cfg.rupiah_per_100_poin / 100)),
-        v_cfg.poin_minimum_referee), v_cfg.poin_maksimum_referee);
+    -- Sesi yang DIBELI: pilihan siswa (private online) tercatat di pembayaran; kelas tanpa sesi pilihan memakai
+    -- jumlah sesi kelasnya. Nilai tidak valid ditolak hitung_poin_referral: tidak ada yang tertulis.
+    v_sesi := COALESCE(v_bayar.jumlah_sesi_dibeli, (SELECT jumlah_sesi FROM kelas WHERE id = v_bayar.item_id));
+    SELECT h.poin_referrer, h.poin_referee INTO v_poin_pemberi, v_poin_diajak FROM hitung_poin_referral(v_sesi) h;
 
     -- Data pengajak mirip dengan yang diajak: poin ditahan sampai diputuskan Admin.
     SELECT concat_ws(', ',
@@ -5600,10 +5613,10 @@ BEGIN
         v_status := 'ditahan';
     END IF;
 
-    INSERT INTO referral_rewards (referral_id, penerima, jenis_reward, nominal_atau_poin, status_pencairan, sumber, payment_id)
+    INSERT INTO referral_rewards (referral_id, penerima, jenis_reward, nominal_atau_poin, status_pencairan, sumber, payment_id, sesi_dibeli)
     VALUES (v_ref.id, 'referrer', 'poin', v_poin_pemberi, v_status,
-            CASE WHEN v_pemberi_mentor THEN 'mentor_bawa_siswa' ELSE 'siswa_diajak' END, v_bayar.id),
-           (v_ref.id, 'referee', 'poin', v_poin_diajak, v_status, 'diajak', v_bayar.id);
+            CASE WHEN v_pemberi_mentor THEN 'mentor_bawa_siswa' ELSE 'siswa_diajak' END, v_bayar.id, v_sesi),
+           (v_ref.id, 'referee', 'poin', v_poin_diajak, v_status, 'diajak', v_bayar.id, v_sesi);
 
     UPDATE referrals
        SET status = 'terkonversi', tanggal_konversi = now(),
@@ -5622,7 +5635,7 @@ BEGIN
     ON CONFLICT (user_id) DO UPDATE SET total_poin = gamifikasi_profiles.total_poin + EXCLUDED.total_poin;
 
     RETURN jsonb_build_object('status', 'dikonversi', 'referrer_id', v_ref.referrer_id, 'referee_id', v_ref.referee_id,
-                              'poin_referrer', v_poin_pemberi, 'poin_referee', v_poin_diajak);
+                              'poin_referrer', v_poin_pemberi, 'poin_referee', v_poin_diajak, 'sesi_dibeli', v_sesi);
 END $$;
 
 -- Keputusan Admin atas poin yang ditahan.

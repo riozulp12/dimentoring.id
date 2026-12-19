@@ -4,10 +4,11 @@ import { hitungDanUpdateLevel } from "@/lib/gamifikasi/hitungLevel";
 
 /**
  * BR-10/BR-11 (PRD Bagian 8): reward referral cair setelah pembayaran PERTAMA
- * referee sukses. Seluruh keputusan dan penulisan (hitung poin dari
- * referral_reward_config, catat referral_rewards, tambah saldo kedua pihak,
- * tandai referrals terkonversi) ada di SATU transaksi: RPC konversi_referral
- * (db/add_referral_penguatan.sql). RPC-nya idempoten, jadi aman dipanggil ulang.
+ * referee sukses. Seluruh keputusan dan penulisan (hitung poin dari sesi yang
+ * dibeli, catat referral_rewards, tambah saldo kedua pihak, tandai referrals
+ * terkonversi) ada di SATU transaksi: RPC konversi_referral
+ * (db/ubah_poin_referral_bertingkat.sql; rumusnya lib/shared/poinReferral.ts).
+ * RPC-nya idempoten, jadi aman dipanggil ulang.
  *
  * Tidak pernah melempar: pembayaran tidak boleh gagal gara-gara referral. Yang
  * gagal dicatat di log dan bisa diulang (lihat db/add_referral_penguatan_verify.sql).
