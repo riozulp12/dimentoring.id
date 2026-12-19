@@ -303,7 +303,6 @@ export type HasilMulai =
   | {
       status: "dimulai" | "dilanjutkan";
       sesiId: string;
-      stokMenipis: boolean;
       kuota: { terpakai: number; batas: number };
       /** Hanya untuk sesi yang memakai bonus kelas. */
       bonus?: KuotaBonus;
@@ -319,7 +318,7 @@ export async function mulaiLatihan(
   komposisi: KomposisiKesulitan | null = KOMPOSISI_LATIHAN.gratis,
 ): Promise<HasilMulai | "gagal"> {
   const batas = batasKuota(pemilik.tipe);
-  const r = await rpc<{ sesi_id: string; stok_menipis: boolean; terpakai: number; bonus_kuota: number; bonus_sisa: number }>("latihan_mulai", {
+  const r = await rpc<{ sesi_id: string; terpakai: number; bonus_kuota: number; bonus_sisa: number }>("latihan_mulai", {
     ...argPemilik(pemilik),
     p_subtes_id: subtesId,
     p_jumlah: SOAL_PER_LATIHAN,
@@ -334,7 +333,20 @@ export async function mulaiLatihan(
   if (r.status === "kuota_bonus_habis") return { status: "kuota_bonus_habis", bonus: bonus ?? { kuota: 0, sisa: 0 } };
   if (r.status === "soal_belum_tersedia") return { status: "soal_belum_tersedia" };
   if ((r.status !== "dimulai" && r.status !== "dilanjutkan") || !r.sesi_id) return "gagal";
-  return { status: r.status, sesiId: r.sesi_id, stokMenipis: r.stok_menipis === true, kuota, ...(bonus ? { bonus } : {}) };
+  return { status: r.status, sesiId: r.sesi_id, kuota, ...(bonus ? { bonus } : {}) };
+}
+
+/**
+ * Subtes yang latihan BERIKUTNYA akan memuat soal ulang: id subtes -> sisa soal yang belum pernah muncul bagi pemilik ini.
+ * Satu RPC per halaman. Hanya pesan informasi: galat atau database belum dimigrasi (PGRST202) = tanpa pesan.
+ */
+export async function soalBaruMenipis(pemilik: Pemilik): Promise<Record<string, number>> {
+  const { data, error } = await supabaseServer.rpc("latihan_soal_baru", { ...argPemilik(pemilik), p_jumlah_gratis: SOAL_PER_LATIHAN });
+  if (error) {
+    if (error.code !== "PGRST202") console.error("[latihan] latihan_soal_baru gagal:", error);
+    return {};
+  }
+  return Object.fromEntries(((data ?? []) as { subtes_id: string; baru: number }[]).map((b) => [b.subtes_id, b.baru]));
 }
 
 /** Kuota bonus kelas per id subtes. Tanpa bonus sah = peta kosong; database belum dimigrasi (PGRST202) = kosong. */

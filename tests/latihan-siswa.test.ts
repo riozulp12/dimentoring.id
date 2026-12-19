@@ -423,7 +423,6 @@ describe("kuota", () => {
     isiSesi(ANON - 1, "anon", ANON_A);
     const pertama = await mulai(anonA, SUBTES_A);
     assert.deepEqual(pertama.body.kuota, { terpakai: ANON, batas: ANON });
-    assert.equal(pertama.body.stokMenipis, true);
     const habis = await mulai(anonA, SUBTES_B);
     assert.equal(habis.status, 403);
     assert.deepEqual([habis.body.kode, habis.body.perluLogin, habis.body.kuota], ["kuota_habis", true, { terpakai: ANON, batas: ANON }]);
@@ -948,10 +947,10 @@ describe("migrasi (statis)", () => {
   });
 
   it("schema.sql memuat salinan migrasi yang sama", () => {
-    // latihan_klaim_anon sudah diganti add_latihan_akses.sql dan latihan_mulai add_latihan_3a.sql; penjaga jalankan-ulang hanya ada di file migrasi.
+    // latihan_klaim_anon sudah diganti add_latihan_akses.sql dan latihan_mulai fix_latihan_soal_baru_dulu.sql; penjaga jalankan-ulang hanya ada di file migrasi.
     const fungsi = (s: string, n: string) => new RegExp(`CREATE OR REPLACE FUNCTION ${n}\\([\\s\\S]*?\\nEND \\$\\$;\\n`).exec(s)![0];
     const baca = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
-    const harap = [["latihan_mulai", "db/add_latihan_3a.sql"], ["latihan_klaim_anon", "db/add_latihan_akses.sql"]].reduce(
+    const harap = [["latihan_mulai", "db/fix_latihan_soal_baru_dulu.sql"], ["latihan_klaim_anon", "db/add_latihan_akses.sql"]].reduce(
       (s, [n, f]) => s.replace(fungsi(sql, n), () => fungsi(baca(f), n)),
       sql.replace(/-- Dijalankan ulang di atas[\s\S]*?END \$cek\$;\n\n/, ""),
     );
@@ -1081,6 +1080,37 @@ describe("data halaman pilih subtes", () => {
     assert.deepEqual(await cek(siswa), [true, false]);
     assert.deepEqual(await cek({ ...siswa, ...anonA }), [true, true]);
     assert.deepEqual(await cek({ sesi: { userId: MENTOR, role: "mentor" }, ...anonA }), [false, false]);
+  });
+});
+
+describe("peringatan soal baru (muatSoalBaru)", () => {
+  const ok = (data: unknown) => ({ data, error: null });
+  const panggilan: unknown[] = [];
+  const muat = (siapa: Siapa) => halaman.muatSoalBaru(dariHalaman(siapa).kuki);
+  beforeEach(() => {
+    panggilan.length = 0;
+    fake.rpcHandlers.latihan_soal_baru = (a) => {
+      panggilan.push(a);
+      return ok(a.p_pemilik_id === SISWA ? [{ subtes_id: SUBTES_A, baru: 3 }, { subtes_id: SUBTES_B, baru: 0 }] : []);
+    };
+  });
+
+  it("satu panggilan per halaman, identitas dari cookie, angka per subtes; tidak bocor antar pemilik", async () => {
+    assert.deepEqual(await muat(siswa), { [SUBTES_A]: 3, [SUBTES_B]: 0 });
+    assert.deepEqual(await muat(anonA), {});
+    assert.deepEqual(panggilan, [
+      { p_pemilik_tipe: "siswa", p_pemilik_id: SISWA, p_jumlah_gratis: SOAL_PER_LATIHAN },
+      { p_pemilik_tipe: "anon", p_pemilik_id: ANON_A, p_jumlah_gratis: SOAL_PER_LATIHAN },
+    ]);
+  });
+
+  it("pengunjung tanpa identitas tidak memanggil apa pun; fungsi belum dimigrasi atau galat = tanpa pesan", async () => {
+    assert.deepEqual(await muat({}), {});
+    assert.equal(panggilan.length, 0);
+    for (const code of ["PGRST202", "XX000"]) {
+      fake.rpcHandlers.latihan_soal_baru = () => ({ data: null, error: { code, message: "galat uji" } });
+      assert.deepEqual(await muat(siswa), {}, code);
+    }
   });
 });
 

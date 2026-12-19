@@ -22,7 +22,7 @@ describe("akses latihan: statis", () => {
   it("patch, rollback, dan schema.sql selaras; ROLLBACK bawaan; verify hanya baca", () => {
     // latihan_simpan_produk sengaja berbeda dari migrasi PR 2 (diganti daftar paket, lalu 3a) dan latihan_mulai diganti 3a.
     assert.equal(fungsi(baca("db/schema.sql"), "latihan_klaim_anon"), fungsi(baca(`${PATCH}.sql`), "latihan_klaim_anon"));
-    assert.equal(fungsi(baca("db/schema.sql")), fungsi(baca(`${TIGA_A}.sql`)), "latihan_mulai di schema.sql = migrasi 3a");
+    assert.equal(fungsi(baca("db/schema.sql")), fungsi(baca("db/fix_latihan_soal_baru_dulu.sql")), "latihan_mulai di schema.sql = migrasi terbaru");
     assert.notEqual(fungsi(baca(`${TIGA_A}.sql`)), fungsi(baca(`${PATCH}.sql`)), "3a benar-benar mengganti latihan_mulai");
     assert.equal(fungsi(baca(`${PATCH}_rollback.sql`)), fungsi(baca("db/add_latihan_pemilihan.sql")));
     assert.equal(baca("db/schema.sql").match(/FUNCTION latihan_mulai\(/g)?.length, 1);
@@ -87,13 +87,14 @@ describe("akses latihan: migrasi 3a (statis)", () => {
 
   it("fungsi di schema.sql sama dengan migrasi; ROLLBACK bawaan; verify hanya baca; urutan rilis dan DRY-RUN tertulis", () => {
     for (const nama of [
-      "paket_latihan_jaga_bentrok", "latihan_simpan_produk", "latihan_hapus_produk", "latihan_mulai", "latihan_anonimkan_akun",
+      "paket_latihan_jaga_bentrok", "latihan_simpan_produk", "latihan_hapus_produk", "latihan_anonimkan_akun",
       "latihan_log_anonim", "latihan_bonus_kuota", "latihan_masa_bonus", "latihan_bonus_terpakai", "latihan_bonus_sisa",
       "latihan_bonus_ringkas", "latihan_sumber_akses", "latihan_akhir_bonus_asli", "latihan_bonus_terpakai_sejak",
     ]) {
       assert.ok(dariMigrasi(nama), `${nama} ada di migrasi`);
       assert.equal(dariSkema(nama), dariMigrasi(nama), `${nama} sama di schema.sql dan migrasi`);
     }
+    // latihan_mulai sudah diganti db/fix_latihan_soal_baru_dulu.sql (diperiksa di tes statis pertama berkas ini).
     for (const b of [`${TIGA_A}.sql`, `${TIGA_A}_rollback.sql`]) {
       assert.match(baca(b), /^ROLLBACK;/m, b);
       assert.doesNotMatch(baca(b), /^COMMIT;/m, b);
