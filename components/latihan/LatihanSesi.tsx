@@ -11,7 +11,7 @@ import Button from "@/components/ui/Button";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SoalMuatan } from "@/lib/latihan/muatan";
 import type { SesiMuatan } from "@/lib/latihan/server";
-import { jawabanLengkap, kirimJson, PESAN_PUTUS, PESAN_STOK_MENIPIS, type JawabanSiswa } from "@/lib/shared/latihan/klien";
+import { jawabanLengkap, kirimJson, PESAN_PUTUS, type JawabanSiswa } from "@/lib/shared/latihan/klien";
 import type { PenawaranHasil } from "@/lib/shared/latihan/titikMasuk";
 
 const pertamaBelumDijawab = (soal: SoalMuatan[]) => soal.findIndex((s) => !s.dijawab);
@@ -23,13 +23,11 @@ export default function LatihanSesi({
   sesi,
   tautanKonsultasi,
   hrefPilih = "/latihan/subtes",
-  stokMenipis = false,
   penawaranAwal = null,
 }: {
   sesi: SesiMuatan;
   tautanKonsultasi: string;
   hrefPilih?: string;
-  stokMenipis?: boolean;
   /** Hanya untuk uji tampilan; di pemakaian nyata penawaran diminta ke server saat layar hasil terbuka. */
   penawaranAwal?: PenawaranHasil | null;
 }) {
@@ -118,10 +116,6 @@ export default function LatihanSesi({
           <p className="text-4xl font-bold text-primary">{`${benar} dari ${soal.length}`}</p>
           <p className="text-sm text-black">jawabanmu benar</p>
         </div>
-
-        {stokMenipis ? (
-          <p className="rounded-[16px] border border-primary-line bg-primary-soft p-4 text-sm text-black">{PESAN_STOK_MENIPIS}</p>
-        ) : null}
 
         {salah.length > 0 ? (
           <p className="text-sm text-black">

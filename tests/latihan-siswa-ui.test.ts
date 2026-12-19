@@ -481,19 +481,37 @@ describe("batas akun baru di layar", () => {
   });
 });
 
-describe("sinyal stok soal menipis", () => {
-  it("respons mulai diteruskan hanya bila stok menipis", () => {
-    assert.deepEqual(tafsirMulai(200, { sesiId: "s1", stokMenipis: true }), { aksi: "buka", sesiId: "s1", stokMenipis: true });
-    assert.deepEqual(tafsirMulai(200, { sesiId: "s1", stokMenipis: false }), { aksi: "buka", sesiId: "s1" });
+describe("peringatan soal baru di kartu subtes", () => {
+  const MENIPIS = "Soal baru di subtes ini tinggal 3. Latihan berikutnya akan memuat beberapa soal yang pernah kamu kerjakan.";
+  const HABIS = "Kamu sudah mengerjakan semua soal di subtes ini. Latihan berikutnya akan mengulang soal.";
+  const PESAN = /Soal baru di subtes ini tinggal|sudah mengerjakan semua soal/;
+  const akses = { a: { sampai: null, tanpaBatas: true } };
+
+  it("tampil sebelum mulai dengan N yang benar; 0 memakai kalimat sendiri; tanpa data tanpa pesan", () => {
+    assert.ok(render(PILIH, propsPilih(1, false, { soalBaru: { a: 3 } })).includes(MENIPIS));
+    const nol = render(PILIH, propsPilih(1, false, { soalBaru: { a: 0 } }));
+    assert.ok(nol.includes(HABIS));
+    assert.doesNotMatch(nol, /tinggal 0/);
+    assert.doesNotMatch(render(PILIH, propsPilih(1, false, { soalBaru: { b: 3 } })), PESAN);
+    assert.doesNotMatch(render(PILIH, propsPilih(1)), PESAN);
   });
 
-  it("pesan tampil di rekap hanya bila stok menipis; penanda dibawa lewat alamat sesi", () => {
-    const props = propsSesi([soal(1, true), soal(2, false)]);
-    const pesan = /Soal baru di subtes ini hampir habis, jadi latihan berikutnya akan mengulang soal yang pernah kamu kerjakan./;
-    assert.match(render(SESI, { ...props, stokMenipis: true }), pesan);
-    assert.doesNotMatch(render(SESI, props), pesan);
-    assert.match(readFileSync("components/latihan/PilihSubtes.tsx", "utf8"), /r\.stokMenipis \? "\?stok=menipis" : ""/);
-    assert.match(readFileSync("app/latihan/[sesiId]/page.tsx", "utf8"), /stokMenipis=\{stok === "menipis"\}/);
+  it("tidak tampil untuk sesi yang dilanjutkan, atau bila latihan baru tidak bisa dimulai", () => {
+    assert.doesNotMatch(render(PILIH, propsPilih(1, false, { soalBaru: { a: 3 }, berjalan: [jalan] })), PESAN);
+    assert.doesNotMatch(render(PILIH, propsPilih(0, true, { soalBaru: { a: 3 }, dashboard: { subtesPernah: ["a"] } })), PESAN);
+    const bonusHabis = { a: { sampai: null, tanpaBatas: false, bonus: { sisa: 0, kuota: 30 } } };
+    assert.doesNotMatch(render(PILIH, propsPilih(0, true, { soalBaru: { a: 3 }, dashboard: { subtesPernah: ["a"], akses: bonusHabis } })), PESAN);
+    assert.ok(render(PILIH, propsPilih(0, true, { soalBaru: { a: 3 }, dashboard: { subtesPernah: ["a"], akses } })).includes(MENIPIS));
+  });
+
+  it("pesan lama di rekap dibuang; kedua halaman pilih subtes meneruskan hitungan per pemanggil", () => {
+    assert.deepEqual(tafsirMulai(200, { sesiId: "s1", stokMenipis: true }), { aksi: "buka", sesiId: "s1" });
+    for (const b of [SESI, "./app/latihan/[sesiId]/page.tsx", PILIH, "./lib/shared/latihan/klien.ts"]) {
+      assert.doesNotMatch(readFileSync(b, "utf8"), /stokMenipis|STOK_MENIPIS|stok=menipis/, b);
+    }
+    for (const b of ["app/latihan/subtes/page.tsx", "app/(protected)/(siswa)/latihan-soal/subtes/page.tsx"]) {
+      assert.match(readFileSync(b, "utf8"), /muatSoalBaru\(kuki\)[\s\S]*soalBaru=\{soalBaru\}/, b);
+    }
   });
 });
 

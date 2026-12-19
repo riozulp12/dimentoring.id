@@ -8,8 +8,11 @@ import { tanggalAkhirAkses } from "@/lib/shared/latihan/paket";
 export type JawabanSiswa = { opsi: string } | { per_baris: Record<string, number> } | { rumpang: Record<string, string> };
 
 export const PESAN_STOK_KOSONG = "Soal subtes ini belum tersedia, coba subtes lain.";
-export const PESAN_STOK_MENIPIS =
-  "Soal baru di subtes ini hampir habis, jadi latihan berikutnya akan mengulang soal yang pernah kamu kerjakan.";
+/** Sisa soal baru satu subtes, ditampilkan sebelum latihan dimulai (hanya bila latihan berikutnya akan mengulang). */
+export const teksSoalBaru = (baru: number): string =>
+  baru <= 0
+    ? "Kamu sudah mengerjakan semua soal di subtes ini. Latihan berikutnya akan mengulang soal."
+    : `Soal baru di subtes ini tinggal ${baru}. Latihan berikutnya akan memuat beberapa soal yang pernah kamu kerjakan.`;
 export const PESAN_BONUS_HABIS = "Kuota bonus subtes ini sudah terpakai.";
 export const PESAN_PUTUS = "Tidak bisa terhubung. Cek internetmu lalu coba lagi.";
 const PESAN_GAGAL = "Ada gangguan. Coba lagi sebentar, ya.";
@@ -31,7 +34,7 @@ export interface SesiBerjalan {
 }
 
 export type AksiMulai =
-  | { aksi: "buka"; sesiId: string; stokMenipis?: true }
+  | { aksi: "buka"; sesiId: string }
   | { aksi: "masuk" }
   | { aksi: "paket" }
   | { aksi: "bonus_habis"; teks: string; paket: boolean }
@@ -48,7 +51,7 @@ const daftar = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(objek) : []);
 export function tafsirMulai(status: number, body: unknown): AksiMulai {
   const b = objek(body);
   if (status === 200 && typeof b.sesiId === "string") {
-    return { aksi: "buka", sesiId: b.sesiId, ...(b.stokMenipis === true ? { stokMenipis: true as const } : {}) };
+    return { aksi: "buka", sesiId: b.sesiId };
   }
   if (b.kode === "kuota_bonus_habis") return { aksi: "bonus_habis", teks: PESAN_BONUS_HABIS, paket: b.tawarkanPaket === true };
   if (b.kode === "kuota_habis") return { aksi: b.perluLogin === true ? "masuk" : "paket" };

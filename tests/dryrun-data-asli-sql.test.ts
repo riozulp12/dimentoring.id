@@ -15,7 +15,7 @@ const DRYRUN = readdirSync("db").filter((f) => /^test_.*DRYRUN.*\.sql$/.test(f))
 // Migrasi di atas schema.sql, urutan seperti dijalankan di produksi (schema.sql sendiri belum memuat semuanya).
 const MIGRASI = [
   "add_latihan_akses", "add_latihan_akses_selamanya", "add_latihan_paket_daftar", "add_latihan_3a",
-  "add_latihan_3b1_enum", "add_latihan_3b1", "add_latihan_3b2", "add_studio_soal_draf", "add_impor_perawatan", "add_soal_media",
+  "add_latihan_3b1_enum", "add_latihan_3b1", "add_latihan_3b2", "add_studio_soal_draf", "add_impor_perawatan", "add_soal_media", "fix_latihan_soal_baru_dulu",
 ];
 
 // Tiruan keadaan produksi: semua nilai sengaja BUKAN bawaan migrasi.
