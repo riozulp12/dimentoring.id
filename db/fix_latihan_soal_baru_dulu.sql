@@ -6,12 +6,8 @@
 -- Tidak ada perubahan tabel/kolom. Idempoten. Aman untuk kode lama (respons latihan_mulai sama) dan kode baru aman
 -- sebelum file ini dijalankan (pesan stok saja yang tidak tampil). Preview dan Production satu database.
 --
--- DRY-RUN sebelum COMMIT (SQL Editor, satu kali eksekusi):
---     BEGIN;
---     <isi file ini TANPA baris BEGIN; dan ROLLBACK;>
---     <isi db/test_latihan_soal_baru_dulu_DRYRUN.sql>
---     ROLLBACK;
---   Harapan: NOTICE "SOAL BARU DRY-RUN B1..B6: LULUS".
+-- DRY-RUN sebelum COMMIT: tempel UTUH db/test_latihan_soal_baru_dulu_DRYRUN.sql, jalankan sekali.
+--   Harapan: "Success. No rows returned". File itu memuat salinan kedua fungsi di bawah: ubah keduanya bersamaan.
 -- Lalu jalankan file ini apa adanya (berakhir ROLLBACK = latihan), dan setelah yakin ganti baris terakhir ke COMMIT.
 -- Verifikasi sesudah COMMIT: db/fix_latihan_soal_baru_dulu_verify.sql. Pembatalan: ..._rollback.sql.
 -- Bila db/add_latihan_3a.sql dijalankan ulang, jalankan file ini lagi sesudahnya.

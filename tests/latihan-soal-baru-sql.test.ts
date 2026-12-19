@@ -32,14 +32,28 @@ describe("soal baru dulu: statis", () => {
     }
     assert.doesNotMatch(baca(`${PATCH}_verify.sql`).replace(/^--.*$/gm, ""), /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b/);
   });
+
+  it("DRYRUN berdiri sendiri: satu pernyataan DO, memuat salinan persis kedua fungsi, berakhir SIDR2", () => {
+    for (const nama of ["latihan_mulai", "latihan_soal_baru"]) assert.equal(fungsi(DRYRUN, nama), fungsi(`${PATCH}.sql`, nama), nama);
+    const sql = baca(DRYRUN).replace(/^--.*\n/gm, "").trim();
+    assert.match(sql, /^DO \$dryrun\$\n[\s\S]*\nEND \$dryrun\$;$/);
+    assert.match(sql, /RAISE EXCEPTION USING ERRCODE = 'SIDR2';\n  EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;\n  END;\nEND \$dryrun\$;$/);
+  });
 });
 
 describe("soal baru dulu: di PGlite", { skip: !ADA_PGLITE && "PGLITE_DIR tidak diisi" }, () => {
   let db: Pg;
-  const dryrun = () => db.exec(`BEGIN; ${readFileSync(DRYRUN, "utf8")} ROLLBACK;`).catch(async (galat) => {
-    await db.exec("ROLLBACK");
-    throw galat;
-  });
+  /** Persis seperti di SQL Editor: isi file apa adanya, tanpa BEGIN/ROLLBACK tambahan. */
+  const dryrun = (sql = baca(DRYRUN)) => db.exec(sql);
+  /** Definisi fungsi terpasang + jumlah baris: DRYRUN tidak boleh mengubah satu pun. */
+  const keadaan = async () =>
+    (
+      await db.query<{ k: string }>(`SELECT concat_ws('|',
+          (SELECT string_agg(oid::regprocedure::text || md5(prosrc), ',' ORDER BY oid::regprocedure::text) FROM pg_proc
+            WHERE proname IN ('latihan_mulai', 'latihan_soal_baru') OR proname LIKE 'sb\\_%'),
+          (SELECT count(*) FROM users), (SELECT count(*) FROM subtes), (SELECT count(*) FROM soal_bank),
+          (SELECT count(*) FROM kelas), (SELECT count(*) FROM latihan_sesi), (SELECT count(*) FROM latihan_akses)) AS k`)
+    ).rows[0].k;
   before(async () => {
     db = await buatDbSkema();
     // Stub PGlite memberi EXECUTE bawaan ke anon; di database asli tiap migrasi mencabutnya.
@@ -49,18 +63,22 @@ describe("soal baru dulu: di PGlite", { skip: !ADA_PGLITE && "PGLITE_DIR tidak d
     await db.close();
   });
 
-  it("DRYRUN lulus di skema, sesudah rollback gagal, sesudah patch dijalankan dua kali lulus lagi; verify jalan", async () => {
-    await dryrun();
-    await jalankanPatch(db, `${PATCH}_rollback.sql`);
-    await assert.rejects(dryrun(), /DRY-RUN GAGAL|latihan_soal_baru/);
-    await jalankanPatch(db, `${PATCH}.sql`);
-    await jalankanPatch(db, `${PATCH}.sql`);
-    await dryrun();
+  it("DRYRUN lulus sebelum dan sesudah migrasi, dua kali, tanpa jejak permanen; patch dua kali; verify jalan", async () => {
+    for (const siapkan of [`${PATCH}_rollback.sql`, `${PATCH}.sql`, `${PATCH}.sql`]) {
+      await jalankanPatch(db, siapkan);
+      const sebelum = await keadaan();
+      await dryrun();
+      await dryrun();
+      assert.equal(await keadaan(), sebelum, siapkan);
+    }
     await db.exec(baca(`${PATCH}_verify.sql`));
-    // Urutan lama (3a) dengan latihan_soal_baru tetap terpasang: skenario komposisi timpang harus gagal.
-    await db.exec(fungsi("db/add_latihan_3a.sql")!);
-    await assert.rejects(dryrun(), /B1: semua sedang sudah pernah/);
-    await jalankanPatch(db, `${PATCH}.sql`);
+  });
+
+  it("skenario bermakna: urutan lama di dalam DRYRUN gagal di B1 dan tidak meninggalkan apa pun", async () => {
+    const lamaDiDalam = baca(DRYRUN).replace("ORDER BY (t.kelompok = 0) DESC, coalesce", "ORDER BY coalesce");
+    const sebelum = await keadaan();
+    await assert.rejects(dryrun(lamaDiDalam), /B1: semua sedang sudah pernah/);
+    assert.equal(await keadaan(), sebelum);
   });
 
   // Aturan lain (kuota, akses, bonus, komposisi, klaim) tidak boleh berubah: skenario lama dijalankan di urutan baru.
