@@ -10,12 +10,12 @@
 --                 S5 'bonus_kelas' NULL tetap mengikuti kelas   S6 latihan_mulai pemegang akses tanpa batas
 --                 S7 penjaga harga tetap berlaku                S8 EXECUTE anon/authenticated tetap tertutup
 --                 S9 produk berlaku_sampai terisi tetap valid (kompatibel mundur)
--- Harapan: satu NOTICE "LATIHAN AKSES SELAMANYA DRY-RUN [v3] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
+-- Harapan: satu NOTICE "LATIHAN AKSES SELAMANYA DRY-RUN [v4] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.sl_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
     IF p_dapat IS DISTINCT FROM p_harap THEN
-        RAISE EXCEPTION 'DRY-RUN GAGAL [v3]: % — diharapkan %, dapat %',
+        RAISE EXCEPTION 'DRY-RUN GAGAL [v4]: % — diharapkan %, dapat %',
             p_pesan, coalesce(p_harap, '<NULL>'), coalesce(p_dapat, '<NULL>');
     END IF;
 END $$;
@@ -102,12 +102,26 @@ BEGIN
     RETURN v;
 END $$;
 
+-- Data asli (paket aktif, pengaturan yang sudah diubah Admin) tidak boleh ikut menentukan hasil. Dipanggil di AWAL
+-- tiap sub-transaksi, jadi ikut dibatalkan. penjualan_aktif sengaja dibiarkan.
+CREATE FUNCTION pg_temp.sl_netral() RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE k TEXT;
+BEGIN
+    UPDATE paket_latihan_produk SET aktif = false WHERE aktif;
+    FOR k IN SELECT column_name FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'pengaturan_latihan'
+               AND column_name NOT IN ('satu', 'penjualan_aktif') AND column_default IS NOT NULL LOOP
+        EXECUTE format('UPDATE pengaturan_latihan SET %I = DEFAULT', k);
+    END LOOP;
+END $$;
+
 -- ======================= S1: produk aktif tanpa tanggal berakhir tersimpan =======================
 DO $$
 DECLARE adm UUID; s1 UUID; r JSONB; p UUID; v_data JSONB;
 BEGIN
   -- skenario: S1 produk aktif tanpa berlaku_sampai tersimpan, hanya butuh harga normal
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S1', 3);
     UPDATE paket_latihan_produk SET aktif = false WHERE cakupan = 'semua';
@@ -130,7 +144,7 @@ BEGIN
     PERFORM latihan_simpan_produk(adm, p, '{"berlaku_sampai":"2099-12-31"}');
     PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, p, '{"harga_normal":16000}')->>'status', 'ok', 'ubah harga saja');
     PERFORM pg_temp.sl_cek((SELECT (berlaku_sampai = DATE '2099-12-31')::text FROM paket_latihan_produk WHERE id = p), 'true', 'tanggal tersimpan tidak terhapus');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S1: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S1: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -142,6 +156,7 @@ DECLARE adm UUID; u UUID; s1 UUID; pay UUID; a UUID; v_ditolak BOOLEAN;
 BEGIN
   -- skenario: S2 akses bayar berakhir_pada NULL = tanpa batas waktu; admin NULL tetap ditolak
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin'); u := pg_temp.sl_akun('student');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S2', 3);
     pay := pg_temp.sl_bayar(u, 'menunggu');
@@ -163,7 +178,7 @@ BEGIN
     EXCEPTION WHEN check_violation THEN v_ditolak := true;
     END;
     PERFORM pg_temp.sl_cek(v_ditolak::text, 'true', 'admin tanpa tanggal ditolak CHECK');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S2: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S2: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -175,6 +190,7 @@ DECLARE adm UUID; u UUID; s1 UUID; pay UUID; pay2 UUID; a UUID; a2 UUID;
 BEGIN
   -- skenario: S3 refund, pembayaran gagal, dan pencabutan Admin mengakhiri akses bayar tanpa batas
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin'); u := pg_temp.sl_akun('student');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S3', 3);
     pay := pg_temp.sl_bayar(u);
@@ -194,7 +210,7 @@ BEGIN
     PERFORM pg_temp.sl_cek(latihan_cabut_akses(adm, a2, 'salah orang')->>'status', 'ok', 'cabut akses tanpa batas');
     PERFORM pg_temp.sl_cek(akses_latihan_aktif(u, s1, 'reguler')::text, 'false', 'dicabut tidak berlaku');
     PERFORM pg_temp.sl_cek(latihan_cabut_akses(adm, a2, 'salah orang')->>'status', 'sudah_dicabut', 'cabut idempoten');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S3: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S3: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -206,6 +222,7 @@ DECLARE adm UUID; u UUID; s1 UUID; s2 UUID; e UUID; a UUID;
 BEGIN
   -- skenario: S4 akses tanpa batas bertumpuk dengan bonus kelas tetap berlaku setelah bonus habis
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin'); u := pg_temp.sl_akun('student');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S4a', 3); s2 := pg_temp.sl_subtes(adm, 'DRYRUN S4b', 3);
     a := pg_temp.sl_akses_bayar(u, s1, pg_temp.sl_bayar(u));
@@ -229,7 +246,7 @@ BEGIN
     UPDATE latihan_akses SET berakhir_pada = now() - interval '1 second' WHERE user_id = u AND sumber = 'admin';
     PERFORM pg_temp.sl_cek(akses_latihan_aktif(u, s2, 'hots')::text, 'false', 'admin bertanggal lewat tidak berlaku (hots)');
     PERFORM pg_temp.sl_cek(akses_latihan_aktif(u, s2, 'reguler')::text, 'true', 'reguler tetap karena tanpa batas');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S4: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S4: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -241,6 +258,7 @@ DECLARE adm UUID; u UUID; s1 UUID; s2 UUID; e UUID; a UUID;
 BEGIN
   -- skenario: S5 semantik NULL bonus_kelas tidak bocor ke akses bayar tanpa batas
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin'); u := pg_temp.sl_akun('student');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S5a', 3); s2 := pg_temp.sl_subtes(adm, 'DRYRUN S5b', 3);
     a := pg_temp.sl_akses_bayar(u, s1, pg_temp.sl_bayar(u));   -- tanpa batas, hanya s1
@@ -264,7 +282,7 @@ BEGIN
     SELECT e, n, current_date - 10, true FROM generate_series(1, 10) n;
     PERFORM pg_temp.sl_cek((SELECT (berakhir_pada = ((current_date - 10 + 31)::timestamp AT TIME ZONE 'Asia/Jakarta'))::text
         FROM latihan_akses_berlaku(u) WHERE sumber = 'bonus_kelas'), 'true', 'selesai: sesi terakhir + 30 hari');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S5: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S5: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -276,6 +294,7 @@ DECLARE adm UUID; u UUID; s1 UUID; s2 UUID; r JSONB; gratis_sebelum INT;
 BEGIN
   -- skenario: S6 komposisi reguler, hots tidak bocor, jatah gratis tidak berkurang
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin'); u := pg_temp.sl_akun('student');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S6a', 10); s2 := pg_temp.sl_subtes(adm, 'DRYRUN S6b', 10);
     r := latihan_mulai('siswa', u, s2, 5, 3);   -- satu sesi gratis dulu
@@ -303,7 +322,7 @@ BEGIN
     r := latihan_mulai('siswa', u, s2, 5, 1);
     PERFORM pg_temp.sl_cek(pg_temp.sl_isi(r->>'sesi_id'), '10/10/0 berbayar', 'semua subtes: reguler tanpa HOTS');
     PERFORM pg_temp.sl_cek((SELECT count(*)::text FROM latihan_sesi WHERE pemilik_id = u AND sumber_akses = 'gratis'), '1', 'jatah gratis tidak berkurang');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S6: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S6: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -317,6 +336,7 @@ DECLARE adm UUID; s1 UUID; s2 UUID; p1 UUID; p2 UUID; r JSONB; v_data JSONB;
 BEGIN
   -- skenario: S7 harga semua subtes harus lebih murah dari total per subtes, tanpa tanggal berakhir
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S7a', 1); s2 := pg_temp.sl_subtes(adm, 'DRYRUN S7b', 1);
     UPDATE paket_latihan_produk SET aktif = false WHERE cakupan = 'semua';
@@ -342,7 +362,7 @@ BEGIN
         PERFORM pg_temp.sl_cek(latihan_simpan_produk(adm, p2, '{"aktif":false}')->>'status', 'harga_melanggar', 'menonaktifkan subtes juga dijaga');
     END IF;
     PERFORM pg_temp.sl_cek((SELECT harga_normal::text FROM paket_latihan_produk WHERE id = p1), '50000', 'harga lama utuh');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S7: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S7: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -354,6 +374,7 @@ DECLARE v_peran TEXT; v_sql TEXT; v_ditolak BOOLEAN; f RECORD;
 BEGIN
   -- skenario: S8 anon/authenticated tidak punya EXECUTE pada fungsi yang diganti maupun fungsi akses lain
   BEGIN
+    PERFORM pg_temp.sl_netral();
     FOR f IN
         SELECT p.oid, p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.proname IN ('paket_latihan_jaga_tanggal', 'paket_latihan_jaga_harga', 'latihan_akhir_akses',
@@ -381,7 +402,7 @@ BEGIN
             PERFORM pg_temp.sl_cek(v_ditolak::text, 'true', v_peran || ' ditolak: ' || v_sql);
         END LOOP;
     END LOOP;
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S8: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S8: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -393,6 +414,7 @@ DECLARE adm UUID; u UUID; s1 UUID; r JSONB; p UUID; pay UUID; a UUID; v_ditolak 
 BEGIN
   -- skenario: S9 berlaku_sampai yang tetap diisi bekerja seperti dulu
   BEGIN
+    PERFORM pg_temp.sl_netral();
     adm := pg_temp.sl_akun('admin'); u := pg_temp.sl_akun('student');
     s1 := pg_temp.sl_subtes(adm, 'DRYRUN S9', 3);
     UPDATE paket_latihan_produk SET aktif = false WHERE cakupan = 'semua';
@@ -432,7 +454,7 @@ BEGIN
     UPDATE latihan_akses SET berakhir_pada = now() - interval '1 second' WHERE id = a;
     PERFORM pg_temp.sl_cek(akses_latihan_aktif(u, s1, 'reguler')::text, 'false', 'bayar bertanggal kedaluwarsa');
     PERFORM pg_temp.sl_cek(latihan_beri_akses_admin(adm, u, s1, 'reguler', now() - interval '1 day', 'x')->>'status', 'berakhir_lampau', 'akses admin tanpa tanggal lampau tetap ditolak');
-    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v3] S9: LULUS';
+    RAISE NOTICE 'LATIHAN AKSES SELAMANYA DRY-RUN [v4] S9: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;

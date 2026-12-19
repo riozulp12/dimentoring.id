@@ -22,12 +22,12 @@
 --                        kuota_bonus_habis; akses bayar menang; siswa tanpa kelas identik
 --                 H11 (k) refund TIDAK memperpendek masa: alasan_keluar+tanggal_keluar, payments.refunded, batal, alasan tanpa tanggal ->
 --                        sisa tetap 0 sesudah 31+ hari dan kelas B; keluar wajar (bukan refund) tetap kuota baru
--- Harapan: satu NOTICE "PAKET 3A DRY-RUN [v5] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
+-- Harapan: satu NOTICE "PAKET 3A DRY-RUN [v6] <kode>: LULUS" per skenario; yang gagal menghentikan skrip.
 
 CREATE FUNCTION pg_temp.tg_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
     IF p_dapat IS DISTINCT FROM p_harap THEN
-        RAISE EXCEPTION 'DRY-RUN GAGAL [v5]: % — diharapkan %, dapat %',
+        RAISE EXCEPTION 'DRY-RUN GAGAL [v6]: % — diharapkan %, dapat %',
             p_pesan, coalesce(p_harap, '<NULL>'), coalesce(p_dapat, '<NULL>');
     END IF;
 END $$;
@@ -127,12 +127,26 @@ BEGIN
     RETURN v;
 END $$;
 
+-- Data asli (paket aktif, pengaturan yang sudah diubah Admin) tidak boleh ikut menentukan hasil. Dipanggil di AWAL
+-- tiap sub-transaksi, jadi ikut dibatalkan. penjualan_aktif sengaja dibiarkan.
+CREATE FUNCTION pg_temp.tg_netral() RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE k TEXT;
+BEGIN
+    UPDATE paket_latihan_produk SET aktif = false WHERE aktif;
+    FOR k IN SELECT column_name FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'pengaturan_latihan'
+               AND column_name NOT IN ('satu', 'penjualan_aktif') AND column_default IS NOT NULL LOOP
+        EXECUTE format('UPDATE pengaturan_latihan SET %I = DEFAULT', k);
+    END LOOP;
+END $$;
+
 -- ======================= H1 (a): harga bebas, penjaga lain tetap =======================
 DO $$
 DECLARE adm UUID; sa UUID; sb UUID; sc UUID; sd UUID; r JSONB; a UUID; b UUID; g1 UUID; v_ok BOOLEAN;
 BEGIN
   -- skenario: H1 gabungan/semua boleh >= jumlah satuan, aktif tanpa satuan boleh; tumpang tindih/himpunan/tanggal/CHECK tetap
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     sa := pg_temp.tg_s('DRYRUN H1a'); sb := pg_temp.tg_s('DRYRUN H1b'); sc := pg_temp.tg_s('DRYRUN H1c'); sd := pg_temp.tg_s('DRYRUN H1d');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -188,7 +202,7 @@ BEGIN
         'harga_normal', 1000, 'berlaku_sampai', '2000-01-01', 'aktif', true))->>'status', 'tanggal_lampau', 'tanggal berakhir lampau tetap ditolak');
     PERFORM pg_temp.tg_cek(to_regprocedure('public.paket_latihan_jaga_harga()')::text, NULL, 'fungsi penjaga harga sudah tidak ada');
     PERFORM pg_temp.tg_cek((SELECT count(*)::text FROM pg_trigger WHERE tgname = 'trg_paket_latihan_jaga_harga'), '0', 'trigger penjaga harga sudah tidak ada');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H1: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H1: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -200,6 +214,7 @@ DECLARE adm UUID; u UUID; e UUID; s UUID; s2 UUID; skecil UUID; r JSONB; sebelum
 BEGIN
   -- skenario: H2 30 soal berbeda per subtes; sesi ke-2 diberi sisa; sisa 0 habis tanpa sesi; ulang tidak menambah; tinggalkan tetap memakai
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN H2 besar', 20);     -- 40 soal reguler (mudah+sedang), 20 HOTS
     s2 := pg_temp.tg_ss(adm, 'DRYRUN H2 lain', 20);
@@ -277,7 +292,7 @@ BEGIN
     PERFORM pg_temp.tg_selesai(u);
     DELETE FROM pengaturan_latihan;
     PERFORM pg_temp.tg_cek(latihan_bonus_kuota()::text, '30', 'baris pengaturan hilang: jatuh ke 30');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H2: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H2: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -289,6 +304,7 @@ DECLARE adm UUID; u UUID; e UUID; u2 UUID; e2 UUID; u3 UUID; s UUID; r JSONB; v_
 BEGIN
   -- skenario: H3 pemegang akses bayar/admin di subtes yang sama tidak dibatasi; akses berbayar mengalahkan kuota bonus
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN H3', 20);
     -- (1) Kuota bonus habis, lalu Admin memberi akses: berjalan tanpa kuota.
@@ -322,7 +338,7 @@ BEGIN
     PERFORM latihan_beri_akses_admin(adm, u3, s, 'hots', now() + interval '30 days', 'uji');
     r := latihan_mulai('siswa', u3, s, 5, 7, NULL, 'hots');
     PERFORM pg_temp.tg_cek(pg_temp.tg_isi(r->>'sesi_id'), '0/0/20 berbayar', 'HOTS berbayar: hanya HOTS');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H3: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H3: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -334,6 +350,7 @@ DECLARE adm UUID; u UUID; e_lama UUID; e_baru UUID; s UUID; r JSONB;
 BEGIN
   -- skenario: H4 bonus lama habis kuotanya lalu kedaluwarsa; bonus baru dari kelas lain = masa baru, kuota baru
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN H4', 20);
     SELECT p_user, p_enrollment INTO u, e_lama FROM pg_temp.tg_siswa_bonus();
@@ -354,7 +371,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(r->>'status', 'dimulai', 'bonus baru: latihan dimulai');
     PERFORM pg_temp.tg_cek(r->>'bonus_sisa', '10', 'hanya sesi masa baru yang dihitung (20 dipakai)');
     PERFORM pg_temp.tg_cek(latihan_bonus_terpakai(u, s)::text, '20', 'sesi masa lama tidak ikut terhitung');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H4: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H4: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -366,6 +383,7 @@ DECLARE adm UUID; u UUID; e UUID; s UUID; r JSONB;
 BEGIN
   -- skenario: H5 refund kelas mencabut bonus walau kuota masih ada
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN H5', 20);
     SELECT p_user, p_enrollment INTO u, e FROM pg_temp.tg_siswa_bonus();
@@ -377,7 +395,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(latihan_bonus_sisa(u, s)::text, NULL, 'refund: tidak ada kuota bonus');
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0)->>'status', 'kuota_habis', 'refund: latihan berbayar ditolak');
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 5, 0, NULL, 'reguler')->>'status', 'tanpa_akses', 'refund: p_tingkat reguler tanpa akses');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H5: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H5: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -389,6 +407,7 @@ DECLARE adm UUID; u UUID; anon UUID := gen_random_uuid(); s UUID; r JSONB; v_kla
 BEGIN
   -- skenario: H6 latihan gratis (anon + siswa), klaim anonim, HOTS tidak bocor, komposisi, p_tingkat
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student');
     s := pg_temp.tg_ss(adm, 'DRYRUN H6', 20);
     -- Anonim: satu latihan gratis, lanjut tidak memakan jatah, lalu habis.
@@ -415,7 +434,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, s, 0, 7)->>'status', 'input_tidak_valid', 'input tidak valid tetap');
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, gen_random_uuid(), 5, 0)->>'status', 'kuota_habis', 'subtes nihil + batas 0 (pembaca jatah) tetap kuota_habis');
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u, gen_random_uuid(), 5, 0)->>'terpakai', '2', 'pembaca jatah mengembalikan terpakai');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H6: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H6: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -427,6 +446,7 @@ DECLARE f TEXT; v_ditolak BOOLEAN;
 BEGIN
   -- skenario: H7 anon/authenticated tidak punya EXECUTE pada fungsi baru maupun yang diganti
   BEGIN
+    PERFORM pg_temp.tg_netral();
     FOREACH f IN ARRAY ARRAY[
         'paket_latihan_jaga_bentrok()', 'latihan_simpan_produk(uuid,uuid,jsonb)', 'latihan_hapus_produk(uuid,uuid)',
         'latihan_bonus_kuota()', 'latihan_akhir_bonus_asli(uuid)', 'latihan_masa_bonus(uuid)', 'latihan_bonus_terpakai_sejak(uuid,uuid,timestamptz)',
@@ -452,7 +472,7 @@ BEGIN
     PERFORM pg_temp.tg_cek((SELECT count(*)::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.proname LIKE 'latihan\_bonus\_%' AND (has_function_privilege('anon', p.oid, 'EXECUTE')
           OR has_function_privilege('authenticated', p.oid, 'EXECUTE'))), '0', 'tidak ada fungsi bonus yang terbuka');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H7: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H7: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -464,6 +484,7 @@ DECLARE adm UUID; u UUID; u2 UUID; e UUID; s UUID; r JSONB; v_akses UUID; v_user
 BEGIN
   -- skenario: H8 hapus akun: user_id dan teks alasan di log_paket_latihan dianonimkan; log administratif lain utuh
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin'); u := pg_temp.tg_akun('student'); u2 := pg_temp.tg_akun('student');
     s := pg_temp.tg_s('DRYRUN H8');
     UPDATE paket_latihan_produk SET aktif = false;
@@ -494,7 +515,7 @@ BEGIN
     PERFORM pg_temp.tg_cek((v_oleh >= 4)::text, 'true', 'kolom oleh (admin) utuh');
     -- Idempoten: menjalankan lagi tidak mengubah apa pun dan tidak galat.
     PERFORM pg_temp.tg_cek(latihan_anonimkan_akun(u)::text, '0', 'anonimkan ulang aman');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H8: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H8: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -506,6 +527,7 @@ DECLARE adm UUID; u UUID; e_a UUID; e_b UUID; e_c UUID; s UUID; s2 UUID; r JSONB
 BEGIN
   -- skenario: H9 a-f masa bonus (gabungan jendela bertumpuk/bersinggungan termasuk yang sudah di-refund/berakhir)
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN H9', 20);
     s2 := pg_temp.tg_ss(adm, 'DRYRUN H9b', 20);
@@ -570,7 +592,7 @@ BEGIN
     r := latihan_mulai('siswa', u, s, 5, 7);
     PERFORM pg_temp.tg_cek((SELECT sumber_akses || ':' || jumlah_soal FROM latihan_sesi WHERE id = (r->>'sesi_id')::uuid), 'gratis:5', 'e: jatuh ke latihan gratis');
 
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H9: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H9: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -582,6 +604,7 @@ DECLARE adm UUID; u UUID; u2 UUID; e UUID; s UUID; r JSONB; n_bonus INT;
 BEGIN
   -- skenario: H10 bonus habis tanpa akses bayar/admin memakai jatah gratis 7 latihan; habis = kuota_bonus_habis
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN H10', 20);
     SELECT p_user, p_enrollment INTO u, e FROM pg_temp.tg_siswa_bonus();
@@ -614,7 +637,7 @@ BEGIN
     PERFORM pg_temp.tg_selesai(u2);
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u2, s, 5, 1)->>'status', 'kuota_habis', 'd: tanpa kelas: kuota_habis');
     PERFORM pg_temp.tg_cek(latihan_mulai('siswa', u2, s, 5, 1, NULL, 'reguler')->>'status', 'tanpa_akses', 'd: tingkat eksplisit tanpa akses');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H10: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H10: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
@@ -658,6 +681,7 @@ DECLARE adm UUID; s UUID;
 BEGIN
   -- skenario: H11 refund (empat jalur) tidak mengembalikan kuota; keluar wajar (bukan refund) tetap mengembalikannya sesudah jeda
   BEGIN
+    PERFORM pg_temp.tg_netral();
     adm := pg_temp.tg_akun('admin');
     s := pg_temp.tg_ss(adm, 'DRYRUN H11', 20);
     PERFORM pg_temp.tg_cek(pg_temp.tg_h11('alasan_keluar+tanggal_keluar', s), '0/kuota_bonus_habis', 'refund lewat alasan_keluar + tanggal_keluar, 31+ hari: sisa TETAP 0');
@@ -666,7 +690,7 @@ BEGIN
     PERFORM pg_temp.tg_cek(pg_temp.tg_h11('alasan refund tanpa tanggal', s), '0/kuota_bonus_habis', 'alasan refund tanpa tanggal: sisa tetap 0');
     -- Pembanding: keluar wajar (bukan refund) 38 hari lalu -> bonus berakhir 8 hari lalu, jeda 3 hari, kelas B = kuota baru.
     PERFORM pg_temp.tg_cek(pg_temp.tg_h11('keluar wajar', s), '30/dimulai', 'keluar wajar (bukan refund) lalu jeda: kuota baru 30');
-    RAISE NOTICE 'PAKET 3A DRY-RUN [v5] H11: LULUS';
+    RAISE NOTICE 'PAKET 3A DRY-RUN [v6] H11: LULUS';
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN NULL;
   END;
