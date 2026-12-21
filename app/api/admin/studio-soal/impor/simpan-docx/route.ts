@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, requireAdminAktif } from "@/lib/admin/enrollmentManual";
 import { BUCKET_STAGING, hapusBerkas } from "@/lib/admin/mediaSoal";
-import { gagalReferensi, simpanBatch, siapkanMasukanDocx, susunImporDariDb } from "@/lib/admin/studioSoalImpor";
+import { simpanBatch, siapkanMasukanDocx, susunImporDariDb } from "@/lib/admin/studioSoalImpor";
 
 export const runtime = "nodejs";
 // Unduh Word dari Storage + unggah sampai 60 gambar bisa melebihi batas waktu bawaan fungsi.
@@ -20,9 +20,9 @@ export async function POST(request: NextRequest) {
   const docx = await siapkanMasukanDocx(request, auth.adminId);
   if (!docx.ok) return docx.respons;
 
-  const susun = await susunImporDariDb(docx.data.masukan);
-  if (!susun.ok) return gagalReferensi();
-  const respons = await simpanBatch(auth.adminId, susun.hasil, docx.data.namaBerkas, docx.data.lewatiGalat, docx.data.gambar);
+  const susun = await susunImporDariDb(docx.data.masukan, docx.data.sidikBerkas, docx.data.gambar);
+  if (!susun.ok) return susun.respons;
+  const respons = await simpanBatch(auth.adminId, susun, docx.data.namaBerkas, docx.data.lewatiGalat, docx.data.gambar);
   if (respons.ok) await hapusBerkas(BUCKET_STAGING, [docx.data.path]);
   return respons;
 }

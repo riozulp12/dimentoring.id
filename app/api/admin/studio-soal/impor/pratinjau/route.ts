@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, requireAdminAktif } from "@/lib/admin/enrollmentManual";
-import { gagalReferensi, parseBodyImpor, responsPratinjau, susunImporDariDb } from "@/lib/admin/studioSoalImpor";
+import { sidikBerkas } from "@/lib/admin/soalKembar";
+import { parseBodyImpor, responsPratinjau, susunImporDariDb } from "@/lib/admin/studioSoalImpor";
 
 /**
  * Pratinjau unggah soal Buatan Sendiri dari CSV (Admin) — parse + validasi saja, TANPA menyimpan apa pun.
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
   const parsed = parseBodyImpor(body);
   if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 });
 
-  const susun = await susunImporDariDb(parsed.data);
-  if (!susun.ok) return gagalReferensi();
+  const susun = await susunImporDariDb(parsed.data, sidikBerkas(parsed.data.soalCsv, parsed.data.bacaanCsv));
+  if (!susun.ok) return susun.respons;
   return responsPratinjau(susun.hasil);
 }
