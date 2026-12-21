@@ -125,11 +125,26 @@ export async function susunImporDariDb(
     return { ok: false as const, respons: gagalReferensi() };
   };
 
-  const berkas = await supabaseServer.from("soal_impor_batch").select("admin_id, dibuat_pada").eq("sidik_berkas", sidik).maybeSingle();
-  if (berkas.error) return gagal(berkas.error);
-  if (berkas.data) {
-    const u = await supabaseServer.from("users").select("nama").eq("id", berkas.data.admin_id).maybeSingle();
-    return { ok: false, respons: berkasSudahDiimpor(berkas.data.dibuat_pada as string, u.data?.nama as string | undefined) };
+  // Berkas kembar hanya bila batch lamanya masih punya soal yang tidak diarsipkan (yang dibuang sudah terhapus).
+  const sama = await supabaseServer
+    .from("soal_impor_batch")
+    .select("id, admin_id, dibuat_pada")
+    .eq("sidik_berkas", sidik)
+    .order("dibuat_pada", { ascending: false });
+  if (sama.error) return gagal(sama.error);
+  if (sama.data?.length) {
+    const hidup = await supabaseServer
+      .from("soal_bank")
+      .select("impor_batch_id")
+      .in("impor_batch_id", sama.data.map((b) => b.id))
+      .neq("status", "diarsipkan")
+      .limit(1);
+    if (hidup.error) return gagal(hidup.error);
+    const batchHidup = sama.data.find((b) => b.id === hidup.data?.[0]?.impor_batch_id);
+    if (batchHidup) {
+      const u = await supabaseServer.from("users").select("nama").eq("id", batchHidup.admin_id).maybeSingle();
+      return { ok: false, respons: berkasSudahDiimpor(batchHidup.dibuat_pada as string, u.data?.nama as string | undefined) };
+    }
   }
 
   // Dihitung SEBELUM bank dibaca: batch yang masuk sesudahnya membuat database menolak simpan.

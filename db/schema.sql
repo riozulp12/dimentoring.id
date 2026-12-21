@@ -8543,16 +8543,18 @@ GRANT EXECUTE ON FUNCTION latihan_soal_baru(TEXT, UUID, INT) TO service_role;
 -- ============================================================================
 -- CEGAH SOAL KEMBAR SAAT IMPOR (db/impor_tolak_kembar.sql)
 -- ============================================================================
--- Hash SHA-256 byte berkas. Batch lama NULL, jadi indeks uniknya pasti bisa dipasang.
+-- Hash SHA-256 byte berkas (batch lama NULL). Sengaja TIDAK unik: berkas boleh diimpor lagi bila semua soal
+-- batch lamanya sudah dibuang/diarsipkan.
 ALTER TABLE soal_impor_batch ADD COLUMN IF NOT EXISTS sidik_berkas TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_soal_impor_batch_sidik_berkas
+DROP INDEX IF EXISTS idx_soal_impor_batch_sidik_berkas;
+CREATE INDEX idx_soal_impor_batch_sidik_berkas
     ON soal_impor_batch(sidik_berkas) WHERE sidik_berkas IS NOT NULL;
 
 -- Sidik soal SAAT DIIMPOR (catatan). Tidak unik: draf bisa disunting; pemeriksaan kembar selalu menghitung ulang
 -- dari isi soal terkini (lib/admin/soalKembar.ts).
 ALTER TABLE soal_bank ADD COLUMN IF NOT EXISTS sidik_impor TEXT;
 
--- Impor berkunci: satu per satu, menolak berkas yang sudah pernah masuk, dan menolak bila ada batch baru sejak
+-- Impor berkunci: satu per satu, menolak berkas yang soalnya masih ada di bank, dan menolak bila ada batch baru sejak
 -- server memeriksa bank (server lalu memeriksa ulang). Status tambahan: berkas_sudah | bank_berubah.
 CREATE OR REPLACE FUNCTION studio_soal_impor_unik(p_admin_id UUID, p_batch JSONB)
 RETURNS JSONB
@@ -8573,10 +8575,17 @@ BEGIN
         RETURN jsonb_build_object('status', 'bukan_admin');
     END IF;
 
+    -- Kunci per berkas, lalu kunci umum (kembar per soal antar berkas berbeda). Urutannya selalu sama.
+    PERFORM pg_advisory_xact_lock(hashtextextended('studio_soal:impor_berkas:' || v_sidik, 0));
     PERFORM pg_advisory_xact_lock(hashtextextended('studio_soal:impor_unik', 0));
 
+    -- Berkas kembar hanya bila batch lamanya masih punya soal yang tidak diarsipkan (yang dibuang sudah terhapus).
     SELECT b.dibuat_pada, u.nama INTO v_lama
-    FROM soal_impor_batch b JOIN users u ON u.id = b.admin_id WHERE b.sidik_berkas = v_sidik;
+    FROM soal_impor_batch b JOIN users u ON u.id = b.admin_id
+    WHERE b.sidik_berkas = v_sidik
+      AND EXISTS (SELECT 1 FROM soal_bank s WHERE s.impor_batch_id = b.id AND s.status <> 'diarsipkan')
+    ORDER BY b.dibuat_pada DESC
+    LIMIT 1;
     IF FOUND THEN
         RETURN jsonb_build_object('status', 'berkas_sudah', 'dibuat_pada', v_lama.dibuat_pada, 'nama', v_lama.nama);
     END IF;

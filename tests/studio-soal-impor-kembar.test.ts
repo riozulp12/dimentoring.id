@@ -56,6 +56,7 @@ function pasangDbTiruan() {
       tabel.soal_bank.push({
         ...s,
         id: `${String(tabel.soal_bank.length + i).padStart(8, "0")}-aaaa`,
+        impor_batch_id: id,
         stimulus_id: s.stimulus_kode ? `${id}-${s.stimulus_kode}` : null,
         status: "draf",
         penulis_id: ADMIN,
@@ -104,6 +105,19 @@ describe("impor: berkas kembar", () => {
     assert.equal(kedua.json.error, "Berkas ini sudah pernah diimpor pada 20 Desember 2026 pukul 14.05 WIB oleh Bu Admin.");
     assert.equal(panggilan.length, 1);
     assert.equal((await periksa(berkas)).ok, false, "pratinjau juga menolak");
+  });
+
+  it("ditolak selama batch-nya masih punya soal; semua dibuang/diarsipkan = boleh diimpor lagi, lalu ditolak lagi", async () => {
+    const berkas = csv(baris("Soal A1?"), baris("Soal A2?"));
+    assert.equal((await impor(berkas)).status, 200);
+    assert.equal((await impor(berkas)).status, 409);
+    tabel.soal_bank[0].status = "diarsipkan";
+    assert.equal((await impor(berkas)).status, 409, "masih ada satu soal hidup");
+    tabel.soal_bank.pop(); // draf satunya dibuang (baris terhapus)
+    const ulang = await impor(berkas);
+    assert.equal(ulang.status, 200);
+    assert.equal(ulang.json.jumlahSoal, 2);
+    assert.equal((await impor(berkas)).status, 409, "batch baru hidup");
   });
 
   it("nama berkas sama tetapi isi beda diterima", async () => {
@@ -276,7 +290,6 @@ describe("impor kembar: database", { skip: ADA_PGLITE ? false : "PGLITE_DIR belu
     assert.equal((await panggil("studio_soal_impor_unik", await batch(hash("b"), 0))).status, "bank_berubah");
     assert.equal((await panggil("studio_soal_impor_unik", await batch("bukan-hash", 1))).status, "input_tidak_valid");
     assert.equal((await q("SELECT count(*)::int AS n FROM soal_bank"))[0].n, 1);
-    await assert.rejects(db.query("INSERT INTO soal_impor_batch (admin_id, sidik_berkas) VALUES ($1, $2)", [admin, hash("a")]));
   });
 
   it("RPC lama (kode yang belum diperbarui) tetap jalan, kolom baru NULL; hanya service_role", async () => {
@@ -300,6 +313,26 @@ describe("impor kembar: database", { skip: ADA_PGLITE ? false : "PGLITE_DIR belu
     await db.exec("ROLLBACK");
   });
 
+  it("semua soal batch dibuang atau diarsipkan: berkas yang sama diterima lagi", async () => {
+    const jumlah = async () => (await q("SELECT count(*)::int AS n FROM soal_impor_batch"))[0].n as number;
+    const kirim = async () => panggil("studio_soal_impor_unik", await batch(hash("d"), await jumlah()));
+    const pertama = await kirim();
+    assert.equal(pertama.status, "disimpan");
+    assert.equal((await kirim()).status, "berkas_sudah");
+    assert.equal(
+      (await q("SELECT studio_soal_admin_hapus_batch_draf($1::uuid, $2::uuid) AS r", [admin, pertama.batch_id]))[0].r &&
+        (await q("SELECT count(*)::int AS n FROM soal_bank WHERE impor_batch_id = $1", [pertama.batch_id]))[0].n,
+      0,
+    );
+    const kedua = await kirim();
+    assert.equal(kedua.status, "disimpan", "dibuang");
+    assert.equal((await kirim()).status, "berkas_sudah");
+    await db.exec("BEGIN; SELECT set_config('studio_soal.rpc', 'on', true); SELECT set_config('studio_soal.impor', 'on', true)");
+    await q("UPDATE soal_bank SET status = 'diarsipkan' WHERE impor_batch_id = $1", [kedua.batch_id]);
+    await db.exec("COMMIT");
+    assert.equal((await kirim()).status, "disimpan", "diarsipkan");
+  });
+
   it("verify semua OK, DRYRUN memuat salinan persis migrasi, rollback bisa diulang", async () => {
     const hasil = await q(readFileSync("db/impor_tolak_kembar_verify.sql", "utf8"));
     assert.ok(hasil.length > 0 && hasil.every((r) => r.ok === true), JSON.stringify(hasil));
@@ -308,9 +341,11 @@ describe("impor kembar: database", { skip: ADA_PGLITE ? false : "PGLITE_DIR belu
     assert.equal(baca("db/test_impor_tolak_kembar_DRYRUN.sql").match(fungsi)?.[0], baca("db/impor_tolak_kembar.sql").match(fungsi)?.[0]);
     await db.exec(readFileSync("db/test_impor_tolak_kembar_DRYRUN.sql", "utf8"));
     await db.exec("DISCARD TEMP");
+    const jumlahSoal = async () => (await q("SELECT count(*)::int AS n FROM soal_bank"))[0].n;
+    const sebelum = await jumlahSoal();
     await jalankanPatch(db, "db/impor_tolak_kembar_rollback.sql");
     await jalankanPatch(db, "db/impor_tolak_kembar_rollback.sql");
     assert.equal((await q("SELECT to_regprocedure('public.studio_soal_impor_unik(uuid,jsonb)') IS NULL AS hilang"))[0].hilang, true);
-    assert.equal((await q("SELECT count(*)::int AS n FROM soal_bank"))[0].n, 2);
+    assert.equal(await jumlahSoal(), sebelum);
   });
 });

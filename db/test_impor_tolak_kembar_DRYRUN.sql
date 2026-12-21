@@ -8,7 +8,7 @@
 -- 'Penalaran Umum'. ALTER TABLE mengunci soal_bank sebentar selama skrip berjalan.
 --
 -- Catatan: SQL Editor satu koneksi, jadi dua impor yang benar-benar paralel tidak bisa diuji di sini; yang diuji
--- penanda basi (bank_berubah) dan indeks unik.
+-- penanda basi (bank_berubah).
 
 CREATE OR REPLACE FUNCTION pg_temp.ik_cek(p_dapat TEXT, p_harap TEXT, p_pesan TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
@@ -45,7 +45,8 @@ BEGIN
 
     -- ============ definisi yang diuji (salinan db/impor_tolak_kembar.sql) ============
 ALTER TABLE soal_impor_batch ADD COLUMN IF NOT EXISTS sidik_berkas TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_soal_impor_batch_sidik_berkas
+DROP INDEX IF EXISTS idx_soal_impor_batch_sidik_berkas;
+CREATE INDEX idx_soal_impor_batch_sidik_berkas
     ON soal_impor_batch(sidik_berkas) WHERE sidik_berkas IS NOT NULL;
 
 -- Sidik soal SAAT DIIMPOR (catatan). Tidak unik: draf bisa disunting; pemeriksaan kembar selalu menghitung ulang
@@ -72,10 +73,17 @@ BEGIN
         RETURN jsonb_build_object('status', 'bukan_admin');
     END IF;
 
+    -- Kunci per berkas, lalu kunci umum (kembar per soal antar berkas berbeda). Urutannya selalu sama.
+    PERFORM pg_advisory_xact_lock(hashtextextended('studio_soal:impor_berkas:' || v_sidik, 0));
     PERFORM pg_advisory_xact_lock(hashtextextended('studio_soal:impor_unik', 0));
 
+    -- Berkas kembar hanya bila batch lamanya masih punya soal yang tidak diarsipkan (yang dibuang sudah terhapus).
     SELECT b.dibuat_pada, u.nama INTO v_lama
-    FROM soal_impor_batch b JOIN users u ON u.id = b.admin_id WHERE b.sidik_berkas = v_sidik;
+    FROM soal_impor_batch b JOIN users u ON u.id = b.admin_id
+    WHERE b.sidik_berkas = v_sidik
+      AND EXISTS (SELECT 1 FROM soal_bank s WHERE s.impor_batch_id = b.id AND s.status <> 'diarsipkan')
+    ORDER BY b.dibuat_pada DESC
+    LIMIT 1;
     IF FOUND THEN
         RETURN jsonb_build_object('status', 'berkas_sudah', 'dibuat_pada', v_lama.dibuat_pada, 'nama', v_lama.nama);
     END IF;
@@ -125,6 +133,12 @@ END $$;
     PERFORM pg_temp.ik_cek(studio_soal_impor_unik(adm, basi)->>'status', 'bank_berubah', 'penanda basi ditolak');
     PERFORM pg_temp.ik_cek(studio_soal_impor_unik(adm, pg_temp.ik_batch(pu, 'x'))->>'status', 'input_tidak_valid', 'hash rusak');
     PERFORM pg_temp.ik_cek((SELECT count(*)::text FROM soal_bank WHERE penulis_id = adm), '1', 'penolakan tidak menulis soal');
+
+    -- Semua soal batch dibuang: berkas yang sama boleh masuk lagi, lalu ditolak lagi.
+    PERFORM pg_temp.ik_cek(studio_soal_admin_hapus_batch_draf(adm, batch)->>'status', 'dihapus', 'buang draf batch');
+    r := studio_soal_impor_unik(adm, pg_temp.ik_batch(pu, repeat('a', 64)));
+    PERFORM pg_temp.ik_cek(r->>'status', 'disimpan', 'impor ulang sesudah dibuang');
+    PERFORM pg_temp.ik_cek(studio_soal_impor_unik(adm, pg_temp.ik_batch(pu, repeat('a', 64)))->>'status', 'berkas_sudah', 'batch baru hidup');
 
     RAISE EXCEPTION USING ERRCODE = 'SIDR2';
   EXCEPTION WHEN SQLSTATE 'SIDR2' THEN

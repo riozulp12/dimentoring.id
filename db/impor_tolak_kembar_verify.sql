@@ -5,9 +5,9 @@ WHERE table_schema = 'public' AND is_nullable = 'YES'
   AND ((table_name = 'soal_impor_batch' AND column_name = 'sidik_berkas')
     OR (table_name = 'soal_bank' AND column_name = 'sidik_impor'))
 UNION ALL
-SELECT 'indeks unik hash berkas', count(*) = 1
+SELECT 'indeks hash berkas, tidak unik', count(*) = 1
 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_soal_impor_batch_sidik_berkas'
-  AND indexdef ILIKE 'CREATE UNIQUE%'
+  AND indexdef NOT ILIKE 'CREATE UNIQUE%'
 UNION ALL
 SELECT 'fungsi SECURITY DEFINER, hanya service_role', count(*) = 1
 FROM pg_proc p
