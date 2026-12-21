@@ -17,6 +17,16 @@ const KUTIP_GANDA = /[“”„‟″«»]/g;
 const KUTIP_TUNGGAL = /[‘’‚‛′]/g;
 
 /**
+ * Hanya spasi: semua whitespace (termasuk non-breaking) berturut-turut jadi satu
+ * spasi, lalu trim. Huruf besar, tanda baca, aksen, dan bentuk karakter utuh.
+ * Dipakai untuk memeriksa pilihan kembar: pilihan yang hanya beda kapital sah
+ * (soal kaidah huruf kapital).
+ */
+export function rapikanSpasi(value: string): string {
+  return value.replace(/\s+/gu, " ").trim();
+}
+
+/**
  * Normalisasi jawaban isian bertipe teks (aturan final dokumen desain Bagian 5):
  * NFKC → kutip lengkung jadi lurus → semua whitespace berturut-turut jadi satu
  * spasi → trim → huruf kecil (id-ID). TIDAK menghapus tanda baca lain, aksen,
@@ -24,13 +34,9 @@ const KUTIP_TUNGGAL = /[‘’‚‛′]/g;
  * menambah jawaban alternatif bila perlu.
  */
 export function normalisasiTeks(value: string): string {
-  return value
-    .normalize("NFKC")
-    .replace(KUTIP_GANDA, '"')
-    .replace(KUTIP_TUNGGAL, "'")
-    .replace(/\s+/gu, " ")
-    .trim()
-    .toLocaleLowerCase("id-ID");
+  return rapikanSpasi(
+    value.normalize("NFKC").replace(KUTIP_GANDA, '"').replace(KUTIP_TUNGGAL, "'"),
+  ).toLocaleLowerCase("id-ID");
 }
 
 /**

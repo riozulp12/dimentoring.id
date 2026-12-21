@@ -15,7 +15,7 @@
  * length() Postgres di CHECK db/add_studio_soal.sql.
  */
 import { parseAngka, samaPecahan, isNonNegatif, type Pecahan } from "./angka";
-import { cekPembatasRumus, normalisasiTeks, panjangKarakter, panjangTrim } from "./teks";
+import { cekPembatasRumus, normalisasiTeks, panjangKarakter, panjangTrim, rapikanSpasi } from "./teks";
 import { BATAS_GAMBAR, POLA_KODE_GAMBAR, isMediaId, penandaGambar } from "./gambar";
 import {
   BATAS,
@@ -229,7 +229,7 @@ function validasiPilihanGanda(e: Pengumpul, konten: Record<string, unknown>, kun
         maks: BATAS.opsiTeksMaks,
       });
       if (teks && panjangTrim(teks) > 0) {
-        const kunciTeks = normalisasiTeks(teks);
+        const kunciTeks = rapikanSpasi(teks);
         const sebelumnya = terlihat.get(kunciTeks);
         if (sebelumnya !== undefined) {
           e.lengkap(`${field}.teks`, `Pilihan ${LABEL_OPSI[i]} sama dengan pilihan ${LABEL_OPSI[sebelumnya]}.`);
