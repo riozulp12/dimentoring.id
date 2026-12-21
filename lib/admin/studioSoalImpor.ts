@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { olahDocx, type GambarSiap, type HasilOlahDocx } from "@/lib/admin/docxIsi";
 import { berawalanZip } from "@/lib/admin/docxZip";
+import { saringKembar, sidikBerkas, type CiriGambar, type SoalBank } from "@/lib/admin/soalKembar";
 import { BUCKET_MEDIA, BUCKET_STAGING, hapusBerkas, unggahGambar, type BarisMedia } from "@/lib/admin/mediaSoal";
 import { mediaDariKonten } from "@/lib/shared/studio-soal/gambar";
 import {
@@ -22,7 +23,8 @@ import { BATAS_BYTE_DOCX } from "@/lib/shared/studio-soal/imporDocx";
  */
 
 export const BATAS_BYTE_CSV = 2 * 1024 * 1024;
-const BATAS_REDAKSI_BANK = 20000;
+/** Sama dengan max-rows PostgREST: bank dibaca per halaman supaya tidak terpotong diam-diam. */
+const UKURAN_HALAMAN = 1000;
 const MAKS_PESAN = 500;
 const POLA_NAMA_STAGING = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.docx$/;
 
@@ -57,17 +59,110 @@ type MasukanBerkas = Pick<
   "soalCsv" | "bacaanCsv" | "soalBaris" | "bacaanBaris" | "bacaanBlok" | "soalGambar" | "galatTambahan"
 >;
 
-/** Susun ulang dari berkas yang diunggah memakai data referensi terbaru dari database. */
-export async function susunImporDariDb(masukan: Partial<MasukanBerkas>): Promise<{ ok: true; hasil: HasilImpor } | { ok: false }> {
-  const [subtesRes, topikRes, bankRes] = await Promise.all([
+async function semuaBaris<T>(tabel: string, kolom: string, saring?: { kolom: string; bukan: string }): Promise<T[]> {
+  const hasil: T[] = [];
+  for (let dari = 0; ; dari += UKURAN_HALAMAN) {
+    let q = supabaseServer.from(tabel).select(kolom);
+    if (saring) q = q.neq(saring.kolom, saring.bukan);
+    const { data, error } = await q.order("id").range(dari, dari + UKURAN_HALAMAN - 1);
+    if (error) throw new Error(`${tabel}: ${error.message}`);
+    hasil.push(...((data ?? []) as T[]));
+    if ((data ?? []).length < UKURAN_HALAMAN) return hasil;
+  }
+}
+
+type GambarLama = { id: string; mime: string; ukuran_byte: number; lebar: number; tinggi: number };
+
+/** Soal di bank (semua penulis, semua status kecuali diarsipkan) beserta bacaan dan ciri gambarnya. */
+async function muatBank() {
+  const [soal, bacaan, media] = await Promise.all([
+    semuaBaris<Omit<SoalBank, "bacaan"> & { stimulus_id: string | null }>(
+      "soal_bank",
+      "id, tipe, redaksi, konten, stimulus_id, status, penulis_id",
+      { kolom: "status", bukan: "diarsipkan" },
+    ),
+    semuaBaris<{ id: string; konten: unknown }>("soal_stimulus", "id, konten"),
+    semuaBaris<GambarLama>("soal_media", "id, mime, ukuran_byte, lebar, tinggi"),
+  ]);
+  const petaBacaan = new Map(bacaan.map((b) => [b.id, b.konten]));
+  const bank: SoalBank[] = soal.map((s) => ({ ...s, bacaan: s.stimulus_id ? (petaBacaan.get(s.stimulus_id) ?? null) : null }));
+  const penulis = [...new Set(bank.map((s) => s.penulis_id))];
+  const nama = await supabaseServer.from("users").select("id, nama").in("id", penulis);
+  if (nama.error) throw new Error(`users: ${nama.error.message}`);
+  return { bank, media, namaPenulis: new Map((nama.data ?? []).map((u) => [u.id as string, u.nama as string])) };
+}
+
+const ciriBerkas = (g: { mime: string; lebar: number; tinggi: number }, byte: number) => `${g.mime} ${byte} ${g.lebar}x${g.tinggi}`;
+
+const waktuWib = (iso: string) => {
+  const format = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", ...o }).format(new Date(iso));
+  return `${format({ day: "numeric", month: "long", year: "numeric" })} pukul ${format({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} WIB`;
+};
+
+const berkasSudahDiimpor = (dibuatPada: string, nama: string | null | undefined) =>
+  NextResponse.json(
+    { success: false, error: `Berkas ini sudah pernah diimpor pada ${waktuWib(dibuatPada)} oleh ${nama || "Admin lain"}.` },
+    { status: 409 },
+  );
+
+/** Yang dibawa dari pemeriksaan ke penyimpanan: hash berkas + jumlah batch saat bank dibaca (penjaga balapan). */
+export interface TandaImpor {
+  sidikBerkas: string;
+  jumlahBatch: number;
+}
+
+/**
+ * Susun ulang dari berkas yang diunggah memakai data referensi terbaru dari database, tolak berkas yang
+ * sudah pernah diimpor, dan buang butir kembar. Dipakai pratinjau DAN simpan.
+ */
+export async function susunImporDariDb(
+  masukan: Partial<MasukanBerkas>,
+  sidik: string,
+  gambar: GambarSiap[] = [],
+): Promise<{ ok: true; hasil: HasilImpor; tanda: TandaImpor } | { ok: false; respons: NextResponse }> {
+  const gagal = (sebab: unknown) => {
+    console.error("[admin/studio-soal/impor] gagal memuat referensi:", sebab);
+    return { ok: false as const, respons: gagalReferensi() };
+  };
+
+  // Berkas kembar hanya bila batch lamanya masih punya soal yang tidak diarsipkan (yang dibuang sudah terhapus).
+  const sama = await supabaseServer
+    .from("soal_impor_batch")
+    .select("id, admin_id, dibuat_pada")
+    .eq("sidik_berkas", sidik)
+    .order("dibuat_pada", { ascending: false });
+  if (sama.error) return gagal(sama.error);
+  if (sama.data?.length) {
+    const hidup = await supabaseServer
+      .from("soal_bank")
+      .select("impor_batch_id")
+      .in("impor_batch_id", sama.data.map((b) => b.id))
+      .neq("status", "diarsipkan")
+      .limit(1);
+    if (hidup.error) return gagal(hidup.error);
+    const batchHidup = sama.data.find((b) => b.id === hidup.data?.[0]?.impor_batch_id);
+    if (batchHidup) {
+      const u = await supabaseServer.from("users").select("nama").eq("id", batchHidup.admin_id).maybeSingle();
+      return { ok: false, respons: berkasSudahDiimpor(batchHidup.dibuat_pada as string, u.data?.nama as string | undefined) };
+    }
+  }
+
+  // Dihitung SEBELUM bank dibaca: batch yang masuk sesudahnya membuat database menolak simpan.
+  const batch = await supabaseServer.from("soal_impor_batch").select("id", { count: "exact", head: true });
+  if (batch.error) return gagal(batch.error);
+
+  const [subtesRes, topikRes] = await Promise.all([
     supabaseServer.from("subtes").select("id, nama, kategori"),
     supabaseServer.from("soal_topik").select("id, subtes_id, nama"),
-    supabaseServer.from("soal_bank").select("redaksi").neq("status", "diarsipkan").limit(BATAS_REDAKSI_BANK),
   ]);
-  if (subtesRes.error || topikRes.error || bankRes.error) {
-    console.error("[admin/studio-soal/impor] gagal memuat referensi:", subtesRes.error ?? topikRes.error ?? bankRes.error);
-    return { ok: false };
+  if (subtesRes.error || topikRes.error) return gagal(subtesRes.error ?? topikRes.error);
+  let isiBank: Awaited<ReturnType<typeof muatBank>>;
+  try {
+    isiBank = await muatBank();
+  } catch (e) {
+    return gagal(e);
   }
+
   const hasil = susunImpor({
     soalCsv: masukan.soalCsv ?? "",
     bacaanCsv: masukan.bacaanCsv,
@@ -78,9 +173,18 @@ export async function susunImporDariDb(masukan: Partial<MasukanBerkas>): Promise
     galatTambahan: masukan.galatTambahan,
     subtes: (subtesRes.data ?? []) as SubtesImpor[],
     topik: (topikRes.data ?? []) as TopikImpor[],
-    redaksiAda: (bankRes.data ?? []).map((r) => String((r as { redaksi: unknown }).redaksi ?? "")),
+    redaksiAda: isiBank.bank.map((s) => s.redaksi),
   });
-  return { ok: true, hasil };
+  const peta = new Map([
+    ...isiBank.media.map((m) => [m.id, ciriBerkas(m, m.ukuran_byte)] as const),
+    ...gambar.map((g) => [g.media_id, ciriBerkas(g, g.data.length)] as const),
+  ]);
+  const ciri: CiriGambar = (id) => peta.get(id);
+  return {
+    ok: true,
+    hasil: saringKembar(hasil, isiBank.bank, { ciri, namaPenulis: isiBank.namaPenulis }),
+    tanda: { sidikBerkas: sidik, jumlahBatch: batch.count ?? 0 },
+  };
 }
 
 export const gagalReferensi = () =>
@@ -105,13 +209,13 @@ export function responsPratinjau(hasil: HasilImpor) {
 }
 
 /**
- * Simpan hasil susunImpor sebagai DRAF lewat RPC studio_soal_impor_admin (satu
- * transaksi). Gambar yang dipakai soal/bacaan yang disimpan diunggah ke Storage
+ * Simpan hasil susunImpor sebagai DRAF lewat RPC studio_soal_impor_unik (satu
+ * transaksi berkunci, db/impor_tolak_kembar.sql). Gambar yang dipakai soal/bacaan yang disimpan diunggah ke Storage
  * dulu; bila RPC gagal, unggahannya dihapus lagi (best-effort).
  */
 export async function simpanBatch(
   adminId: string,
-  hasil: HasilImpor,
+  { hasil, tanda }: { hasil: HasilImpor; tanda: TandaImpor },
   namaBerkas: string,
   lewatiGalat: boolean,
   gambar: GambarSiap[] = [],
@@ -129,10 +233,12 @@ export async function simpanBatch(
     media = unggahan;
   }
 
-  const { data, error } = await supabaseServer.rpc("studio_soal_impor_admin", {
+  const { data, error } = await supabaseServer.rpc("studio_soal_impor_unik", {
     p_admin_id: adminId,
     p_batch: {
       nama_berkas: namaBerkas,
+      sidik_berkas: tanda.sidikBerkas,
+      jumlah_batch_dilihat: tanda.jumlahBatch,
       jumlah_baris: hasil.ringkasan.jumlahBaris,
       jumlah_gagal: hasil.ringkasan.jumlahGalat,
       stimulus: hasil.stimulus,
@@ -143,11 +249,18 @@ export async function simpanBatch(
   const tersimpan = !error && (data as { status?: unknown } | null)?.status === "disimpan";
   if (!tersimpan) await hapusBerkas(BUCKET_MEDIA, media.map((m) => m.path));
   if (error) {
-    console.error("[admin/studio-soal/impor/simpan] studio_soal_impor_admin failed:", error);
+    console.error("[admin/studio-soal/impor/simpan] studio_soal_impor_unik failed:", error);
     return NextResponse.json({ success: false, error: "Soal belum tersimpan. Coba lagi sebentar lagi." }, { status: 500 });
   }
 
-  const r = (data ?? {}) as { status?: unknown; batch_id?: unknown; jumlah_soal?: unknown; jumlah_stimulus?: unknown };
+  const r = (data ?? {}) as {
+    status?: unknown;
+    batch_id?: unknown;
+    jumlah_soal?: unknown;
+    jumlah_stimulus?: unknown;
+    dibuat_pada?: string;
+    nama?: string;
+  };
   switch (r.status) {
     case "disimpan":
       return NextResponse.json({
@@ -159,7 +272,15 @@ export async function simpanBatch(
         jumlahBacaanDilewati: hasil.ringkasan.jumlahBacaanDilewati,
         jumlahGambar: media.length,
         namaBerkas,
+        kembar: hasil.kembar ?? [],
       });
+    case "berkas_sudah":
+      return berkasSudahDiimpor(String(r.dibuat_pada), r.nama);
+    case "bank_berubah":
+      return NextResponse.json(
+        { success: false, error: "Ada impor lain yang baru saja tersimpan. Coba simpan lagi supaya soal kembar diperiksa ulang." },
+        { status: 409 },
+      );
     case "bukan_admin":
       return NextResponse.json({ success: false, error: "Cuma Admin yang bisa mengunggah soal." }, { status: 403 });
     case "terlalu_banyak":
@@ -186,6 +307,8 @@ export interface MasukanDocx {
   lewatiGalat: boolean;
   masukan: Extract<HasilOlahDocx, { ok: true }>["masukan"];
   gambar: GambarSiap[];
+  /** SHA-256 byte berkas Word. */
+  sidikBerkas: string;
 }
 
 /** Berkas staging hanya milik admin pembuatnya: "<adminId>/<uuid>.docx". */
@@ -238,6 +361,7 @@ export async function siapkanMasukanDocx(
       lewatiGalat: b.lewatiGalat === true,
       masukan: olah.masukan,
       gambar: olah.media,
+      sidikBerkas: sidikBerkas(buffer),
     },
   };
 }

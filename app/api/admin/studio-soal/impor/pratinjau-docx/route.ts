@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, requireAdminAktif } from "@/lib/admin/enrollmentManual";
-import { gagalReferensi, responsPratinjau, siapkanMasukanDocx, susunImporDariDb } from "@/lib/admin/studioSoalImpor";
+import { responsPratinjau, siapkanMasukanDocx, susunImporDariDb } from "@/lib/admin/studioSoalImpor";
 
 export const runtime = "nodejs";
 // Unduh Word dari Storage + unggah sampai 60 gambar bisa melebihi batas waktu bawaan fungsi.
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   const docx = await siapkanMasukanDocx(request, auth.adminId);
   if (!docx.ok) return docx.respons;
 
-  const susun = await susunImporDariDb(docx.data.masukan);
-  if (!susun.ok) return gagalReferensi();
+  const susun = await susunImporDariDb(docx.data.masukan, docx.data.sidikBerkas, docx.data.gambar);
+  if (!susun.ok) return susun.respons;
   return responsPratinjau(susun.hasil);
 }

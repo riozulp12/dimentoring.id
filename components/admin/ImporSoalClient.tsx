@@ -38,6 +38,7 @@ interface Pratinjau {
     jumlahBacaan: number;
     jumlahBacaanDilewati: number;
     jumlahGambar?: number;
+    jumlahKembar?: number;
   };
   gambarBacaan?: { baris: number; kode: string; jumlah: number }[];
   pratinjau: BarisPratinjau[];
@@ -55,6 +56,7 @@ interface HasilSimpan {
   jumlahDilewati: number;
   jumlahBacaanDilewati: number;
   namaBerkas: string;
+  kembar?: string[];
 }
 interface HasilTerbit {
   diterbitkan: number;
@@ -102,11 +104,12 @@ function letak(format: Format, berkas: "soal" | "bacaan", baris: number): string
   return `${berkas === "bacaan" ? "bacaan.csv" : "soal.csv"} baris ${baris}`;
 }
 
-const LABEL_STATUS: Record<StatusBaris, string> = { ok: "OK", peringatan: "Peringatan", galat: "Galat" };
+const LABEL_STATUS: Record<StatusBaris, string> = { ok: "OK", peringatan: "Peringatan", galat: "Galat", kembar: "Kembar, dilewati" };
 const WARNA_STATUS: Record<StatusBaris, string> = {
   ok: "bg-success-soft text-success",
   peringatan: "bg-chip text-black",
   galat: "bg-danger-soft text-danger",
+  kembar: "bg-chip text-black",
 };
 
 const MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -244,7 +247,7 @@ export default function ImporSoalClient() {
   const fmt: Format = format ?? "docx";
   const baris = useMemo(() => {
     if (!pratinjau) return [];
-    return pratinjau.pratinjau.filter((b) => saring === "semua" || (saring === "galat" ? b.status === "galat" : b.status === "peringatan"));
+    return pratinjau.pratinjau.filter((b) => saring === "semua" || (saring === "galat" ? b.status === "galat" : b.status === "peringatan" || b.status === "kembar"));
   }, [pratinjau, saring]);
   const pesanPerBaris = useMemo(() => {
     const peta = new Map<number, GalatImpor[]>();
@@ -435,6 +438,7 @@ export default function ImporSoalClient() {
             <span className={`${CHIP} !bg-success-soft !text-success`}>{pratinjau.ringkasan.jumlahOk} lolos</span>
             <span className={`${CHIP} !bg-danger-soft !text-danger`}>{pratinjau.ringkasan.jumlahGalat} galat</span>
             <span className={CHIP}>{pratinjau.ringkasan.jumlahPeringatan} peringatan</span>
+            {pratinjau.ringkasan.jumlahKembar ? <span className={CHIP}>{pratinjau.ringkasan.jumlahKembar} kembar dilewati</span> : null}
             <span className={CHIP}>{pratinjau.ringkasan.jumlahBacaan} bacaan</span>
             {pratinjau.ringkasan.jumlahGambar ? <span className={CHIP}>{pratinjau.ringkasan.jumlahGambar} gambar</span> : null}
             {pratinjau.gambarBacaan?.map((b) => (
@@ -553,6 +557,13 @@ export default function ImporSoalClient() {
             {tersimpan.jumlahBacaanDilewati > 0 ? ` (${tersimpan.jumlahBacaanDilewati} bacaan tanpa soal lolos tidak disimpan)` : ""}. Draf belum
             terlihat siswa.
           </p>
+          {tersimpan.kembar && tersimpan.kembar.length > 0 ? (
+            <ul className="flex flex-col gap-1 rounded-[12px] bg-surface-muted p-3 text-sm text-black">
+              {tersimpan.kembar.map((k) => (
+                <li key={k}>{k}</li>
+              ))}
+            </ul>
+          ) : null}
           {terbit && terbit.dilewati.length > 0 ? (
             <ul className="flex flex-col gap-1 rounded-[12px] bg-danger-soft p-3 text-sm text-danger">
               {terbit.dilewati.map((d) => (

@@ -112,9 +112,11 @@ export interface SoalSiap {
   tingkat_kesulitan: string;
   level_kognitif: number | null;
   estimasi_waktu_detik: number | null;
+  /** Sidik soal untuk cegah kembar; diisi server (lib/admin/soalKembar.ts). */
+  sidik?: string;
 }
 
-export type StatusBaris = "ok" | "peringatan" | "galat";
+export type StatusBaris = "ok" | "peringatan" | "galat" | "kembar";
 export interface BarisPratinjau {
   baris: number;
   subtes: string;
@@ -145,7 +147,11 @@ export interface HasilImpor {
     jumlahBacaanDilewati: number;
     /** Gambar di seluruh berkas (soal + bacaan). */
     jumlahGambar: number;
+    /** Butir yang dilewati karena kembar. */
+    jumlahKembar?: number;
   };
+  /** Penjelasan per butir yang dilewati karena kembar. */
+  kembar?: string[];
   /** Bacaan yang memuat gambar (jalur DOCX). */
   gambarBacaan: { baris: number; kode: string; jumlah: number }[];
 }
@@ -690,6 +696,10 @@ export function susunImpor(masukan: MasukanImpor): HasilImpor {
 export function bisaSimpan(h: HasilImpor, lewatiGalat = false): { ok: true } | { ok: false; alasan: string } {
   if (h.galat.some((g) => g.baris === 0 || (g.baris === 1 && g.kolom !== ""))) {
     return { ok: false, alasan: "Ada masalah di tingkat berkas (judul kolom atau jumlah baris). Perbaiki dulu berkasnya." };
+  }
+  if (h.soal.length === 0 && h.kembar?.length) {
+    const sisa = h.kembar.length > 3 ? ` dan ${h.kembar.length - 3} lainnya.` : "";
+    return { ok: false, alasan: `Semua soal yang lolos di berkas ini sudah ada, jadi tidak ada yang disimpan. ${h.kembar.slice(0, 3).join(" ")}${sisa}` };
   }
   if (h.soal.length === 0) return { ok: false, alasan: "Tidak ada soal yang lolos untuk disimpan." };
   if (h.galat.length > 0 && !lewatiGalat) {
