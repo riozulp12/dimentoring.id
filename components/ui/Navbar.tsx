@@ -83,7 +83,7 @@ function NavLink({
       onClick={onNavigate}
       data-active={isActive}
       style={{ "--nav-active-color": activeColor } as CSSProperties}
-      className="group flex flex-col items-center gap-1 text-base leading-[1.5] tracking-[-0.36px] text-[#7E7C7C] transition-colors duration-150 data-[active=true]:text-[color:var(--nav-active-color)]"
+      className="group flex flex-col items-center gap-1 whitespace-nowrap text-base leading-[1.5] tracking-[-0.36px] text-[#7E7C7C] transition-colors duration-150 data-[active=true]:text-[color:var(--nav-active-color)]"
     >
       <span className="font-normal group-data-[active=true]:font-semibold">{label}</span>
       <Image
@@ -122,7 +122,7 @@ function ProgramDropdown({ isActive, onNavigate }: { isActive: boolean; onNaviga
           aria-expanded={open}
           data-active={isActive}
           style={{ "--nav-active-color": "#081EEA" } as CSSProperties}
-          className="group flex flex-col items-center gap-1 text-base leading-[1.5] tracking-[-0.36px] text-[#7E7C7C] transition-colors duration-150 data-[active=true]:text-[color:var(--nav-active-color)]"
+          className="group flex flex-col items-center gap-1 whitespace-nowrap text-base leading-[1.5] tracking-[-0.36px] text-[#7E7C7C] transition-colors duration-150 data-[active=true]:text-[color:var(--nav-active-color)]"
         >
           <span className="flex items-center gap-1.5 font-normal group-data-[active=true]:font-semibold">
             Program
@@ -270,7 +270,7 @@ export default function Navbar({
       >
         <div
           ref={barRef}
-          className="flex w-full flex-nowrap items-center justify-between gap-x-2 gap-y-3 px-4 py-3 min-[360px]:gap-x-4 min-[360px]:px-5 min-[360px]:py-4 sm:px-8 md:px-12 lg:gap-4 lg:px-20 lg:py-5 min-[1440px]:gap-16 min-[1440px]:py-8"
+          className="flex w-full flex-nowrap items-center justify-between gap-x-2 gap-y-3 px-4 py-3 min-[360px]:gap-x-4 min-[360px]:px-5 min-[360px]:py-4 sm:px-8 md:px-12 lg:gap-4 lg:px-20 lg:py-5 xl:gap-8 xl:px-8 nav-lega:gap-12 nav-lega:px-10 min-[1440px]:py-8 2xl:gap-12 2xl:px-20"
         >
           <Link href="/" aria-label="Ke landing page" className="flex shrink-0 items-center">
             {/* Lebar < 340px: cuma mark "d" (varian icon) supaya bilah atas muat;
@@ -284,7 +284,7 @@ export default function Navbar({
             <Logo variant="primary" mark="icon" className="hidden h-7 w-auto max-[339px]:block" />
           </Link>
 
-          <div className="hidden items-center gap-4 lg:flex min-[1440px]:gap-16">
+          <div className="hidden shrink-0 items-center xl:flex xl:gap-6 nav-lega:gap-8 2xl:gap-10">
             <NavLink label={homeItem.label} href={homeItem.href} isActive={effectiveActiveItem === homeItem.key} />
             <ProgramDropdown isActive={effectiveActiveItem === "program"} />
             <NavLink label={cekPeluangItem.label} href={cekPeluangItem.href} isActive={effectiveActiveItem === cekPeluangItem.key} />
@@ -305,7 +305,7 @@ export default function Navbar({
           {/* Aksi akun: SATU kelompok di kanan bilah atas di semua breakpoint
               (mobile: [aksi][hamburger]; desktop: hanya aksi). AccountMenu
               dirender sekali saja (tidak ada duplikat fetch notifikasi). */}
-          <div className="flex min-w-0 items-center gap-1 sm:gap-2 lg:gap-3 min-[1440px]:gap-8">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2 lg:gap-3 xl:shrink-0 xl:gap-4">
             {isLoggedIn ? (
               // Interaksi di lonceng/avatar menutup menu hamburger (dan sebaliknya:
               // klik hamburger = mousedown di luar AccountMenu → Dropdown menutup panelnya).
@@ -324,7 +324,7 @@ export default function Navbar({
               <>
                 {/* Mobile: SATU tombol Daftar (terisi). Login pindah ke paling atas
                     menu hamburger supaya bilah atas lebih lega. */}
-                <div className="flex items-center lg:hidden">
+                <div className="flex items-center xl:hidden">
                   <Button
                     variant="primary"
                     size="sm"
@@ -335,11 +335,11 @@ export default function Navbar({
                   </Button>
                 </div>
                 {/* Desktop: tidak berubah (Login primary, Daftar secondary). */}
-                <div className="hidden lg:flex lg:items-center lg:gap-3 min-[1440px]:gap-8">
-                  <Button variant="primary" size="md" onClick={handleLoginClick}>
+                <div className="hidden xl:flex xl:items-center xl:gap-4">
+                  <Button variant="primary" size="md" onClick={handleLoginClick} className="whitespace-nowrap">
                     Login
                   </Button>
-                  <Button variant="secondary" size="md" onClick={handleRegisterClick}>
+                  <Button variant="secondary" size="md" onClick={handleRegisterClick} className="whitespace-nowrap">
                     Daftar
                   </Button>
                 </div>
@@ -352,7 +352,7 @@ export default function Navbar({
               aria-label={isMenuOpen ? "Tutup menu" : "Buka menu"}
               aria-expanded={isMenuOpen}
               aria-controls="navbar-mobile-menu"
-              className="flex size-10 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#081EEA] lg:hidden"
+              className="flex size-10 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#081EEA] xl:hidden"
             >
               <MenuIcon open={isMenuOpen} />
             </button>
@@ -362,7 +362,7 @@ export default function Navbar({
         {isMenuOpen ? (
           <div
             id="navbar-mobile-menu"
-            className="flex w-full flex-col items-center gap-6 border-t border-[#E3E3E3] px-5 pt-5 pb-5 sm:px-8 md:px-12 lg:hidden"
+            className="flex w-full flex-col items-center gap-6 border-t border-[#E3E3E3] px-5 pt-5 pb-5 sm:px-8 md:px-12 xl:hidden"
           >
             {/* Sebelum login: Login (outline) paling atas di menu, dengan teks
                 kecil "Sudah punya akun?" di atasnya. */}
