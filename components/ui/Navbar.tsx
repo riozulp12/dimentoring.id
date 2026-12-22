@@ -270,7 +270,7 @@ export default function Navbar({
       >
         <div
           ref={barRef}
-          className="flex w-full flex-nowrap items-center justify-between gap-x-2 gap-y-3 px-4 py-3 min-[360px]:gap-x-4 min-[360px]:px-5 min-[360px]:py-4 sm:px-8 md:px-12 lg:gap-4 lg:px-20 lg:py-5 xl:gap-6 min-[1440px]:gap-10 min-[1440px]:py-8 2xl:gap-12"
+          className="flex w-full flex-nowrap items-center justify-between gap-x-2 gap-y-3 px-4 py-3 min-[360px]:gap-x-4 min-[360px]:px-5 min-[360px]:py-4 sm:px-8 md:px-12 lg:gap-4 lg:px-20 lg:py-5 xl:gap-8 min-[1440px]:py-8 2xl:gap-12"
         >
           <Link href="/" aria-label="Ke landing page" className="flex shrink-0 items-center">
             {/* Lebar < 340px: cuma mark "d" (varian icon) supaya bilah atas muat;
@@ -284,7 +284,7 @@ export default function Navbar({
             <Logo variant="primary" mark="icon" className="hidden h-7 w-auto max-[339px]:block" />
           </Link>
 
-          <div className="hidden shrink-0 items-center xl:flex xl:gap-6 min-[1440px]:gap-8 2xl:gap-10">
+          <div className="hidden shrink-0 items-center xl:flex xl:gap-6 2xl:gap-10">
             <NavLink label={homeItem.label} href={homeItem.href} isActive={effectiveActiveItem === homeItem.key} />
             <ProgramDropdown isActive={effectiveActiveItem === "program"} />
             <NavLink label={cekPeluangItem.label} href={cekPeluangItem.href} isActive={effectiveActiveItem === cekPeluangItem.key} />
@@ -335,7 +335,7 @@ export default function Navbar({
                   </Button>
                 </div>
                 {/* Desktop: tidak berubah (Login primary, Daftar secondary). */}
-                <div className="hidden xl:flex xl:items-center xl:gap-3 min-[1440px]:gap-4">
+                <div className="hidden xl:flex xl:items-center xl:gap-4">
                   <Button variant="primary" size="md" onClick={handleLoginClick} className="whitespace-nowrap">
                     Login
                   </Button>
