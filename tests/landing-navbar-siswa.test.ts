@@ -80,8 +80,8 @@ describe("Navbar mobile: aksi di bilah atas", () => {
     assert.doesNotMatch(menuHamburger, /handleRegisterClick|Daftar/);
   });
 
-  it("desktop tidak berubah: Login primary + Daftar secondary tetap di blok lg", () => {
-    assert.match(bilahAtas, /hidden lg:flex[\s\S]*?variant="primary" size="md" onClick=\{handleLoginClick\}[\s\S]*?variant="secondary" size="md" onClick=\{handleRegisterClick\}/);
+  it("desktop tidak berubah: Login primary + Daftar secondary tetap di blok xl", () => {
+    assert.match(bilahAtas, /hidden xl:flex[\s\S]*?variant="primary" size="md" onClick=\{handleLoginClick\}[\s\S]*?variant="secondary" size="md" onClick=\{handleRegisterClick\}/);
   });
 });
 
