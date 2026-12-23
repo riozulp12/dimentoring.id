@@ -1,7 +1,7 @@
 # Kebijakan Privasi dimentoring.id
 
-Berlaku sejak: 23 Oktober 2026
-Versi: v1
+Berlaku sejak: 23 Desember 2026
+Versi: v2
 
 Kebijakan ini menjelaskan data apa yang kami kumpulkan di dimentoring.id, untuk apa, dan hak kamu atas data itu. Kami menyusunnya mengacu pada Undang-Undang Pelindungan Data Pribadi (UU No. 27 Tahun 2022).
 
@@ -16,7 +16,10 @@ Layanan di dimentoring.id dikelola oleh tim pengelola dimentoring.id, beralamat 
 - **Nomor WhatsApp dari formulir hasil Assessment:** hanya kalau kamu mengisinya sendiri dan mencentang persetujuan.
 - **Kegiatan belajar:** pendaftaran kelas, presensi sesi, dan hasil try out.
 - **Pembayaran:** diproses oleh penyedia layanan pembayaran pihak ketiga. Kami tidak menyimpan nomor kartu atau rekening kamu.
-- **Data teknis:** cookie sesi login, cookie percobaan Assessment tanpa login, dan cookie atribusi iklan (sumber/kampanye tautan yang kamu klik). Cookie ini tidak berisi nama atau kontak.
+- **Login dan percobaan:** Cookie sesi login, cookie percobaan Assessment atau latihan tanpa login, dan cookie pengingat halaman yang mau kamu buka setelah login.
+- **Iklan:** Kalau kamu datang dari tautan iklan atau kampanye, cookie atribusi iklan mencatat penanda sumber dan kampanye (UTM), kode klik iklan, halaman pertama yang dibuka, dan waktunya. Penanda ini juga bisa tersimpan bersama akun, hasil Assessment, atau nomor WhatsApp yang kamu kirim.
+- **Referral:** Kalau kamu membuka tautan ajakan teman atau mentor, cookie tautan referral mengingat kode ajakannya supaya tercatat saat kamu mendaftar. Jumlah klik tautan itu juga kami hitung.
+- **Anti-curang:** Saat kamu mendaftar atau login, kami menyimpan penanda perangkat dan jaringan, yaitu sidik (kode hasil pengacakan) dari kode acak di perangkatmu dan dari alamat IP-mu. Alamat IP asli dan jenis browser tidak kami simpan di catatan ini.
 
 ## 3. Untuk apa kami memakainya
 
@@ -24,6 +27,7 @@ Layanan di dimentoring.id dikelola oleh tim pengelola dimentoring.id, beralamat 
 - Menghitung dan menampilkan hasil Assessment dan rekomendasi belajar.
 - Menghubungi kamu lewat WhatsApp **hanya** jika kamu menyetujuinya, untuk membahas hasil Assessment dan informasi layanan kami.
 - Memahami iklan atau tautan mana yang membawa pengunjung, supaya kami bisa memperbaiki layanan.
+- Mencegah kecurangan poin referral, misalnya satu orang membuat banyak akun untuk mengajak dirinya sendiri. Kalau perangkatnya sama dengan pengajak, ajakan tidak dihitung. Kalau jaringan internetnya sama, ajakan bisa kami periksa dulu.
 - Menjaga keamanan dan mencegah penyalahgunaan.
 
 Kami tidak menjual data pribadi kamu.
@@ -40,21 +44,36 @@ Banyak pengguna kami adalah pelajar SMA. Kalau usiamu di bawah 18 tahun, minta i
 
 - **Penyedia layanan teknis pihak ketiga:** penyimpanan data dan hosting, pembayaran, layanan masuk dengan akun pihak ketiga, dan layanan kecerdasan buatan untuk membuat catatan hasil Assessment. Data yang dikirim ke layanan kecerdasan buatan tidak memuat nama atau kontak kamu.
 - **Mentor:** hanya melihat data siswa yang mereka bimbing, sebatas yang diperlukan untuk kelas.
+- **Admin:** Catatan anti-curang referral dan daftar nomor WhatsApp dari formulir dibuka lewat akses admin.
+- **Meta:** Kalau kamu membuka halaman publik, Meta (lewat Meta Pixel) menerima alamat halaman itu dan data teknis seperti alamat IP serta jenis browser.
 - **Pihak lain:** hanya bila diwajibkan hukum.
 
 Penyedia layanan teknis dapat berubah dari waktu ke waktu. Kami hanya memilih penyedia yang menerapkan pengamanan data yang wajar.
 
 ## 7. Cookie
 
-Kami memakai cookie untuk login, membatasi percobaan Assessment tanpa login, dan mencatat sumber kunjungan. Cookie atribusi disimpan paling lama 30 hari. Kamu bisa menghapus cookie lewat pengaturan browser. Untuk mencegah akun ganda pada program referral, kami menyimpan kode acak dari perangkatmu dan sidik IP yang tidak bisa dibaca balik menjadi alamat aslinya. <!-- PERLU PERSETUJUAN RIO: kalimat "kode acak dari perangkatmu dan sidik IP" -->
+Cookie adalah catatan kecil yang disimpan browser. Lama simpannya paling lama:
+
+- Cookie atribusi iklan: 30 hari.
+- Cookie tautan referral: 7 hari, dan dihapus setelah akunmu dibuat.
+- Cookie penanda perangkat (anti-curang): 1 tahun.
+- Cookie percobaan Assessment tanpa login: 180 hari. Cookie latihan tanpa login: 90 hari.
+
+Kami memakai Meta Pixel untuk mengukur hasil iklan. Yang kami kirim: kunjungan halaman (PageView), dan peristiwa Lead saat kamu menekan tombol daftar atau klaim di halaman Beasiswa & Event, beserta kategori umumnya. Kode kami tidak mengirim peristiwa ini untuk halaman akun, dashboard, dan pembayaran, dan tidak mengirim nama, email, atau nomor teleponmu ke Pixel.
+
+Saat ini situs belum menyediakan tombol untuk menolak cookie yang tidak wajib atau Meta Pixel, jadi keduanya aktif begitu halaman dibuka. Kamu bisa menghapus atau memblokir cookie lewat pengaturan browser.
 
 ## 8. Penyimpanan dan keamanan
 
 Data disimpan di server penyedia layanan kami dengan akses terbatas. Nomor WhatsApp dari formulir kami simpan paling lama 12 bulan sejak kontak terakhir, kecuali kamu mendaftar sebagai pengguna. Setelah itu kami hapus atau anonimkan.
 
+Sidik perangkat dan IP untuk anti-curang serta catatan referral disimpan selama akunmu ada. Belum ada jadwal hapus otomatis untuk catatan ini.
+
 ## 9. Hak kamu
 
 Kamu berhak meminta akses, memperbaiki, menghapus data, dan menarik persetujuan kapan saja. Kirim permintaan ke info.dimentoring@gmail.com. Kami berusaha menanggapi dalam 30 hari kerja.
+
+Untuk meminta penghapusan data, kirim email ke info.dimentoring@gmail.com dari alamat email akunmu, atau pakai menu Hapus Akun di halaman Pengaturan. Permintaan hapus akun diproses manual oleh admin, jadi tidak langsung terhapus. Belum punya akun? Sebutkan nomor WhatsApp yang pernah kamu isi.
 
 ## 10. Perubahan kebijakan
 
