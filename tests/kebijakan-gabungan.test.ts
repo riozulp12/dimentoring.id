@@ -109,6 +109,13 @@ describe("halaman /kebijakan", () => {
     }
   });
 
+  it("tidak menjanjikan masa simpan 12 bulan yang tidak dikerjakan kode", () => {
+    for (const teks of [halaman, baca("docs/legal/kebijakan-privasi-v1.md")]) {
+      assert.doesNotMatch(teks, /12 bulan/);
+      assert.ok(teks.includes("Belum ada penghapusan otomatis"));
+    }
+  });
+
   it("bagian Refund: 7 poin, dirender dari lib/shared/kebijakan.ts", () => {
     assert.equal(KEBIJAKAN_REFUND.length, 7);
     KEBIJAKAN_REFUND.forEach((p, i) => assert.ok(p.judul.startsWith(`${i + 1}. `)));

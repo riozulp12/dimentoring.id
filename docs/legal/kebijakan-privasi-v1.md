@@ -59,13 +59,13 @@ Cookie adalah catatan kecil yang disimpan browser. Lama simpannya paling lama:
 - Cookie penanda perangkat (anti-curang): 1 tahun.
 - Cookie percobaan Assessment tanpa login: 180 hari. Cookie latihan tanpa login: 90 hari.
 
-Kami memakai Meta Pixel untuk mengukur hasil iklan. Yang kami kirim: kunjungan halaman (PageView), dan peristiwa Lead saat kamu menekan tombol daftar atau klaim di halaman Beasiswa & Event, beserta kategori umumnya. Kode kami tidak mengirim peristiwa ini untuk halaman akun, dashboard, dan pembayaran, dan tidak mengirim nama, email, atau nomor teleponmu ke Pixel.
+Kami memakai Meta Pixel untuk mengukur hasil iklan. Yang kami kirim hanya kunjungan halaman publik (PageView), dan peristiwa Lead saat kamu menekan tombol daftar atau klaim di halaman Beasiswa & Event, beserta kategori umumnya. Peristiwa otomatis Pixel kami matikan. Halaman login dan pendaftaran, akun, dashboard, kelas, pembayaran, latihan, hasil Assessment, dan tautan referral tidak kami catat lewat Pixel. Kami juga tidak mengirim nama, email, atau nomor teleponmu ke Pixel. Meta Pixel dapat memasang cookie miliknya sendiri di browser.
 
-Saat ini situs belum menyediakan tombol untuk menolak cookie yang tidak wajib atau Meta Pixel, jadi keduanya aktif begitu halaman dibuka. Kamu bisa menghapus atau memblokir cookie lewat pengaturan browser.
+Saat ini situs belum menyediakan tombol untuk menolak cookie iklan maupun Meta Pixel. Cookie iklan dipasang saat kamu datang lewat tautan iklan, dan Meta Pixel berjalan di halaman publik. Kamu bisa menghapus atau memblokir cookie lewat pengaturan browser.
 
 ## 8. Penyimpanan dan keamanan
 
-Data disimpan di server penyedia layanan kami dengan akses terbatas. Nomor WhatsApp dari formulir kami simpan paling lama 12 bulan sejak kontak terakhir, kecuali kamu mendaftar sebagai pengguna. Setelah itu kami hapus atau anonimkan.
+Data disimpan di server penyedia layanan kami dengan akses terbatas. Nomor WhatsApp dari formulir hasil Assessment kami simpan selama diperlukan untuk tindak lanjut. Belum ada penghapusan otomatis; kamu bisa meminta nomormu dihapus kapan saja lewat email ke info.dimentoring@gmail.com.
 
 Sidik perangkat dan IP untuk anti-curang serta catatan referral disimpan selama akunmu ada. Belum ada jadwal hapus otomatis untuk catatan ini.
 
