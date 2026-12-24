@@ -109,6 +109,13 @@ describe("halaman /kebijakan", () => {
     assert.ok(bagian6.includes("{KALIMAT_AKSES_DATA}"));
   });
 
+  it("kalimat akibat hapus akun sama persis di konstanta, dokumen, dan halaman", () => {
+    const kalimat = "Saat akun dihapus, data pribadi kamu dihapus atau dianonimkan, catatan transaksi dipertahankan tanpa identitas, dan poin yang belum ditukar hangus.";
+    assert.ok(baca("lib/shared/kebijakan.ts").includes(kalimat));
+    assert.ok(baca("docs/legal/kebijakan-privasi-v1.md").includes(kalimat));
+    assert.ok(halaman.includes("{KALIMAT_HAPUS_AKUN}"));
+  });
+
   it("bagian Privasi menyebut cookie referral, perangkat, dan Meta Pixel, tanpa menjanjikan tombol tolak", () => {
     for (const teks of [halaman, baca("docs/legal/kebijakan-privasi-v1.md")]) {
       for (const kata of ["cookie tautan referral", "penanda perangkat", "Meta Pixel", "PageView", "Lead", "belum menyediakan tombol untuk menolak"]) {

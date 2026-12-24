@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 import { buatCsv } from "@/lib/shared/csv";
+import { NAMA_AKUN_DIHAPUS } from "@/lib/shared/akunDihapus";
 import {
   LEAD_CATATAN_MAX,
   LEAD_SUMBER,
@@ -56,7 +57,8 @@ type Row = Record<string, unknown>;
 function toItem(row: Row): LeadItem {
   return {
     id: row.id as string,
-    noWa: row.no_wa as string,
+    // Akun dihapus: no_wa hanya pengisi kolom wajib, bukan nomor siapa pun.
+    noWa: row.nama === NAMA_AKUN_DIHAPUS ? "" : (row.no_wa as string),
     nama: (row.nama as string | null) ?? null,
     sumber: row.sumber as string,
     status: row.status as LeadStatus,

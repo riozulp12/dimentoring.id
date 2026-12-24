@@ -16,6 +16,7 @@ import {
   KEBIJAKAN_REFUND_VERSI,
   REFUND_PENGANTAR,
   KALIMAT_AKSES_DATA,
+  KALIMAT_HAPUS_AKUN,
 } from "@/lib/shared/kebijakan";
 
 /**
@@ -260,6 +261,7 @@ export default async function KebijakanPage() {
                 <p className={pClass}>
                   Untuk meminta penghapusan data, kirim email ke <EmailLink /> dari alamat email akunmu, atau pakai menu Hapus Akun di halaman Pengaturan. Permintaan hapus akun diproses manual oleh admin, jadi tidak langsung terhapus. Belum punya akun? Sebutkan nomor WhatsApp yang pernah kamu isi.
                 </p>
+                <p className={pClass}>{KALIMAT_HAPUS_AKUN}</p>
               </section>
 
               <section className="flex flex-col gap-2.5">

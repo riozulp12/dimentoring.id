@@ -622,6 +622,17 @@ Untuk siswa yang **sudah membayar di luar website** (transfer langsung, tunai, l
 
 ---
 
+### 7.5.x Hapus Akun (anonimisasi, dijalankan Admin)
+
+Siswa/mentor hanya mengirim permintaan (Pengaturan > Hapus Akun). Admin menjalankannya dari Supabase SQL Editor (`db/hapus_akun_anonimkan.sql`); baris `users` tidak dihapus.
+
+1. Pratinjau: `SELECT akun_hapus_pratinjau('<id>');` (catat email dan berkas foto).
+2. Cek penghalang: kelas aktif, honor belum dibayar, tagihan menunggu, refund berjalan, penukaran berjalan, Admin terakhir, saldo poin.
+3. Eksekusi: `SELECT akun_hapus_eksekusi('<id>');` (tambah `, true` bila poin disetujui hangus).
+4. Nonaktifkan login: Supabase > Authentication > Users > hapus pengguna dengan email lama (bila ada); hapus berkas foto di Storage.
+
+Data pribadi dihapus atau dianonimkan; pembayaran, refund, pendaftaran, sesi, akses latihan, dan poin milik pihak lain dipertahankan. Tabel `users` bertambah `dianonimkan_pada`; jejaknya di `akun_hapus_log` (tanpa data pribadi).
+
 ## 7.6 Sistem Tryout (Free & Premium)
 
 
