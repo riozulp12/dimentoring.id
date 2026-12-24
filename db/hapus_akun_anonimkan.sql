@@ -117,8 +117,8 @@ BEGIN
     RETURN jsonb_build_object(
         'sudah_dianonimkan', false,
         'email', v_user.email,
-        'berkas_foto', to_jsonb(array_remove(ARRAY[v_user.avatar_url, v_user.avatar_transparent_url,
-                          (SELECT foto_landing_url FROM mentor_profiles WHERE user_id = p_user)], NULL)),
+        'berkas_foto', to_jsonb(array_remove(ARRAY[to_jsonb(v_user)->>'avatar_url', to_jsonb(v_user)->>'avatar_transparent_url',
+                          (SELECT to_jsonb(m)->>'foto_landing_url' FROM mentor_profiles m WHERE m.user_id = p_user)], NULL)),
         'saldo_poin', v_saldo,
         'penghalang', v_halang,
         'baris', jsonb_build_object(
@@ -146,7 +146,10 @@ DECLARE
     v_user users%ROWTYPE;
     v_alasan TEXT;
     v_email TEXT;
-    v_ringkas JSONB := '{}'::jsonb;
+    v_ringkas JSONB := '{"leads_dikosongkan": 0}'::jsonb;
+    v_ubah RECORD;
+    v_leads TEXT;
+    v_milik TEXT;
     v_n BIGINT;
     v_tabel TEXT;
 BEGIN
@@ -169,17 +172,73 @@ BEGIN
 
     v_email := 'dihapus+' || p_user::text || '@anonim.invalid';
 
+    v_milik := format('user_id = %L', p_user);
+    v_leads := format('user_id = %L OR assessment_id IN (SELECT id FROM assessments WHERE user_id = %L) OR no_wa = %L',
+        p_user, p_user, regexp_replace(regexp_replace(coalesce(v_user.no_wa, ''), '[^0-9]', '', 'g'), '^0', '62'));
+
+    -- UPDATE anonimisasi disusun dari information_schema: kolom yang tidak ada di database dilewati (tidak ada datanya).
+    -- Harus sebelum assessments dihapus (tautan leads menjadi NULL).
     -- Leads: kontak dikosongkan, sumber/UTM tetap. no_wa wajib dan unik, jadi diganti nomor palsu (awalan 628000 tidak dipakai operator).
-    -- Harus sebelum assessments dihapus (tautannya menjadi NULL).
-    UPDATE leads
-       SET nama = 'Akun dihapus',
-           no_wa = '628000' || lpad((('x' || substr(md5(id::text), 1, 8))::bit(32)::bigint % 1000000000)::text, 9, '0'),
-           catatan = NULL, fbclid = NULL, anonymous_trial_id = NULL, updated_at = now()
-     WHERE user_id = p_user
-        OR assessment_id IN (SELECT id FROM assessments WHERE user_id = p_user)
-        OR no_wa = regexp_replace(regexp_replace(coalesce(v_user.no_wa, ''), '[^0-9]', '', 'g'), '^0', '62');
-    GET DIAGNOSTICS v_n = ROW_COUNT;
-    v_ringkas := v_ringkas || jsonb_build_object('leads_dikosongkan', v_n);
+    -- 'Akun dihapus' = NAMA_AKUN_DIHAPUS (lib/shared/akunDihapus.ts).
+    FOR v_ubah IN
+        SELECT d.tabel, d.syarat, string_agg(format('%I = %s', d.kolom, d.nilai), ', ') AS isi
+          FROM (VALUES
+              ('leads', 'nama', quote_literal('Akun dihapus'), v_leads),
+              ('leads', 'no_wa', $e$'628000' || lpad((('x' || substr(md5(id::text), 1, 8))::bit(32)::bigint % 1000000000)::text, 9, '0')$e$, v_leads),
+              ('leads', 'catatan', 'NULL', v_leads),
+              ('leads', 'fbclid', 'NULL', v_leads),
+              ('leads', 'anonymous_trial_id', 'NULL', v_leads),
+              ('leads', 'updated_at', 'now()', v_leads),
+              ('referrals', 'referee_device_hash', 'NULL', format('referee_id = %L', p_user)),
+              ('referrals', 'referee_ip_hash', 'NULL', format('referee_id = %L', p_user)),
+              ('payments', 'lokasi_siswa_lat', 'NULL', v_milik),
+              ('payments', 'lokasi_siswa_lng', 'NULL', v_milik),
+              ('enrollments', 'lokasi_siswa_lat', 'NULL', v_milik),
+              ('enrollments', 'lokasi_siswa_lng', 'NULL', v_milik),
+              ('enrollment_manual_log', 'alasan', quote_literal('[dianonimkan]'), format('siswa_id = %L', p_user)),
+              ('admin_invitations', 'email_target', quote_literal(v_email),
+                  format('used_by_id = %L OR lower(email_target) = lower(%L)', p_user, v_user.email)),
+              ('mentor_profiles', 'asal_ptn', quote_literal('-'), v_milik),
+              ('mentor_profiles', 'jurusan', quote_literal('-'), v_milik),
+              ('mentor_profiles', 'semester', '0', v_milik),
+              ('mentor_profiles', 'foto_landing_url', 'NULL', v_milik),
+              ('mentor_profiles', 'tampil_di_landing', 'false', v_milik),
+              ('mentor_profiles', 'bisa_offline', 'false', v_milik),
+              ('mentor_profiles', 'lokasi_lat', 'NULL', v_milik),
+              ('mentor_profiles', 'lokasi_lng', 'NULL', v_milik),
+              ('user_roles', 'status', quote_literal('rejected'), v_milik || $e$ AND role_type IN ('mentor', 'admin')$e$),
+              ('user_roles', 'alasan_tolak', quote_literal('Akun dihapus'), v_milik || $e$ AND role_type IN ('mentor', 'admin')$e$),
+              ('users', 'nama', quote_literal('Akun dihapus'), format('id = %L', p_user)),
+              ('users', 'email', quote_literal(v_email), format('id = %L', p_user)),
+              ('users', 'no_wa', 'NULL', format('id = %L', p_user)),
+              ('users', 'password_hash', 'NULL', format('id = %L', p_user)),
+              ('users', 'sub_status', 'NULL', format('id = %L', p_user)),
+              ('users', 'tingkat_kelas', 'NULL', format('id = %L', p_user)),
+              ('users', 'nama_sekolah', 'NULL', format('id = %L', p_user)),
+              ('users', 'kota_id', 'NULL', format('id = %L', p_user)),
+              ('users', 'provinsi_id', 'NULL', format('id = %L', p_user)),
+              ('users', 'nama_panggilan', 'NULL', format('id = %L', p_user)),
+              ('users', 'kode_referral', 'NULL', format('id = %L', p_user)),
+              ('users', 'avatar_url', 'NULL', format('id = %L', p_user)),
+              ('users', 'avatar_transparent_url', 'NULL', format('id = %L', p_user)),
+              ('users', 'consent_leaderboard_lokasi', 'false', format('id = %L', p_user)),
+              ('users', 'opt_out_leaderboard', 'true', format('id = %L', p_user)),
+              ('users', 'notif_email', 'false', format('id = %L', p_user)),
+              ('users', 'notif_wa', 'false', format('id = %L', p_user)),
+              ('users', 'alasan_hapus_akun', 'NULL', format('id = %L', p_user)),
+              ('users', 'sesi_valid_sejak', 'now()', format('id = %L', p_user)),
+              ('users', 'dianonimkan_pada', 'now()', format('id = %L', p_user))
+          ) AS d(tabel, kolom, nilai, syarat)
+          JOIN information_schema.columns c
+            ON c.table_schema = 'public' AND c.table_name = d.tabel AND c.column_name = d.kolom
+         GROUP BY d.tabel, d.syarat
+    LOOP
+        EXECUTE format('UPDATE %I SET %s WHERE %s', v_ubah.tabel, v_ubah.isi, v_ubah.syarat);
+        IF v_ubah.tabel = 'leads' THEN
+            GET DIAGNOSTICS v_n = ROW_COUNT;
+            v_ringkas := v_ringkas || jsonb_build_object('leads_dikosongkan', v_n);
+        END IF;
+    END LOOP;
 
     v_ringkas := v_ringkas || jsonb_build_object('latihan_sesi_dianonimkan', latihan_anonimkan_akun(p_user));
 
@@ -205,30 +264,10 @@ BEGIN
     UPDATE referrals r SET ditandai_tinjau = false
      WHERE (r.referrer_id = p_user OR r.referee_id = p_user) AND r.ditandai_tinjau
        AND NOT EXISTS (SELECT 1 FROM referral_rewards w WHERE w.referral_id = r.id AND w.status_pencairan = 'ditahan');
-    UPDATE referrals SET referee_device_hash = NULL, referee_ip_hash = NULL WHERE referee_id = p_user;
 
-    UPDATE payments SET lokasi_siswa_lat = NULL, lokasi_siswa_lng = NULL WHERE user_id = p_user;
-    UPDATE enrollments SET lokasi_siswa_lat = NULL, lokasi_siswa_lng = NULL WHERE user_id = p_user;
-    UPDATE enrollment_manual_log SET alasan = '[dianonimkan]' WHERE siswa_id = p_user;
-    UPDATE admin_invitations SET email_target = v_email
-     WHERE used_by_id = p_user OR lower(email_target) = lower(v_user.email);
-
-    DELETE FROM mentor_subtes_diampu WHERE mentor_profile_id IN (SELECT id FROM mentor_profiles WHERE user_id = p_user);
-    UPDATE mentor_profiles
-       SET asal_ptn = '-', jurusan = '-', semester = 0, foto_landing_url = NULL, tampil_di_landing = false,
-           bisa_offline = false, lokasi_lat = NULL, lokasi_lng = NULL
-     WHERE user_id = p_user;
-    UPDATE user_roles SET status = 'rejected', alasan_tolak = 'Akun dihapus'
-     WHERE user_id = p_user AND role_type IN ('mentor', 'admin');
-
-    -- 'Akun dihapus' = NAMA_AKUN_DIHAPUS (lib/shared/akunDihapus.ts).
-    UPDATE users
-       SET nama = 'Akun dihapus', email = v_email, no_wa = NULL, password_hash = NULL,
-           sub_status = NULL, tingkat_kelas = NULL, nama_sekolah = NULL, kota_id = NULL, provinsi_id = NULL,
-           nama_panggilan = NULL, kode_referral = NULL, avatar_url = NULL, avatar_transparent_url = NULL,
-           consent_leaderboard_lokasi = false, opt_out_leaderboard = true, notif_email = false, notif_wa = false,
-           alasan_hapus_akun = NULL, sesi_valid_sejak = now(), dianonimkan_pada = now()
-     WHERE id = p_user;
+    IF to_regclass('public.mentor_subtes_diampu') IS NOT NULL THEN
+        DELETE FROM mentor_subtes_diampu WHERE mentor_profile_id IN (SELECT id FROM mentor_profiles WHERE user_id = p_user);
+    END IF;
 
     INSERT INTO akun_hapus_log (user_id, ringkasan)
     VALUES (p_user, v_ringkas || jsonb_build_object('poin_hangus', coalesce(p_poin_hangus, false)));

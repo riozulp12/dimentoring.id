@@ -28,7 +28,7 @@ describe("hapus akun: berkas dan tampilan", () => {
 
   it("nama akun dihapus tidak disamarkan, dan sama dengan yang ditulis SQL", () => {
     assert.equal(maskNama({ nama: NAMA_AKUN_DIHAPUS, nama_panggilan: null }), "Akun dihapus");
-    assert.ok(baca(`${PATCH}.sql`).includes(`SET nama = '${NAMA_AKUN_DIHAPUS}', email = v_email`));
+    assert.ok(baca(`${PATCH}.sql`).includes(`('users', 'nama', quote_literal('${NAMA_AKUN_DIHAPUS}')`));
   });
 });
 
@@ -84,9 +84,32 @@ describe("hapus akun: di PGlite", { skip: !ADA_PGLITE && "PGLITE_DIR belum diisi
     );
   });
 
+  it("kolom opsional hilang: dilaporkan file cek, pratinjau dan eksekusi tetap jalan", async () => {
+    const cek = async () =>
+      (await db.query<{ tabel: string; kolom: string }>(baca(`${PATCH}_kolom_cek.sql`))).rows.map((r) => `${r.tabel}.${r.kolom}`);
+    const awal = await cek();
+    await db.exec(`ALTER TABLE users DROP COLUMN avatar_transparent_url;
+      ALTER TABLE leads DROP COLUMN fbclid;
+      ALTER TABLE mentor_profiles DROP COLUMN foto_landing_url`);
+    assert.deepEqual(
+      (await cek()).filter((k) => !awal.includes(k)),
+      ["leads.fbclid", "mentor_profiles.foto_landing_url", "users.avatar_transparent_url"],
+    );
+    const { id } = await satu<{ id: string }>(
+      "INSERT INTO users (nama, email, no_wa) VALUES ('Uji', 'kolom@contoh.invalid', '081200000009') RETURNING id",
+    );
+    await db.query("INSERT INTO leads (nama, no_wa, user_id, sumber, consent_wa, consent_versi, consent_at) VALUES ('Uji', '6281200000009', $1, 'assessment_snbp', true, 'v1', now())", [id]);
+    await db.query("SELECT akun_hapus_pratinjau($1)", [id]);
+    await db.query("SELECT akun_hapus_eksekusi($1)", [id]);
+    assert.deepEqual(
+      await satu("SELECT u.nama, u.no_wa, l.nama AS lead FROM users u JOIN leads l ON l.user_id = u.id WHERE u.id = $1", [id]),
+      { nama: NAMA_AKUN_DIHAPUS, no_wa: null, lead: NAMA_AKUN_DIHAPUS },
+    );
+  });
+
   it("rollback membuang fungsi, kolom dan log tetap ada", async () => {
     await jalankanPatch(db, `${PATCH}_rollback.sql`);
     assert.equal(await adaFungsi(), false);
-    assert.equal((await satu<{ n: number }>("SELECT count(*)::int AS n FROM akun_hapus_log")).n, 1);
+    assert.equal((await satu<{ n: number }>("SELECT count(*)::int AS n FROM akun_hapus_log")).n, 2);
   });
 });
