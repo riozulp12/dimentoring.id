@@ -109,6 +109,13 @@ describe("halaman /kebijakan", () => {
     assert.ok(bagian6.includes("{KALIMAT_AKSES_DATA}"));
   });
 
+  it("kalimat salinan kontak sama persis di konstanta, dokumen, dan halaman", () => {
+    const kalimat = "Data kontak kamu dapat disalin ke alat kerja internal seperti Google Sheets yang aksesnya dibatasi untuk tim inti.";
+    assert.ok(baca("lib/shared/kebijakan.ts").includes(kalimat));
+    assert.ok(baca("docs/legal/kebijakan-privasi-v1.md").includes(kalimat));
+    assert.ok(baca("app/kebijakan/page.tsx").includes("{KALIMAT_SALINAN_KONTAK}"));
+  });
+
   it("kalimat akibat hapus akun sama persis di konstanta, dokumen, dan halaman", () => {
     const kalimat = "Saat akun dihapus, data pribadi kamu dihapus atau dianonimkan, catatan transaksi dipertahankan tanpa identitas, dan poin yang belum ditukar hangus.";
     assert.ok(baca("lib/shared/kebijakan.ts").includes(kalimat));

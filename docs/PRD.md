@@ -633,6 +633,17 @@ Siswa/mentor hanya mengirim permintaan (Pengaturan > Hapus Akun). Admin menjalan
 
 Data pribadi dihapus atau dianonimkan; pembayaran, refund, pendaftaran, sesi, akses latihan, dan poin milik pihak lain dipertahankan. Tabel `users` bertambah `dianonimkan_pada`; jejaknya di `akun_hapus_log` (tanpa data pribadi).
 
+### 7.5.y Sinkron Data Siswa ke Google Sheets
+
+Vercel Cron `0 2 * * *` (09.00 WIB) memanggil `GET /api/cron/sinkron-sheets` (`Authorization: Bearer CRON_SECRET`). Hanya tab **Aktif**, **Pembeli Latihan** (spreadsheet `SHEETS_ID_SISWA`), **Belum Bayar**, **Belum Lengkap** (`SHEETS_ID_LEADS`) yang ditimpa; tab lain milik tim tidak disentuh. Env lain: `GOOGLE_SERVICE_ACCOUNT_JSON`; kedua spreadsheet dibagikan (Editor) ke email service account.
+
+- Aktif: enrollment lunas disertai pembayaran kelas berhasil, atau didaftarkan manual oleh Admin; bukan yang keluar karena refund.
+- Pembeli Latihan: pembayaran Paket Latihan berhasil, tidak masuk Aktif.
+- Belum Bayar: peran siswa, tanpa pembayaran berhasil apa pun.
+- Belum Lengkap: tanpa satu pun baris `user_roles`.
+- Dikecualikan: admin, mentor (aktif/pending), email `@example.com`, akun dianonimkan. Lead tanpa akun tidak ikut.
+- Respons dan log juga memuat jumlah akun yang hanya membeli tryout serta akun dengan pembayaran kelas berhasil tanpa enrollment.
+
 ## 7.6 Sistem Tryout (Free & Premium)
 
 

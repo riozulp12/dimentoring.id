@@ -141,5 +141,8 @@ export const RINGKASAN_REFUND_CHECKOUT = [
 export const KALIMAT_AKSES_DATA =
   "Data pengguna dapat diakses terbatas oleh tim inti Dimentoring dan mentor yang menangani pengguna tersebut, hanya untuk keperluan layanan dan bimbingan.";
 
+export const KALIMAT_SALINAN_KONTAK =
+  "Data kontak kamu dapat disalin ke alat kerja internal seperti Google Sheets yang aksesnya dibatasi untuk tim inti.";
+
 export const KALIMAT_HAPUS_AKUN =
   "Saat akun dihapus, data pribadi kamu dihapus atau dianonimkan, catatan transaksi dipertahankan tanpa identitas, dan poin yang belum ditukar hangus.";

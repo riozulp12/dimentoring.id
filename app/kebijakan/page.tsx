@@ -16,6 +16,7 @@ import {
   KEBIJAKAN_REFUND_VERSI,
   REFUND_PENGANTAR,
   KALIMAT_AKSES_DATA,
+  KALIMAT_SALINAN_KONTAK,
   KALIMAT_HAPUS_AKUN,
 } from "@/lib/shared/kebijakan";
 
@@ -196,6 +197,7 @@ export default async function KebijakanPage() {
               <section className="flex flex-col gap-2.5">
                 <h3 className={h3Class}>6. Dengan siapa data dibagikan</h3>
                 <p className={pClass}>{KALIMAT_AKSES_DATA}</p>
+                <p className={pClass}>{KALIMAT_SALINAN_KONTAK}</p>
                 <ul className={ulClass}>
                   <li>
                     <span className="font-semibold">Penyedia layanan teknis pihak ketiga:</span> penyimpanan data dan
