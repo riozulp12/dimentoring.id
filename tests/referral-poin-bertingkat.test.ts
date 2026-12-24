@@ -55,7 +55,9 @@ describe("poin referral bertingkat: berkas SQL", () => {
     for (const nama of ["hitung_poin_referral", "konversi_referral"]) {
       const dariPatch = fungsi(baca(`${PATCH}.sql`), nama);
       assert.ok(dariPatch, nama);
-      assert.equal(fungsi(baca("db/schema.sql"), nama), dariPatch, `${nama} di schema.sql`);
+      // konversi_referral diganti lagi oleh db/hapus_akun_anonimkan.sql.
+      const terbaru = nama === "konversi_referral" ? fungsi(baca("db/hapus_akun_anonimkan.sql"), nama) : dariPatch;
+      assert.equal(fungsi(baca("db/schema.sql"), nama), terbaru, `${nama} di schema.sql`);
       assert.equal(fungsi(baca(DRY), nama), dariPatch, `${nama} di DRY-RUN`);
     }
   });

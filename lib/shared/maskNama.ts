@@ -1,3 +1,5 @@
+import { NAMA_AKUN_DIHAPUS } from "@/lib/shared/akunDihapus";
+
 export interface NamaJoin {
   nama: string;
   nama_panggilan: string | null;
@@ -13,6 +15,7 @@ export interface NamaJoin {
  */
 export function maskNama(person: NamaJoin | null): string {
   if (!person) return "***";
+  if (person.nama === NAMA_AKUN_DIHAPUS) return NAMA_AKUN_DIHAPUS;
   if (person.nama_panggilan && person.nama_panggilan.trim()) return person.nama_panggilan.trim();
   const source = person.nama.trim();
   if (!source) return "***";

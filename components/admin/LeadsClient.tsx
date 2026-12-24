@@ -220,15 +220,21 @@ export default function LeadsClient({
                   <td className="whitespace-nowrap px-4 py-3 text-[#7E7C7C]">{formatTanggalWaktu(lead.createdAt)}</td>
                   <td className="whitespace-nowrap px-4 py-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="font-medium text-black">{formatNoWa(lead.noWa)}</span>
-                      <a
-                        href={`https://wa.me/${lead.noWa}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-medium text-[#137A3A] hover:underline"
-                      >
-                        Buka WhatsApp ↗
-                      </a>
+                      {lead.noWa ? (
+                        <>
+                          <span className="font-medium text-black">{formatNoWa(lead.noWa)}</span>
+                          <a
+                            href={`https://wa.me/${lead.noWa}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-medium text-[#137A3A] hover:underline"
+                          >
+                            Buka WhatsApp ↗
+                          </a>
+                        </>
+                      ) : (
+                        <span className="text-[#7E7C7C]">Akun dihapus</span>
+                      )}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-black">{lead.nama ?? <span className="text-[#7E7C7C]">-</span>}</td>

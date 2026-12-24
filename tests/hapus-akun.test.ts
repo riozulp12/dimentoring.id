@@ -1,0 +1,92 @@
+/**
+ * Hapus akun dengan anonimisasi (db/hapus_akun_anonimkan.sql). Data uji dibuat sendiri.
+ *
+ * Jalankan: PGLITE_DIR=<folder> npm test
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, describe, it } from "node:test";
+import { ADA_PGLITE, buatDbSkema, jalankanPatch, type Pg } from "./helpers/pgliteSkema";
+import { NAMA_AKUN_DIHAPUS } from "@/lib/shared/akunDihapus";
+import { maskNama } from "@/lib/shared/maskNama";
+
+const PATCH = "db/hapus_akun_anonimkan";
+const DRY = "db/test_hapus_akun_DRYRUN.sql";
+const baca = (f: string) => readFileSync(f, "utf8").replace(/\r/g, "");
+const fungsi = (sql: string, nama: string) =>
+  sql.match(new RegExp(`CREATE OR REPLACE FUNCTION ${nama}\\([\\s\\S]*?\\nEND \\$\\$;`))?.[0];
+
+describe("hapus akun: berkas dan tampilan", () => {
+  it("schema.sql dan DRY-RUN memuat fungsi yang sama persis dengan migrasi", () => {
+    for (const nama of ["akun_hapus_pratinjau", "akun_hapus_eksekusi", "konversi_referral"]) {
+      const dariPatch = fungsi(baca(`${PATCH}.sql`), nama);
+      assert.ok(dariPatch, nama);
+      assert.equal(fungsi(baca("db/schema.sql"), nama), dariPatch, `${nama} di schema.sql`);
+      assert.equal(fungsi(baca(DRY), nama), dariPatch, `${nama} di DRY-RUN`);
+    }
+  });
+
+  it("nama akun dihapus tidak disamarkan, dan sama dengan yang ditulis SQL", () => {
+    assert.equal(maskNama({ nama: NAMA_AKUN_DIHAPUS, nama_panggilan: null }), "Akun dihapus");
+    assert.ok(baca(`${PATCH}.sql`).includes(`SET nama = '${NAMA_AKUN_DIHAPUS}', email = v_email`));
+  });
+});
+
+describe("hapus akun: di PGlite", { skip: !ADA_PGLITE && "PGLITE_DIR belum diisi" }, () => {
+  let db: Pg;
+  const satu = async <T = Record<string, unknown>>(sql: string, p?: unknown[]) => (await db.query<T>(sql, p)).rows[0];
+  const adaFungsi = async () =>
+    (await satu<{ ada: boolean }>("SELECT to_regprocedure('public.akun_hapus_eksekusi(uuid,boolean)') IS NOT NULL AS ada")).ada;
+
+  before(async () => {
+    db = await buatDbSkema();
+    // schema.sql sudah memuat hasil akhir: kembali ke keadaan sebelum migrasi.
+    await jalankanPatch(db, `${PATCH}_rollback.sql`);
+    await db.exec("DROP TABLE akun_hapus_log; ALTER TABLE users DROP COLUMN dianonimkan_pada");
+  });
+  after(async () => db?.close());
+
+  it("DRY-RUN lulus sebelum migrasi dan tidak meninggalkan apa pun", async () => {
+    await db.exec(baca(DRY));
+    assert.equal(await adaFungsi(), false);
+    assert.equal((await satu<{ n: number }>("SELECT count(*)::int AS n FROM users")).n, 0);
+  });
+
+  it("migrasi idempoten, verify semua lulus, DRY-RUN lulus sesudahnya", async () => {
+    await jalankanPatch(db, `${PATCH}.sql`);
+    await jalankanPatch(db, `${PATCH}.sql`);
+    const cek = (await db.query<{ cek: string; lulus: boolean }>(baca(`${PATCH}_verify.sql`))).rows;
+    assert.equal(cek.length, 5);
+    assert.deepEqual(cek.filter((c) => !c.lulus), []);
+    await db.exec(baca(DRY));
+  });
+
+  it("Admin satu-satunya ditolak; mentor lain dicabut perannya dan profilnya dikosongkan", async () => {
+    const akun = async (email: string) =>
+      (await satu<{ id: string }>("INSERT INTO users (nama, email) VALUES ('Uji', $1) RETURNING id", [email])).id;
+    const admin = await akun("admin@contoh.invalid");
+    await db.query("INSERT INTO user_roles (user_id, role_type, status) VALUES ($1, 'admin', 'active')", [admin]);
+    await assert.rejects(db.query("SELECT akun_hapus_eksekusi($1)", [admin]), /Admin aktif/);
+    const mentor = await akun("mentor@contoh.invalid");
+    await db.query("INSERT INTO user_roles (user_id, role_type, status) VALUES ($1, 'mentor', 'active')", [mentor]);
+    await db.query(
+      "INSERT INTO mentor_profiles (user_id, asal_ptn, semester, jurusan, tampil_di_landing) VALUES ($1, 'PTN', 5, 'Jurusan', true)",
+      [mentor],
+    );
+    await db.query("SELECT akun_hapus_eksekusi($1)", [mentor]);
+    assert.deepEqual(
+      await satu(
+        `SELECT r.status::text AS peran, p.asal_ptn, p.tampil_di_landing AS tampil
+           FROM user_roles r JOIN mentor_profiles p ON p.user_id = r.user_id WHERE r.user_id = $1`,
+        [mentor],
+      ),
+      { peran: "rejected", asal_ptn: "-", tampil: false },
+    );
+  });
+
+  it("rollback membuang fungsi, kolom dan log tetap ada", async () => {
+    await jalankanPatch(db, `${PATCH}_rollback.sql`);
+    assert.equal(await adaFungsi(), false);
+    assert.equal((await satu<{ n: number }>("SELECT count(*)::int AS n FROM akun_hapus_log")).n, 1);
+  });
+});

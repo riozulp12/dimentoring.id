@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
+import { NAMA_AKUN_DIHAPUS } from "@/lib/shared/akunDihapus";
 import {
   AKHIRAN_AKUN_UJI,
   BATAS_BELUM_LENGKAP,
@@ -47,6 +48,7 @@ export async function getPendaftaranBelumLengkap(): Promise<DataBelumLengkap> {
   const susun = (data: unknown, akunUji: boolean) =>
     ((data ?? []) as Baris[]).map((b) => ({ ...b, akunUji }));
   const items = [...susun(asli.data, false), ...susun(uji.data, true)]
+    .filter((b) => b.nama !== NAMA_AKUN_DIHAPUS)
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     .map((b) => {
       const nama = b.nama?.trim() || null;

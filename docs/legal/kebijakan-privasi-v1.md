@@ -77,6 +77,8 @@ Kamu berhak meminta akses, memperbaiki, menghapus data, dan menarik persetujuan 
 
 Untuk meminta penghapusan data, kirim email ke info.dimentoring@gmail.com dari alamat email akunmu, atau pakai menu Hapus Akun di halaman Pengaturan. Permintaan hapus akun diproses manual oleh admin, jadi tidak langsung terhapus. Belum punya akun? Sebutkan nomor WhatsApp yang pernah kamu isi.
 
+Saat akun dihapus, data pribadi kamu dihapus atau dianonimkan, catatan transaksi dipertahankan tanpa identitas, dan poin yang belum ditukar hangus.
+
 ## 10. Perubahan kebijakan
 
 Kalau kebijakan ini berubah, kami memperbarui tanggal dan versi di atas, dan memberi tahu pengguna terdaftar untuk perubahan yang penting.
