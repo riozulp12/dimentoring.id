@@ -101,6 +101,14 @@ describe("halaman /kebijakan", () => {
     assert.ok(!halaman.includes("PERLU PERSETUJUAN"));
   });
 
+  it("kalimat akses data terbatas sama persis di konstanta, dokumen, dan bagian 6 halaman", () => {
+    const kalimat = "Data pengguna dapat diakses terbatas oleh tim inti Dimentoring dan mentor yang menangani pengguna tersebut, hanya untuk keperluan layanan dan bimbingan.";
+    assert.ok(baca("lib/shared/kebijakan.ts").includes(kalimat));
+    assert.ok(baca("docs/legal/kebijakan-privasi-v1.md").includes(kalimat));
+    const bagian6 = halaman.slice(halaman.indexOf("6. Dengan siapa data dibagikan"));
+    assert.ok(bagian6.includes("{KALIMAT_AKSES_DATA}"));
+  });
+
   it("bagian Privasi menyebut cookie referral, perangkat, dan Meta Pixel, tanpa menjanjikan tombol tolak", () => {
     for (const teks of [halaman, baca("docs/legal/kebijakan-privasi-v1.md")]) {
       for (const kata of ["cookie tautan referral", "penanda perangkat", "Meta Pixel", "PageView", "Lead", "belum menyediakan tombol untuk menolak"]) {

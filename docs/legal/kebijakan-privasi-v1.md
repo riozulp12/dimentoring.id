@@ -42,6 +42,8 @@ Banyak pengguna kami adalah pelajar SMA. Kalau usiamu di bawah 18 tahun, minta i
 
 ## 6. Dengan siapa data dibagikan
 
+Data pengguna dapat diakses terbatas oleh tim inti Dimentoring dan mentor yang menangani pengguna tersebut, hanya untuk keperluan layanan dan bimbingan.
+
 - **Penyedia layanan teknis pihak ketiga:** penyimpanan data dan hosting, pembayaran, layanan masuk dengan akun pihak ketiga, dan layanan kecerdasan buatan untuk membuat catatan hasil Assessment. Data yang dikirim ke layanan kecerdasan buatan tidak memuat nama atau kontak kamu.
 - **Mentor:** hanya melihat data siswa yang mereka bimbing, sebatas yang diperlukan untuk kelas.
 - **Admin:** Catatan anti-curang referral dan daftar nomor WhatsApp dari formulir dibuka lewat akses admin.

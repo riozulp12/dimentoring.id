@@ -136,3 +136,7 @@ export const RINGKASAN_REFUND_CHECKOUT = [
   "Batal sebelum sesi pertama: dana kembali penuh (dikurangi biaya transaksi).",
   "Setelah kelas berjalan: dana kembali untuk sesi yang belum terpakai.",
 ] as const;
+
+/** Bagian Privasi; harus sama persis dengan docs/legal/kebijakan-privasi-v1.md. */
+export const KALIMAT_AKSES_DATA =
+  "Data pengguna dapat diakses terbatas oleh tim inti Dimentoring dan mentor yang menangani pengguna tersebut, hanya untuk keperluan layanan dan bimbingan.";
