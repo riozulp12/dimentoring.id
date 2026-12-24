@@ -65,9 +65,9 @@ describe("halaman /kebijakan", () => {
     assert.match(halaman, /KEBIJAKAN_REFUND_VERSI/);
   });
 
-  it("tanggal & versi dipisah per bagian: Privasi 23 Oktober 2026 (v1), Refund 5 November 2026 (v1)", () => {
-    assert.equal(KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU, "23 Oktober 2026");
-    assert.equal(KEBIJAKAN_PRIVASI_VERSI, "v1");
+  it("tanggal & versi dipisah per bagian: Privasi 23 Desember 2026 (v2), Refund 5 November 2026 (v1)", () => {
+    assert.equal(KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU, "23 Desember 2026");
+    assert.equal(KEBIJAKAN_PRIVASI_VERSI, "v2");
     assert.equal(KEBIJAKAN_REFUND_TANGGAL_BERLAKU, "5 November 2026");
     assert.equal(KEBIJAKAN_REFUND_VERSI, "v1");
     assert.notEqual(KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU, KEBIJAKAN_REFUND_TANGGAL_BERLAKU);
@@ -75,8 +75,8 @@ describe("halaman /kebijakan", () => {
     assert.match(halaman, /Berlaku sejak: \{KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU\} · Versi: \{KEBIJAKAN_PRIVASI_VERSI\}/);
     assert.match(halaman, /Berlaku sejak: \{KEBIJAKAN_REFUND_TANGGAL_BERLAKU\} · Versi: \{KEBIJAKAN_REFUND_VERSI\}/);
     // Dokumen sumber ikut sama.
-    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Berlaku sejak: 23 Oktober 2026\s*$/m);
-    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Versi: v1\s*$/m);
+    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Berlaku sejak: 23 Desember 2026\s*$/m);
+    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Versi: v2\s*$/m);
     assert.match(baca("docs/legal/kebijakan-refund-v1.md"), /^Berlaku sejak: 5 November 2026\s*$/m);
     assert.match(baca("docs/legal/kebijakan-refund-v1.md"), /^Versi: v1\s*$/m);
   });
@@ -99,6 +99,29 @@ describe("halaman /kebijakan", () => {
     const bagian2 = halaman.slice(halaman.indexOf("2. Data yang kami kumpulkan"), halaman.indexOf("3. Untuk apa kami memakainya"));
     assert.ok(bagian2.replace(/\s+/g, " ").includes(kalimat));
     assert.ok(!halaman.includes("PERLU PERSETUJUAN"));
+  });
+
+  it("kalimat akses data terbatas sama persis di konstanta, dokumen, dan bagian 6 halaman", () => {
+    const kalimat = "Data pengguna dapat diakses terbatas oleh tim inti Dimentoring dan mentor yang menangani pengguna tersebut, hanya untuk keperluan layanan dan bimbingan.";
+    assert.ok(baca("lib/shared/kebijakan.ts").includes(kalimat));
+    assert.ok(baca("docs/legal/kebijakan-privasi-v1.md").includes(kalimat));
+    const bagian6 = halaman.slice(halaman.indexOf("6. Dengan siapa data dibagikan"));
+    assert.ok(bagian6.includes("{KALIMAT_AKSES_DATA}"));
+  });
+
+  it("bagian Privasi menyebut cookie referral, perangkat, dan Meta Pixel, tanpa menjanjikan tombol tolak", () => {
+    for (const teks of [halaman, baca("docs/legal/kebijakan-privasi-v1.md")]) {
+      for (const kata of ["cookie tautan referral", "penanda perangkat", "Meta Pixel", "PageView", "Lead", "belum menyediakan tombol untuk menolak"]) {
+        assert.ok(teks.includes(kata), kata);
+      }
+    }
+  });
+
+  it("tidak menjanjikan masa simpan 12 bulan yang tidak dikerjakan kode", () => {
+    for (const teks of [halaman, baca("docs/legal/kebijakan-privasi-v1.md")]) {
+      assert.doesNotMatch(teks, /12 bulan/);
+      assert.ok(teks.includes("Belum ada penghapusan otomatis"));
+    }
   });
 
   it("bagian Refund: 7 poin, dirender dari lib/shared/kebijakan.ts", () => {

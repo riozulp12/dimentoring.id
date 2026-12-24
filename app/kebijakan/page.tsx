@@ -15,6 +15,7 @@ import {
   KEBIJAKAN_REFUND_TANGGAL_BERLAKU,
   KEBIJAKAN_REFUND_VERSI,
   REFUND_PENGANTAR,
+  KALIMAT_AKSES_DATA,
 } from "@/lib/shared/kebijakan";
 
 /**
@@ -140,9 +141,16 @@ export default async function KebijakanPage() {
                     ketiga. Kami tidak menyimpan nomor kartu atau rekening kamu.
                   </li>
                   <li>
-                    <span className="font-semibold">Data teknis:</span> cookie sesi login, cookie percobaan Assessment
-                    tanpa login, dan cookie atribusi iklan (sumber/kampanye tautan yang kamu klik). Cookie ini tidak
-                    berisi nama atau kontak.
+                    <span className="font-semibold">Login dan percobaan:</span> Cookie sesi login, cookie percobaan Assessment atau latihan tanpa login, dan cookie pengingat halaman yang mau kamu buka setelah login.
+                  </li>
+                  <li>
+                    <span className="font-semibold">Iklan:</span> Kalau kamu datang dari tautan iklan atau kampanye, cookie atribusi iklan mencatat penanda sumber dan kampanye (UTM), kode klik iklan, halaman pertama yang dibuka, dan waktunya. Penanda ini juga bisa tersimpan bersama akun, hasil Assessment, atau nomor WhatsApp yang kamu kirim.
+                  </li>
+                  <li>
+                    <span className="font-semibold">Referral:</span> Kalau kamu membuka tautan ajakan teman atau mentor, cookie tautan referral mengingat kode ajakannya supaya tercatat saat kamu mendaftar. Jumlah klik tautan itu juga kami hitung.
+                  </li>
+                  <li>
+                    <span className="font-semibold">Anti-curang:</span> Saat kamu mendaftar atau login, kami menyimpan penanda perangkat dan jaringan, yaitu sidik (kode hasil pengacakan) dari kode acak di perangkatmu dan dari alamat IP-mu. Alamat IP asli dan jenis browser tidak kami simpan di catatan ini.
                   </li>
                 </ul>
               </section>
@@ -158,6 +166,9 @@ export default async function KebijakanPage() {
                   </li>
                   <li>
                     Memahami iklan atau tautan mana yang membawa pengunjung, supaya kami bisa memperbaiki layanan.
+                  </li>
+                  <li>
+                    Mencegah kecurangan poin referral, misalnya satu orang membuat banyak akun untuk mengajak dirinya sendiri. Kalau perangkatnya sama dengan pengajak, ajakan tidak dihitung. Kalau jaringan internetnya sama, ajakan bisa kami periksa dulu.
                   </li>
                   <li>Menjaga keamanan dan mencegah penyalahgunaan.</li>
                 </ul>
@@ -183,6 +194,7 @@ export default async function KebijakanPage() {
 
               <section className="flex flex-col gap-2.5">
                 <h3 className={h3Class}>6. Dengan siapa data dibagikan</h3>
+                <p className={pClass}>{KALIMAT_AKSES_DATA}</p>
                 <ul className={ulClass}>
                   <li>
                     <span className="font-semibold">Penyedia layanan teknis pihak ketiga:</span> penyimpanan data dan
@@ -193,6 +205,12 @@ export default async function KebijakanPage() {
                   <li>
                     <span className="font-semibold">Mentor:</span> hanya melihat data siswa yang mereka bimbing,
                     sebatas yang diperlukan untuk kelas.
+                  </li>
+                  <li>
+                    <span className="font-semibold">Admin:</span> Catatan anti-curang referral dan daftar nomor WhatsApp dari formulir dibuka lewat akses admin.
+                  </li>
+                  <li>
+                    <span className="font-semibold">Meta:</span> Kalau kamu membuka halaman publik, Meta (lewat Meta Pixel) menerima alamat halaman itu dan data teknis seperti alamat IP serta jenis browser.
                   </li>
                   <li>
                     <span className="font-semibold">Pihak lain:</span> hanya bila diwajibkan hukum.
@@ -207,22 +225,29 @@ export default async function KebijakanPage() {
               <section className="flex flex-col gap-2.5">
                 <h3 className={h3Class}>7. Cookie</h3>
                 <p className={pClass}>
-                  Kami memakai cookie untuk login, membatasi percobaan Assessment tanpa login, dan mencatat sumber
-                  kunjungan. Cookie atribusi disimpan paling lama 30 hari. Kamu bisa menghapus cookie lewat pengaturan
-                  browser. Situs ini juga memakai Meta Pixel untuk mengukur performa iklan kami; Pixel tidak dipasang di
-                  halaman akun, dashboard, dan pembayaran, dan kami tidak mengirim nama, email, atau nomor teleponmu ke
-                  Pixel.{" "}
-                  Untuk mencegah akun ganda pada program referral, kami menyimpan kode acak dari perangkatmu dan sidik IP
-                  yang tidak bisa dibaca balik menjadi alamat aslinya.
+                  Cookie adalah catatan kecil yang disimpan browser. Lama simpannya paling lama:
+                </p>
+                <ul className={ulClass}>
+                  <li>Cookie atribusi iklan: 30 hari.</li>
+                  <li>Cookie tautan referral: 7 hari, dan dihapus setelah akunmu dibuat.</li>
+                  <li>Cookie penanda perangkat (anti-curang): 1 tahun.</li>
+                  <li>Cookie percobaan Assessment tanpa login: 180 hari. Cookie latihan tanpa login: 90 hari.</li>
+                </ul>
+                <p className={pClass}>
+                  Kami memakai Meta Pixel untuk mengukur hasil iklan. Yang kami kirim hanya kunjungan halaman publik (PageView), dan peristiwa Lead saat kamu menekan tombol daftar atau klaim di halaman Beasiswa &amp; Event, beserta kategori umumnya. Peristiwa otomatis Pixel kami matikan. Halaman login dan pendaftaran, akun, dashboard, kelas, pembayaran, latihan, hasil Assessment, dan tautan referral tidak kami catat lewat Pixel. Kami juga tidak mengirim nama, email, atau nomor teleponmu ke Pixel. Meta Pixel dapat memasang cookie miliknya sendiri di browser.
+                </p>
+                <p className={pClass}>
+                  Saat ini situs belum menyediakan tombol untuk menolak cookie iklan maupun Meta Pixel. Cookie iklan dipasang saat kamu datang lewat tautan iklan, dan Meta Pixel berjalan di halaman publik. Kamu bisa menghapus atau memblokir cookie lewat pengaturan browser.
                 </p>
               </section>
 
               <section className="flex flex-col gap-2.5">
                 <h3 className={h3Class}>8. Penyimpanan dan keamanan</h3>
                 <p className={pClass}>
-                  Data disimpan di server penyedia layanan kami dengan akses terbatas. Nomor WhatsApp dari formulir
-                  kami simpan paling lama 12 bulan sejak kontak terakhir, kecuali kamu mendaftar sebagai pengguna.
-                  Setelah itu kami hapus atau anonimkan.
+                  Data disimpan di server penyedia layanan kami dengan akses terbatas. Nomor WhatsApp dari formulir hasil Assessment kami simpan selama diperlukan untuk tindak lanjut. Belum ada penghapusan otomatis; kamu bisa meminta nomormu dihapus kapan saja lewat email ke <EmailLink />.
+                </p>
+                <p className={pClass}>
+                  Sidik perangkat dan IP untuk anti-curang serta catatan referral disimpan selama akunmu ada. Belum ada jadwal hapus otomatis untuk catatan ini.
                 </p>
               </section>
 
@@ -231,6 +256,9 @@ export default async function KebijakanPage() {
                 <p className={pClass}>
                   Kamu berhak meminta akses, memperbaiki, menghapus data, dan menarik persetujuan kapan saja. Kirim
                   permintaan ke <EmailLink />. Kami berusaha menanggapi dalam 30 hari kerja.
+                </p>
+                <p className={pClass}>
+                  Untuk meminta penghapusan data, kirim email ke <EmailLink /> dari alamat email akunmu, atau pakai menu Hapus Akun di halaman Pengaturan. Permintaan hapus akun diproses manual oleh admin, jadi tidak langsung terhapus. Belum punya akun? Sebutkan nomor WhatsApp yang pernah kamu isi.
                 </p>
               </section>
 
