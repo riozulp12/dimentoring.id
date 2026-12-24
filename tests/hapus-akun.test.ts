@@ -86,14 +86,14 @@ describe("hapus akun: di PGlite", { skip: !ADA_PGLITE && "PGLITE_DIR belum diisi
 
   it("kolom opsional hilang: dilaporkan file cek, pratinjau dan eksekusi tetap jalan", async () => {
     const cek = async () =>
-      (await db.query<{ tabel: string; kolom: string }>(baca(`${PATCH}_kolom_cek.sql`))).rows.map((r) => `${r.tabel}.${r.kolom}`);
+      (await db.query<{ tabel: string; kolom: string; status: string }>(baca(`${PATCH}_kolom_cek.sql`))).rows.map((r) => `${r.tabel}.${r.kolom}:${r.status}`);
     const awal = await cek();
     await db.exec(`ALTER TABLE users DROP COLUMN avatar_transparent_url;
       ALTER TABLE leads DROP COLUMN fbclid;
       ALTER TABLE mentor_profiles DROP COLUMN foto_landing_url`);
     assert.deepEqual(
       (await cek()).filter((k) => !awal.includes(k)),
-      ["leads.fbclid", "mentor_profiles.foto_landing_url", "users.avatar_transparent_url"],
+      ["leads.fbclid:HILANG", "mentor_profiles.foto_landing_url:HILANG", "users.avatar_transparent_url:opsional"],
     );
     const { id } = await satu<{ id: string }>(
       "INSERT INTO users (nama, email, no_wa) VALUES ('Uji', 'kolom@contoh.invalid', '081200000009') RETURNING id",
@@ -107,9 +107,35 @@ describe("hapus akun: di PGlite", { skip: !ADA_PGLITE && "PGLITE_DIR belum diisi
     );
   });
 
+  it("tiga tabel opsional: dibersihkan bila ada; tanpa tabelnya DRY-RUN dan eksekusi tetap jalan", async () => {
+    const TIGA = ["mentor_agensoal_mapping", "notifikasi_wa_log", "sso_token_eksternal"];
+    const akun = async (email: string) =>
+      (await satu<{ id: string }>("INSERT INTO users (nama, email) VALUES ('Uji', $1) RETURNING id", [email])).id;
+    await jalankanPatch(db, "db/add_notifikasi_wa.sql");
+    const ada = await akun("ada@contoh.invalid");
+    await db.query("INSERT INTO mentor_agensoal_mapping (user_id, agensoal_identifier) VALUES ($1, 'uji')", [ada]);
+    await db.query("INSERT INTO notifikasi_wa_log (user_id, kunci_kejadian, jenis) VALUES ($1, 'uji', 'uji')", [ada]);
+    await db.query("INSERT INTO sso_token_eksternal (user_id, token, expired_at) VALUES ($1, 'uji', now())", [ada]);
+    await db.query("SELECT akun_hapus_eksekusi($1)", [ada]);
+    for (const t of TIGA) {
+      assert.equal((await satu<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`)).n, 0, t);
+    }
+
+    await db.exec(`DROP TABLE ${TIGA.join(", ")}`);
+    const cek = (await db.query<{ tabel: string; kolom: string; status: string }>(baca(`${PATCH}_kolom_cek.sql`))).rows;
+    assert.deepEqual(
+      cek.filter((r) => TIGA.includes(r.tabel)).map((r) => `${r.tabel}:${r.status}`),
+      TIGA.map((t) => `${t}:opsional`),
+    );
+    await db.exec(baca(DRY));
+    const tanpa = await akun("tanpa@contoh.invalid");
+    await db.query("SELECT akun_hapus_pratinjau($1)", [tanpa]);
+    await db.query("SELECT akun_hapus_eksekusi($1)", [tanpa]);
+  });
+
   it("rollback membuang fungsi, kolom dan log tetap ada", async () => {
     await jalankanPatch(db, `${PATCH}_rollback.sql`);
     assert.equal(await adaFungsi(), false);
-    assert.equal((await satu<{ n: number }>("SELECT count(*)::int AS n FROM akun_hapus_log")).n, 2);
+    assert.equal((await satu<{ n: number }>("SELECT count(*)::int AS n FROM akun_hapus_log")).n, 4);
   });
 });

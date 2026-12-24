@@ -1,7 +1,12 @@
 -- READ-ONLY. Tabel/kolom yang dirujuk db/hapus_akun_anonimkan.sql tetapi TIDAK ada di database ini.
--- Tempel utuh ke Supabase SQL Editor lalu Run. Hasil kosong = semuanya ada. Hanya nama tabel dan kolom, tanpa data.
+-- Tempel utuh ke Supabase SQL Editor lalu Run. Hanya nama tabel dan kolom, tanpa data.
+-- Aman bila TIDAK ada baris berstatus 'HILANG'. Status 'opsional' = boleh tidak ada: fungsi melewatinya.
 -- Tidak diperiksa karena dibuat oleh migrasinya sendiri: users.dianonimkan_pada dan tabel akun_hapus_log.
-WITH dirujuk(tabel, kolom) AS (VALUES
+WITH opsional(tabel, kolom) AS (VALUES   -- kolom NULL = seluruh tabel boleh tidak ada
+    ('mentor_agensoal_mapping', NULL), ('notifikasi_wa_log', NULL), ('sso_token_eksternal', NULL),
+    ('users', 'avatar_transparent_url')
+),
+dirujuk(tabel, kolom) AS (VALUES
     ('users', 'id'), ('users', 'email'), ('users', 'nama'), ('users', 'no_wa'), ('users', 'password_hash'), ('users', 'sub_status'), ('users', 'tingkat_kelas'), ('users', 'nama_sekolah'), ('users', 'kota_id'), ('users', 'provinsi_id'), ('users', 'nama_panggilan'), ('users', 'kode_referral'), ('users', 'avatar_url'), ('users', 'avatar_transparent_url'), ('users', 'consent_leaderboard_lokasi'), ('users', 'opt_out_leaderboard'), ('users', 'notif_email'), ('users', 'notif_wa'), ('users', 'alasan_hapus_akun'), ('users', 'sesi_valid_sejak'),
     ('admin_invitations', 'email_target'), ('admin_invitations', 'used_by_id'),
     ('ai_mentor_logs', 'user_id'),
@@ -36,8 +41,11 @@ WITH dirujuk(tabel, kolom) AS (VALUES
     ('verification_tokens', 'user_id')
 )
 SELECT DISTINCT d.tabel,
-       CASE WHEN to_regclass('public.' || d.tabel) IS NULL THEN '(tabel tidak ada)' ELSE d.kolom END AS kolom
+       CASE WHEN to_regclass('public.' || d.tabel) IS NULL THEN '(tabel tidak ada)' ELSE d.kolom END AS kolom,
+       CASE WHEN EXISTS (SELECT 1 FROM opsional o WHERE o.tabel = d.tabel
+                          AND ((o.kolom IS NULL AND to_regclass('public.' || d.tabel) IS NULL) OR o.kolom = d.kolom))
+            THEN 'opsional' ELSE 'HILANG' END AS status
   FROM dirujuk d
  WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns c
                     WHERE c.table_schema = 'public' AND c.table_name = d.tabel AND c.column_name = d.kolom)
- ORDER BY 1, 2;
+ ORDER BY 3, 1, 2;
