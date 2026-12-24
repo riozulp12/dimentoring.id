@@ -25,8 +25,8 @@ const KOLOM_UMUM = [
   "No WA",
   "Jenjang",
   "Tanggal Daftar",
-  "Sumber Daftar",
-  "Kode Referral",
+  "Kode Referral Milik Akun",
+  "Diajak Oleh (Kode Referral)",
   "UTM Source",
   "UTM Medium",
   "UTM Content",
@@ -89,6 +89,13 @@ export interface DataSinkron {
   }[];
   asesmen: { user_id: string; utm_medium: string | null }[];
   mentor: { mentorId: string; enrollmentId: string }[];
+  referral: { referrer_id: string; referee_id: string }[];
+}
+
+/** Akun yang perlu dicek manual; hanya jumlah, tidak ditulis ke sheet. */
+export interface TidakMasuk {
+  hanyaTryout: number;
+  kelasTanpaEnrollment: number;
 }
 
 export type Sel = string | number;
@@ -119,7 +126,7 @@ function perKunci<T>(daftar: T[], kunci: (x: T) => string | null | undefined): M
 }
 
 /** Satu orang paling banyak di satu tab: Aktif > Pembeli Latihan > Belum Bayar > Belum Lengkap. */
-export function susunTab(data: DataSinkron, kini: Date): Record<TabSinkron, Sel[][]> {
+export function susunTab(data: DataSinkron, kini: Date): { tab: Record<TabSinkron, Sel[][]>; tidakMasuk: TidakMasuk } {
   const peran = perKunci(data.peran, (p) => p.user_id);
   const bayar = perKunci(data.pembayaran, (p) => p.user_id);
   const enrollment = perKunci(data.enrollment, (e) => e.user_id);
@@ -130,7 +137,10 @@ export function susunTab(data: DataSinkron, kini: Date): Record<TabSinkron, Sel[
   const namaKelas = new Map(data.kelas.map((k) => [k.id, k.nama]));
   const namaPaket = new Map(data.paket.map((p) => [p.id, p.nama]));
   const namaUser = new Map(data.users.map((u) => [u.id, u.nama ?? ""]));
+  const kodeUser = new Map(data.users.map((u) => [u.id, u.kode_referral ?? ""]));
+  const pengajak = new Map(data.referral.map((r) => [r.referee_id, r.referrer_id]));
   const diperbarui = waktuSinkron(kini);
+  const tidakMasuk: TidakMasuk = { hanyaTryout: 0, kelasTanpaEnrollment: 0 };
 
   const hasil: Record<TabSinkron, Sel[][]> = { Aktif: [], "Pembeli Latihan": [], "Belum Bayar": [], "Belum Lengkap": [] };
 
@@ -147,10 +157,16 @@ export function susunTab(data: DataSinkron, kini: Date): Record<TabSinkron, Sel[
       (e) => e.alasan_keluar !== "refund" && (e.sumber === "manual" || adaBayarKelas),
     );
 
+    if (adaBayarKelas && !enrollment.has(u.id)) tidakMasuk.kelasTanpaEnrollment++;
+
     let tab: TabSinkron;
     if (kelasBayar.length > 0) tab = "Aktif";
     else if (lunas.some((p) => p.item_type === "paket_latihan")) tab = "Pembeli Latihan";
-    else if (lunas.length > 0) continue; // ada pembayaran berhasil lain (mis. kelas tanpa enrollment): bukan "belum bayar"
+    else if (lunas.length > 0) {
+      // Ada pembayaran berhasil lain (tryout, atau kelas tanpa enrollment): bukan "belum bayar".
+      if (lunas.every((p) => p.item_type === "tryout")) tidakMasuk.hanyaTryout++;
+      continue;
+    }
     else if (milik.length === 0) tab = "Belum Lengkap";
     else if (milik.some((p) => p.role_type === "student")) tab = "Belum Bayar";
     else continue;
@@ -166,8 +182,8 @@ export function susunTab(data: DataSinkron, kini: Date): Record<TabSinkron, Sel[
       u.no_wa ?? "",
       JENJANG[u.tingkat_kelas ?? ""] ?? JENJANG[u.sub_status ?? ""] ?? "",
       tanggalWib(u.created_at),
-      "", // Sumber Daftar: tidak ada kolomnya di database
       u.kode_referral ?? "",
+      kodeUser.get(pengajak.get(u.id) ?? "") ?? "",
       u.utm_source || dariLead("utm_source"),
       dariLead("utm_medium") || (isian.find((a) => a.utm_medium)?.utm_medium ?? ""),
       dariLead("utm_content"),
@@ -202,5 +218,5 @@ export function susunTab(data: DataSinkron, kini: Date): Record<TabSinkron, Sel[
 
     hasil[tab].push(baris);
   }
-  return hasil;
+  return { tab: hasil, tidakMasuk };
 }

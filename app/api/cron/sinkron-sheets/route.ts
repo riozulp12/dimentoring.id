@@ -29,14 +29,14 @@ export async function GET(request: NextRequest) {
 
   try {
     // Seluruh pembacaan selesai sebelum Google disentuh.
-    const tab = susunTab(await bacaDataSinkron(), new Date());
+    const { tab, tidakMasuk } = susunTab(await bacaDataSinkron(), new Date());
     const token = await ambilToken(process.env.GOOGLE_SERVICE_ACCOUNT_JSON!);
     for (const [variabel, daftar] of Object.entries(TAB_PER_SPREADSHEET)) {
       const isi: Partial<Record<TabSinkron, Sel[][]>> = {};
       for (const t of daftar) isi[t] = [KOLOM_TAB[t], ...tab[t]];
       await tulisSpreadsheet(token, process.env[variabel]!, isi);
     }
-    const jumlah = Object.fromEntries(Object.entries(tab).map(([nama, baris]) => [nama, baris.length]));
+    const jumlah = { ...Object.fromEntries(Object.entries(tab).map(([nama, baris]) => [nama, baris.length])), tidakMasuk };
     console.log("[sinkron-sheets] berhasil:", JSON.stringify(jumlah));
     return NextResponse.json(jumlah);
   } catch (galat) {

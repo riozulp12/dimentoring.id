@@ -60,11 +60,12 @@ const data = (isi: Partial<DataSinkron>): DataSinkron => ({
   leads: [],
   asesmen: [],
   mentor: [],
+  referral: [],
   ...isi,
 });
 const emailPerTab = (d: DataSinkron) =>
   Object.fromEntries(
-    Object.entries(susunTab(d, KINI)).map(([t, baris]) => [t, baris.map((b) => String(b[0]).split("@")[0]).sort()]),
+    Object.entries(susunTab(d, KINI).tab).map(([t, baris]) => [t, baris.map((b) => String(b[0]).split("@")[0]).sort()]),
   );
 const kolom = (t: TabSinkron, baris: (string | number)[]) => Object.fromEntries(KOLOM_TAB[t].map((k, i) => [k, baris[i]]));
 
@@ -101,7 +102,7 @@ describe("klasifikasi tab", () => {
   });
 
   it("admin, mentor, akun uji, dan akun dianonimkan dikecualikan", () => {
-    const hasil = susunTab(
+    const { tab: hasil, tidakMasuk } = susunTab(
       data({
         users: [
           user("admin"),
@@ -122,6 +123,29 @@ describe("klasifikasi tab", () => {
       KINI,
     );
     assert.deepEqual(Object.values(hasil).flat(), []);
+    assert.deepEqual(tidakMasuk, { hanyaTryout: 0, kelasTanpaEnrollment: 0 });
+  });
+});
+
+describe("akun yang tidak masuk tab", () => {
+  it("menghitung pembeli tryout saja dan pembayaran kelas tanpa enrollment, tanpa menulisnya", () => {
+    const { tab, tidakMasuk } = susunTab(
+      data({
+        users: [user("tryout"), user("yatim"), user("yatimlatihan"), user("campur")],
+        peran: ["tryout", "yatim", "yatimlatihan", "campur"].map(siswa),
+        pembayaran: [
+          bayar("tryout", "tryout"),
+          bayar("yatim", "kelas"),
+          bayar("yatimlatihan", "kelas"),
+          bayar("yatimlatihan", "paket_latihan"),
+          bayar("campur", "tryout"),
+          bayar("campur", "lainnya"),
+        ],
+      }),
+      KINI,
+    );
+    assert.deepEqual(tidakMasuk, { hanyaTryout: 1, kelasTanpaEnrollment: 2 });
+    assert.equal(Object.values(tab).flat().length, 1); // yatimlatihan tetap di Pembeli Latihan
   });
 });
 
@@ -130,7 +154,7 @@ describe("pemetaan kolom", () => {
     const d = data({
       users: [
         user("a", { no_wa: "081200000001", tingkat_kelas: "kelas_12", kode_referral: "KODE1", utm_source: "ig" }),
-        user("m", { nama: "Mentor Uji" }),
+        user("m", { nama: "Mentor Uji", kode_referral: "AJAK1" }),
       ],
       peran: [siswa("a"), { user_id: "m", role_type: "mentor", status: "active" }],
       pembayaran: [bayar("a", "kelas", 150000), bayar("a", "paket_latihan", 50000, "p1")],
@@ -147,15 +171,16 @@ describe("pemetaan kolom", () => {
       ],
       asesmen: [{ user_id: "a", utm_medium: null }],
       mentor: [{ mentorId: "m", enrollmentId: "e-a" }],
+      referral: [{ referrer_id: "m", referee_id: "a" }],
     });
-    assert.deepEqual(kolom("Aktif", susunTab(d, KINI).Aktif[0]), {
+    assert.deepEqual(kolom("Aktif", susunTab(d, KINI).tab.Aktif[0]), {
       Email: "a@contoh.invalid",
       Nama: "a",
       "No WA": "081200000001",
       Jenjang: "Kelas 12",
       "Tanggal Daftar": "2026-12-02",
-      "Sumber Daftar": "",
-      "Kode Referral": "KODE1",
+      "Kode Referral Milik Akun": "KODE1",
+      "Diajak Oleh (Kode Referral)": "AJAK1",
       "UTM Source": "ig",
       "UTM Medium": "cpc",
       "UTM Content": "iklan1",
@@ -170,7 +195,7 @@ describe("pemetaan kolom", () => {
   });
 
   it("tiap baris selebar header; nilai kosong tetap kosong", () => {
-    const hasil = susunTab(
+    const { tab: hasil } = susunTab(
       data({
         users: [user("l"), user("b"), user("t")],
         peran: [siswa("l"), siswa("b")],
@@ -182,6 +207,7 @@ describe("pemetaan kolom", () => {
     assert.equal(kolom("Pembeli Latihan", hasil["Pembeli Latihan"][0])["Kelas / Paket Terakhir"], "Paket Uji");
     const b = kolom("Belum Bayar", hasil["Belum Bayar"][0]);
     assert.equal(b["No WA"], "");
+    assert.equal(b["Diajak Oleh (Kode Referral)"], "");
     assert.equal(b["Persetujuan Dihubungi"], "Belum dicatat");
     assert.equal(b["Sudah Isi Asesmen"], "Tidak");
   });

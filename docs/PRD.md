@@ -642,6 +642,7 @@ Vercel Cron `0 2 * * *` (09.00 WIB) memanggil `GET /api/cron/sinkron-sheets` (`A
 - Belum Bayar: peran siswa, tanpa pembayaran berhasil apa pun.
 - Belum Lengkap: tanpa satu pun baris `user_roles`.
 - Dikecualikan: admin, mentor (aktif/pending), email `@example.com`, akun dianonimkan. Lead tanpa akun tidak ikut.
+- Respons dan log juga memuat jumlah akun yang hanya membeli tryout serta akun dengan pembayaran kelas berhasil tanpa enrollment.
 
 ## 7.6 Sistem Tryout (Free & Premium)
 

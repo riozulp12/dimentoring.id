@@ -19,7 +19,7 @@ async function semua<T>(tabel: string, kolom: string, saring?: [string, string])
 }
 
 export async function bacaDataSinkron(): Promise<DataSinkron> {
-  const [users, peran, pembayaran, enrollment, kelas, paket, leads, asesmen, mentor] = await Promise.all([
+  const [users, peran, pembayaran, enrollment, kelas, paket, leads, asesmen, mentor, referral] = await Promise.all([
     // "*": dianonimkan_pada baru ada sesudah db/hapus_akun_anonimkan.sql dipasang.
     semua<DataSinkron["users"][number]>("users", "*"),
     semua<DataSinkron["peran"][number]>("user_roles", "user_id, role_type, status"),
@@ -38,6 +38,7 @@ export async function bacaDataSinkron(): Promise<DataSinkron> {
     semua<DataSinkron["leads"][number]>("leads", "user_id, no_wa, utm_source, utm_medium, utm_content, consent_wa"),
     semua<{ user_id: string | null; utm_medium: string | null }>("assessments", "user_id, utm_medium"),
     getKepemilikanSiswa(null),
+    semua<DataSinkron["referral"][number]>("referrals", "referrer_id, referee_id"),
   ]);
   if (mentor === "gagal") throw new Error("Baca mentor gagal.");
   return {
@@ -50,5 +51,6 @@ export async function bacaDataSinkron(): Promise<DataSinkron> {
     leads,
     asesmen: asesmen.filter((a): a is DataSinkron["asesmen"][number] => a.user_id !== null),
     mentor,
+    referral,
   };
 }
