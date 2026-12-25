@@ -153,11 +153,17 @@ export default async function ManajemenSiswaDetailPage({
             <EmptySection text="Siswa ini belum pernah mengerjakan Assessment Prediksi PTN." />
           ) : (
             <div className="flex flex-col gap-3">
+              <Link
+                href={`/manajemen-siswa/${siswaId}/assessment`}
+                prefetch={false}
+                className="w-fit text-sm font-medium text-[#081EEA]"
+              >
+                Lihat hasil assessment terakhir (pembukaan dicatat)
+              </Link>
               {riwayatAssessment.map((item) => (
-                <Link
+                <div
                   key={item.id}
-                  href={`/assessment/hasil/${item.id}`}
-                  className="flex items-center justify-between gap-3 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 transition-colors hover:border-[#081EEA]"
+                  className="flex items-center justify-between gap-3 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4"
                 >
                   <div className="flex flex-col gap-1">
                     <p className="text-base text-black">{JALUR_LABEL[item.jalur] ?? item.jalur}</p>
@@ -171,7 +177,7 @@ export default async function ManajemenSiswaDetailPage({
                       <p className="text-xs text-[#7E7C7C]">{item.nilaiAkhirLabel}</p>
                     ) : null}
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           )}

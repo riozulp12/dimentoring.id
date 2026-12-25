@@ -25,6 +25,14 @@ const nextConfig: NextConfig = {
         source: "/auth/callback",
         headers: [{ key: "Cache-Control", value: "no-store, no-cache, must-revalidate" }],
       },
+      // Hasil Assessment siswa yang dibuka Admin/Mentor: jangan disimpan, jangan diindeks.
+      ...["/manajemen-siswa/:siswaId/assessment", "/siswa-binaan/:userId/assessment"].map((source) => ({
+        source,
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      })),
     ];
   },
   images: {
