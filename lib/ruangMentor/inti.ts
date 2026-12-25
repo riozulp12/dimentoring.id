@@ -4,7 +4,7 @@
  * Urutan setiap pembukaan: izin -> batas laju -> tulis log -> baru data. Gagal tulis log = tolak.
  */
 
-export const BATAS_PDF_BYTE = 20 * 1024 * 1024;
+export const BATAS_PDF_BYTE = 10 * 1024 * 1024;
 export const SOAL_PER_HALAMAN = 10;
 export const JENDELA_DETIK = 600;
 export const BATAS_LAJU = { pembahasan: 60, materi: 30, soal_daftar: 120 } as const;
@@ -196,13 +196,13 @@ export function periksaPermintaanUnggah(nama: unknown, ukuran: unknown): { ok: t
   const bersih = sanitasiNamaPdf(nama);
   if (!bersih) return { ok: false, error: "Hanya berkas .pdf yang diterima.", status: 400 };
   if (typeof ukuran !== "number" || !(ukuran > 0)) return { ok: false, error: "Berkas kosong.", status: 400 };
-  if (ukuran > BATAS_PDF_BYTE) return { ok: false, error: "Berkas terlalu besar (maks. 20 MB).", status: 413 };
+  if (ukuran > BATAS_PDF_BYTE) return { ok: false, error: "Berkas terlalu besar (maks. 10 MB).", status: 413 };
   return { ok: true, nama: bersih };
 }
 
 /** Pemeriksaan isi SESUDAH berkas ada di Storage: ukuran asli dan magic bytes %PDF-. */
 export async function periksaIsiPdf(berkas: Blob): Promise<string | null> {
-  if (berkas.size > BATAS_PDF_BYTE) return "Berkas terlalu besar (maks. 20 MB).";
+  if (berkas.size > BATAS_PDF_BYTE) return "Berkas terlalu besar (maks. 10 MB).";
   const awal = new TextDecoder("latin1").decode(await berkas.slice(0, 5).arrayBuffer());
   return awal === "%PDF-" ? null : "Isi berkas bukan PDF.";
 }
@@ -218,7 +218,8 @@ export interface MasukanMateri {
 export interface DepsSimpan {
   unduh(path: string): Promise<Blob | "gagal">;
   hapus(path: string): Promise<void>;
-  sisip(baris: Record<string, unknown>): Promise<"ok" | "gagal">;
+  /** "ganda" = path ini sudah tercatat (berkasnya dipakai, jangan dihapus). */
+  sisip(baris: Record<string, unknown>): Promise<"ok" | "ganda" | "gagal">;
 }
 
 export const rapikanJudul = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 150) : "");
@@ -250,5 +251,11 @@ export async function simpanUnggahan(adminId: string, m: MasukanMateri, deps: De
     ukuran_bytes: berkas.size,
     diunggah_oleh: adminId,
   });
-  return hasil === "gagal" ? json({ error: "Gagal menyimpan materi." }, 500) : json({});
+  if (hasil === "ganda") return json({ error: "Berkas ini sudah tersimpan." }, 409);
+  if (hasil === "gagal") {
+    // Tidak tercatat = berkas yatim di Storage.
+    await deps.hapus(m.path);
+    return json({ error: "Gagal menyimpan materi. Unggah ulang berkasnya." }, 500);
+  }
+  return json({});
 }

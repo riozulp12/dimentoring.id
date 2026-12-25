@@ -51,12 +51,13 @@ export async function POST(request: NextRequest) {
       unduh: depsRuang.unduh,
       async hapus(path) {
         const { error } = await storage.remove([path]);
-        if (error) console.error("[materi-subtes] hapus berkas tidak sah gagal:", error);
+        if (error) console.error("[materi-subtes] hapus berkas gagal:", error);
       },
       async sisip(baris) {
         const { error } = await supabaseServer.from("materi_subtes").insert(baris);
         if (error) console.error("[materi-subtes] simpan gagal:", error);
-        return error ? "gagal" : "ok";
+        // 23505 = path_storage sudah ada di tabel.
+        return !error ? "ok" : error.code === "23505" ? "ganda" : "gagal";
       },
     },
   );

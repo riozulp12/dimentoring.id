@@ -9006,7 +9006,7 @@ CREATE TABLE IF NOT EXISTS materi_subtes (
     deskripsi      TEXT,
     urutan         INT NOT NULL DEFAULT 0,
     path_storage   TEXT NOT NULL UNIQUE,
-    ukuran_bytes   BIGINT NOT NULL CHECK (ukuran_bytes > 0 AND ukuran_bytes <= 20971520),
+    ukuran_bytes   BIGINT NOT NULL CHECK (ukuran_bytes > 0 AND ukuran_bytes <= 10485760),
     status         TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'terbit')),
     diunggah_oleh  UUID REFERENCES users(id) ON DELETE SET NULL,
     dibuat_pada    TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -9042,7 +9042,7 @@ BEGIN
     IF to_regclass('storage.buckets') IS NOT NULL THEN
         EXECUTE $q$
             INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-            VALUES ('materi-subtes', 'materi-subtes', false, 20971520, ARRAY['application/pdf'])
+            VALUES ('materi-subtes', 'materi-subtes', false, 10485760, ARRAY['application/pdf'])
             ON CONFLICT (id) DO NOTHING
         $q$;
     END IF;

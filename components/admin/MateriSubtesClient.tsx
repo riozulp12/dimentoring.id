@@ -89,7 +89,7 @@ export default function MateriSubtesClient({ subtes, materi }: { subtes: Subtes[
       </select>
 
       <form onSubmit={unggah} className="flex flex-col gap-3 rounded-[16px] border border-line bg-white p-4">
-        <p className="text-sm font-semibold">Unggah materi (PDF, maks. 20 MB). Tersimpan sebagai draf.</p>
+        <p className="text-sm font-semibold">Unggah materi (PDF, maks. 10 MB). Tersimpan sebagai draf.</p>
         <input type="file" name="berkas" accept="application/pdf,.pdf" required className="text-sm" />
         <input name="judul" maxLength={150} placeholder="Judul (kosong = nama berkas)" className={ISIAN} />
         <input name="deskripsi" maxLength={1000} placeholder="Deskripsi (opsional)" className={ISIAN} />

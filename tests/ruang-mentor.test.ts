@@ -122,7 +122,7 @@ test("materi: satu log per pembukaan; berkas butuh izin + tiket, no-store, inlin
   assert.equal((await catatPembukaan(mentor, "materi", SUBTES, MATERI, laju.deps)).status, "dibatasi");
 });
 
-test("unggahan: bukan PDF dan lebih dari 20 MB ditolak", async () => {
+test("unggahan: bukan PDF dan lebih dari 10 MB ditolak", async () => {
   assert.equal(sanitasiNamaPdf("../../etc/Materi <1>.PDF"), "Materi 1.PDF");
   assert.equal(sanitasiNamaPdf("materi.docx"), null);
   assert.equal(periksaPermintaanUnggah("a.exe", 10).ok, false);
@@ -143,6 +143,19 @@ test("unggahan: bukan PDF dan lebih dari 20 MB ditolak", async () => {
   });
   assert.equal(res.status, 400);
   assert.deepEqual(jejak, ["hapus"]);
+
+  // PDF sah tetapi pencatatan gagal = berkas dibuang; path yang sudah tercatat TIDAK dibuang.
+  for (const [hasil, kode, harap] of [["gagal", 500, ["hapus"]], ["ganda", 409, []], ["ok", 200, []]] as const) {
+    const j: string[] = [];
+    const r = await simpanUnggahan(admin.userId, { subtesId: SUBTES, path: "p", judul: "j", deskripsi: null, urutan: 0 }, {
+      unduh: async () => new Blob(["%PDF-1.7"]),
+      hapus: async () => void j.push("hapus"),
+      sisip: async () => hasil,
+    });
+    assert.equal(r.status, kode);
+    assert.deepEqual(j, harap);
+  }
+  assert.equal(BATAS_PDF_BYTE, 10 * 1024 * 1024);
 });
 
 test("daftar soal tidak memilih kunci/pembahasan; halaman mencatat sebelum membaca", () => {
