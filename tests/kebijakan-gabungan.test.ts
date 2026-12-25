@@ -18,6 +18,7 @@ import {
   KEBIJAKAN_REFUND,
   KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU,
   KEBIJAKAN_PRIVASI_VERSI,
+  KEBIJAKAN_EMAIL_KONTAK,
   KEBIJAKAN_REFUND_TANGGAL_BERLAKU,
   KEBIJAKAN_REFUND_VERSI,
   RINGKASAN_REFUND_CHECKOUT,
@@ -65,9 +66,9 @@ describe("halaman /kebijakan", () => {
     assert.match(halaman, /KEBIJAKAN_REFUND_VERSI/);
   });
 
-  it("tanggal & versi dipisah per bagian: Privasi 23 Desember 2026 (v2), Refund 5 November 2026 (v1)", () => {
-    assert.equal(KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU, "23 Desember 2026");
-    assert.equal(KEBIJAKAN_PRIVASI_VERSI, "v2");
+  it("tanggal & versi dipisah per bagian: Privasi 25 Desember 2026 (v3), Refund 5 November 2026 (v1)", () => {
+    assert.equal(KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU, "25 Desember 2026");
+    assert.equal(KEBIJAKAN_PRIVASI_VERSI, "v3");
     assert.equal(KEBIJAKAN_REFUND_TANGGAL_BERLAKU, "5 November 2026");
     assert.equal(KEBIJAKAN_REFUND_VERSI, "v1");
     assert.notEqual(KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU, KEBIJAKAN_REFUND_TANGGAL_BERLAKU);
@@ -75,8 +76,8 @@ describe("halaman /kebijakan", () => {
     assert.match(halaman, /Berlaku sejak: \{KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU\} · Versi: \{KEBIJAKAN_PRIVASI_VERSI\}/);
     assert.match(halaman, /Berlaku sejak: \{KEBIJAKAN_REFUND_TANGGAL_BERLAKU\} · Versi: \{KEBIJAKAN_REFUND_VERSI\}/);
     // Dokumen sumber ikut sama.
-    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Berlaku sejak: 23 Desember 2026\s*$/m);
-    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Versi: v2\s*$/m);
+    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Berlaku sejak: 25 Desember 2026\s*$/m);
+    assert.match(baca("docs/legal/kebijakan-privasi-v1.md"), /^Versi: v3\s*$/m);
     assert.match(baca("docs/legal/kebijakan-refund-v1.md"), /^Berlaku sejak: 5 November 2026\s*$/m);
     assert.match(baca("docs/legal/kebijakan-refund-v1.md"), /^Versi: v1\s*$/m);
   });
@@ -136,6 +137,31 @@ describe("halaman /kebijakan", () => {
       assert.doesNotMatch(teks, /12 bulan/);
       assert.ok(teks.includes("Belum ada penghapusan otomatis"));
     }
+  });
+
+  it("bagian 11 Info promosi: hanya 6 butir bernomor, di akhir Privasi; bagian lain tetap", () => {
+    const butir = [
+      "Selain pesan layanan, kami bisa mengirim info promosi dan program (misalnya paket latihan, try out, dan beasiswa) lewat WhatsApp dan email, tetapi hanya kalau kamu menyetujuinya secara terpisah.",
+      "Izin ini opsional dan tidak memengaruhi akses ke akun, kelas, atau layanan lain.",
+      "Kami mencatat waktu, versi teks, dan sumber persetujuanmu.",
+      "Nomor WhatsApp dan email kamu diproses oleh penyedia layanan pengiriman pesan yang kami pakai untuk keperluan ini.",
+      "Kamu bisa berhenti kapan saja dengan membalas STOP pada pesan WhatsApp atau menghubungi info.dimentoring@gmail.com. Kami berhenti mengirim promosi secepatnya, dan berhenti dari promosi tidak menghapus akunmu.",
+      "Jika usiamu di bawah 18 tahun, minta izin orang tua atau wali sebelum menyetujui.",
+    ];
+    const dok = baca("docs/legal/kebijakan-privasi-v1.md").replace(/\r\n/g, "\n");
+    assert.deepEqual(
+      [...dok.matchAll(/^## (\d+)\./gm)].map((m) => Number(m[1])),
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    );
+    const isiDok = dok.split("## 11. Info promosi (opsional)\n")[1].split("\n---")[0].trim();
+    assert.equal(isiDok, butir.map((b, i) => `${i + 1}. ${b}`).join("\n"));
+
+    const bagian = halaman.split("11. Info promosi (opsional)</h3>")[1].split("</section>")[0];
+    assert.match(bagian, /^\s*<ol className=\{olClass\}>[\s\S]*<\/ol>\s*$/);
+    assert.deepEqual(
+      [...bagian.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1].replace("<EmailLink />", KEBIJAKAN_EMAIL_KONTAK)),
+      butir,
+    );
   });
 
   it("bagian Refund: 7 poin, dirender dari lib/shared/kebijakan.ts", () => {

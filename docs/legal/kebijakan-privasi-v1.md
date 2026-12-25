@@ -1,7 +1,7 @@
 # Kebijakan Privasi dimentoring.id
 
-Berlaku sejak: 23 Desember 2026
-Versi: v2
+Berlaku sejak: 25 Desember 2026
+Versi: v3
 
 Kebijakan ini menjelaskan data apa yang kami kumpulkan di dimentoring.id, untuk apa, dan hak kamu atas data itu. Kami menyusunnya mengacu pada Undang-Undang Pelindungan Data Pribadi (UU No. 27 Tahun 2022).
 
@@ -84,6 +84,15 @@ Saat akun dihapus, data pribadi kamu dihapus atau dianonimkan, catatan transaksi
 ## 10. Perubahan kebijakan
 
 Kalau kebijakan ini berubah, kami memperbarui tanggal dan versi di atas, dan memberi tahu pengguna terdaftar untuk perubahan yang penting.
+
+## 11. Info promosi (opsional)
+
+1. Selain pesan layanan, kami bisa mengirim info promosi dan program (misalnya paket latihan, try out, dan beasiswa) lewat WhatsApp dan email, tetapi hanya kalau kamu menyetujuinya secara terpisah.
+2. Izin ini opsional dan tidak memengaruhi akses ke akun, kelas, atau layanan lain.
+3. Kami mencatat waktu, versi teks, dan sumber persetujuanmu.
+4. Nomor WhatsApp dan email kamu diproses oleh penyedia layanan pengiriman pesan yang kami pakai untuk keperluan ini.
+5. Kamu bisa berhenti kapan saja dengan membalas STOP pada pesan WhatsApp atau menghubungi info.dimentoring@gmail.com. Kami berhenti mengirim promosi secepatnya, dan berhenti dari promosi tidak menghapus akunmu.
+6. Jika usiamu di bawah 18 tahun, minta izin orang tua atau wali sebelum menyetujui.
 
 ---
 

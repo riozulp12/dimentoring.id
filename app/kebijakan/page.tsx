@@ -43,6 +43,7 @@ export const metadata: Metadata = {
 
 const pClass = "text-sm leading-[1.7] text-black sm:text-base";
 const ulClass = "flex list-disc flex-col gap-1.5 pl-5 text-sm leading-[1.7] text-black sm:text-base";
+const olClass = "flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-[1.7] text-black sm:text-base";
 const h2Class = "text-xl font-bold tracking-[-0.02em] text-black sm:text-2xl";
 const h3Class = "text-lg font-semibold text-black sm:text-xl";
 const metaClass = "text-sm text-[#7E7C7C] sm:text-base";
@@ -272,6 +273,18 @@ export default async function KebijakanPage() {
                   Kalau kebijakan ini berubah, kami memperbarui tanggal dan versi di atas, dan memberi tahu pengguna
                   terdaftar untuk perubahan yang penting.
                 </p>
+              </section>
+
+              <section className="flex flex-col gap-2.5">
+                <h3 className={h3Class}>11. Info promosi (opsional)</h3>
+                <ol className={olClass}>
+                  <li>Selain pesan layanan, kami bisa mengirim info promosi dan program (misalnya paket latihan, try out, dan beasiswa) lewat WhatsApp dan email, tetapi hanya kalau kamu menyetujuinya secara terpisah.</li>
+                  <li>Izin ini opsional dan tidak memengaruhi akses ke akun, kelas, atau layanan lain.</li>
+                  <li>Kami mencatat waktu, versi teks, dan sumber persetujuanmu.</li>
+                  <li>Nomor WhatsApp dan email kamu diproses oleh penyedia layanan pengiriman pesan yang kami pakai untuk keperluan ini.</li>
+                  <li>Kamu bisa berhenti kapan saja dengan membalas STOP pada pesan WhatsApp atau menghubungi <EmailLink />. Kami berhenti mengirim promosi secepatnya, dan berhenti dari promosi tidak menghapus akunmu.</li>
+                  <li>Jika usiamu di bawah 18 tahun, minta izin orang tua atau wali sebelum menyetujui.</li>
+                </ol>
               </section>
             </div>
           </section>

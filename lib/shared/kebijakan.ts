@@ -14,10 +14,9 @@ export const HREF_KEBIJAKAN_PRIVASI = "/kebijakan#privasi";
 export const HREF_KEBIJAKAN_REFUND = "/kebijakan#refund";
 export const HREF_KEBIJAKAN_PAKET_LATIHAN = "/kebijakan#paket-latihan";
 
-// Tanggal berlaku & versi dipisah per bagian: Privasi v2 (cookie referral, penanda perangkat,
-// Meta Pixel); Refund v1. Versi persetujuan WhatsApp terpisah dan tidak ikut naik.
-export const KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU = "23 Desember 2026";
-export const KEBIJAKAN_PRIVASI_VERSI = "v2";
+// Tanggal berlaku & versi dipisah per bagian: Privasi v3 (info promosi opsional); Refund v1. Versi persetujuan WhatsApp terpisah dan tidak ikut naik.
+export const KEBIJAKAN_PRIVASI_TANGGAL_BERLAKU = "25 Desember 2026";
+export const KEBIJAKAN_PRIVASI_VERSI = "v3";
 export const KEBIJAKAN_REFUND_TANGGAL_BERLAKU = "5 November 2026";
 export const KEBIJAKAN_REFUND_VERSI = "v1";
 
