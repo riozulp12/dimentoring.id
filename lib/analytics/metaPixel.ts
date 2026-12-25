@@ -28,11 +28,11 @@ const PREFIX_PRIVAT = [
   // siswa
   "checkout", "kelas", "latihan", "latihan-soal", "payment-status", "pembayaran", "referral",
   // mentor
-  "honor", "kelas-saya", "review-konten", "siswa-binaan", "studio-soal",
+  "honor", "kelas-saya", "review-konten", "siswa-binaan", "studio-soal", "ruang-mentor",
   // admin
   "analytics", "approval-mentor", "bank-soal", "kelola-assessment", "kelola-kelas", "kelola-konten",
   "kelola-paket-latihan",
-  "impor-soal", "kode-promo", "leads", "manajemen-siswa", "penugasan-studio-soal", "riwayat-transaksi",
+  "impor-soal", "kode-promo", "leads", "manajemen-siswa", "materi-subtes", "penugasan-studio-soal", "riwayat-transaksi",
   "referral-tinjauan", "rekap-ambassador", "refund-pembayaran", "sesi-review", "undang-admin",
   // auth & API
   "login", "daftar", "daftar-admin", "forgot-password", "lengkapi-profil", "reset-password",

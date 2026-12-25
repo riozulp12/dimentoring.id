@@ -379,7 +379,7 @@ const teks = (v: unknown): string => (typeof v === "string" ? v : "");
 const larik = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Daftar-izin blok bacaan: hanya field di bawah, dengan tipe yang dipaksa; jenis lain dibuang. */
-function blokAman(blok: unknown): BlokStimulus[] {
+export function blokAman(blok: unknown): BlokStimulus[] {
   return larik(blok).flatMap((mentah): BlokStimulus[] => {
     const b = (typeof mentah === "object" && mentah !== null ? mentah : {}) as Record<string, unknown>;
     if (b.jenis === "teks") return [{ jenis: "teks", teks: teks(b.teks) }];

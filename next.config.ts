@@ -10,7 +10,13 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
+    const privat = [
+      { key: "Cache-Control", value: "private, no-store" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+    ];
     return [
+      { source: "/ruang-mentor/:path*", headers: privat },
+      { source: "/api/ruang-mentor/:path*", headers: privat },
       {
         // Halaman perantara OAuth Google — `code` di URL cuma sekali pakai
         // (PKCE), jadi respons ini tidak boleh pernah kena cache CDN/browser.
