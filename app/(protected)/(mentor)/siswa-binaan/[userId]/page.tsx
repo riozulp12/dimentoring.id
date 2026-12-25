@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
@@ -71,6 +72,14 @@ export default async function SiswaBinaanDetailPage({
             <p className="text-sm text-[#7E7C7C]">Progress Kehadiran</p>
           </div>
         </div>
+
+        <Link
+          href={`/siswa-binaan/${detail.userId}/assessment`}
+          prefetch={false}
+          className="w-fit text-sm font-medium text-[#081EEA]"
+        >
+          Lihat hasil assessment terakhir (pembukaan dicatat)
+        </Link>
 
         <div className="flex flex-col gap-4">
           <h2 className="text-lg font-medium tracking-[-0.02em] text-black sm:text-xl">Materi</h2>

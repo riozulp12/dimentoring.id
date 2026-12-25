@@ -40,7 +40,7 @@ describe("isPathTrackable", () => {
     }
   });
   it("halaman privat/auth/API tidak dilacak", () => {
-    for (const p of ["/dashboard/siswa", "/profil", "/checkout/abc", "/payment-status/1", "/siswa-binaan/uuid", "/approval-mentor/uuid", "/login", "/daftar", "/reset-password", "/api/x", "/r/KODE"]) {
+    for (const p of ["/dashboard/siswa", "/profil", "/checkout/abc", "/payment-status/1", "/siswa-binaan/uuid", "/approval-mentor/uuid", "/manajemen-siswa/uuid/assessment", "/siswa-binaan/uuid/assessment", "/login", "/daftar", "/reset-password", "/api/x", "/r/KODE"]) {
       assert.equal(isPathTrackable(p), false, p);
     }
   });
