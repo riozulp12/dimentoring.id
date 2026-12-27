@@ -42,13 +42,13 @@ describe("uraiMapelKelompok", () => {
 
   it("baris 17 Komputer", () =>
     assert.deepEqual(uraiMapelKelompok(teks(17), unik), {
-      calon: ["Matematika Tingkat Lanjut"], maks: 2, bebas: false, perluTinjau: false,
+      calon: ["Matematika Tingkat Lanjut"], grup: [["Matematika Tingkat Lanjut"]], maks: 2, bebas: false, perluTinjau: false,
     }));
   it("baris 32 Pendidikan: bebas, maks 1", () =>
-    assert.deepEqual(uraiMapelKelompok(teks(32), unik), { calon: [], maks: 1, bebas: true, perluTinjau: false }));
+    assert.deepEqual(uraiMapelKelompok(teks(32), unik), { calon: [], grup: [], maks: 1, bebas: true, perluTinjau: false }));
   it("Fisika/Kimia: eksklusif, maks 1", () =>
     assert.deepEqual(uraiMapelKelompok("Fisika/Kimia", unik), {
-      calon: ["Fisika", "Kimia"], maks: 1, bebas: false, perluTinjau: false,
+      calon: ["Fisika", "Kimia"], grup: [["Fisika", "Kimia"]], maks: 1, bebas: false, perluTinjau: false,
     }));
   it("baris 33: eksklusif bercampur dan/atau ditandai perlu tinjau", () => {
     const h = uraiMapelKelompok(teks(33), unik);
