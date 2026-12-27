@@ -12,7 +12,7 @@ INSERT INTO ptn_jurusan (id, nama_universitas, nama_jurusan, rumpun, jenjang, pr
 VALUES ('d4000000-0000-4000-8000-0000000000ff', 'DRYRUN PTN', 'DRYRUN Prodi', 'saintek', 'S1',
         (SELECT id FROM provinsi WHERE nama = 'DRYRUN Provinsi'), 20, 100, 'snbp', 'dryrun', 2026);
 
--- 1 v1, 2 v2, 3 tanpa prestasi, 4 v3, 5 v4 asli, 6 tingkat tidak sah.
+-- 1 v1, 2 v2, 3 tanpa prestasi, 4 v3, 5 v4 asli, 6 tingkat tidak sah, 7 ditahan (v4 63 < tersimpan 80).
 INSERT INTO assessments (id, anonymous_trial_id, jalur, input_data, rata_rata_rapor, nilai_prestasi, nilai_akhir, nilai_akhir_label)
 SELECT ('d4000000-0000-4000-8000-00000000000' || u.no)::uuid, 'dryrun', 'snbp',
        jsonb_build_object(
@@ -25,7 +25,8 @@ SELECT ('d4000000-0000-4000-8000-00000000000' || u.no)::uuid, 'dryrun', 'snbp',
                (3, 80.00, NULL, NULL, 'v2', 80.00),
                (4, 80.00, 'nasional', 'juara_1', 'v3', 82.50),
                (5, 80.00, 'nasional', 'juara_1', 'v4', 82.00),
-               (6, 80.00, 'toString', 'juara_1', 'v2', 80.00))
+               (6, 80.00, 'toString', 'juara_1', 'v2', 80.00),
+               (7, 60.00, 'internasional', 'juara_1', NULL, 80.00))
        AS u(no, r, t, j, versi, lama);
 
 INSERT INTO assessment_pilihan (assessment_id, urutan_pilihan, ptn_jurusan_id, keketatan_score, keketatan_label,
@@ -57,7 +58,9 @@ REVOKE ALL ON TABLE assessment_snbp_cadangan_v2, assessment_pilihan_cadangan_v2 
 -- ---- Hitung sasaran ----
 -- v1 (tanpa rumus_versi) atau v2, dengan tingkat dan juara yang ada di tabel bonus (BONUS_PRESTASI) dan lima semester 0-100.
 -- numeric itu eksak, jadi round(x, 2) sama dengan bulatkanNilai() di TypeScript (setengah ke atas).
+-- Nilai TIDAK PERNAH diturunkan: baris yang N_v4 < nilai_akhir tersimpan ditahan (tidak diubah, tidak dicadangkan).
 CREATE TEMP TABLE _hitung_ulang_v4 ON COMMIT DROP AS
+SELECT * FROM (
 WITH bonus (tingkat, juara, poin) AS (VALUES
         ('internasional', 'juara_1', 3.0), ('internasional', 'juara_2', 2.5), ('internasional', 'juara_3', 2.0), ('internasional', 'partisipasi', 1.0),
         ('nasional', 'juara_1', 2.0), ('nasional', 'juara_2', 1.5), ('nasional', 'juara_3', 1.0), ('nasional', 'partisipasi', 0.5),
@@ -75,7 +78,9 @@ dasar AS (
 SELECT id, lama, poin, r,
        round(least(100, 0.5 * r + 0.5 * r + poin), 2) AS n,
        round(least(100, 0.7 * r + 0.3 * r + poin), 2) AS n_w70
-  FROM dasar WHERE r IS NOT NULL;
+  FROM dasar WHERE r IS NOT NULL
+) t
+ WHERE t.n >= coalesce(t.lama, t.n);
 
 -- ---- Cadangan SEBELUM update (yang sudah ada tidak ditimpa) ----
 INSERT INTO assessment_snbp_cadangan_v2 (assessment_id, nilai_akhir, nilai_akhir_label, input_data)
@@ -131,7 +136,8 @@ BEGIN
                    (3, 80.00, 'Sedang', 'v2', 1.00, 'Peluang Kecil'),
                    (4, 82.50, 'Sedang', 'v3', 1.00, 'Peluang Kecil'),
                    (5, 82.00, 'Sedang', 'v4', 1.00, 'Peluang Kecil'),
-                   (6, 80.00, 'Sedang', 'v2', 1.00, 'Peluang Kecil'))
+                   (6, 80.00, 'Sedang', 'v2', 1.00, 'Peluang Kecil'),
+                   (7, 80.00, 'Sedang', NULL, 1.00, 'Peluang Kecil'))
            AS h(no, n, label, versi, peluang, peluang_label)
       JOIN assessments a ON a.id = ('d4000000-0000-4000-8000-00000000000' || h.no)::uuid
       JOIN assessment_pilihan p ON p.assessment_id = a.id

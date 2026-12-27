@@ -5,20 +5,38 @@
 --             (3) db/hitung_ulang_bonus_prestasi_verify.sql.
 -- Pembatalan: db/hitung_ulang_bonus_prestasi_rollback.sql
 --
--- PERHATIAN: v4 bisa lebih RENDAH dari nilai v2 (mis. R 80, internasional juara_1: 85 -> 83), dan bisa naik
--- lebih dari 3 poin dari nilai v1. Lihat jumlahnya dengan query pratinjau di bawah sebelum COMMIT.
+-- Baris yang nilai v4-nya lebih rendah DITAHAN: tetap berstatus v1/v2 dan muncul lagi sebagai sasaran bila query
+-- dijalankan ulang; itu disengaja.
 --
 -- HITUNGAN (hanya baca, jalankan sendiri-sendiri).
--- (a) Sasaran dan yang akan dilewati, sebelum migrasi:
---   SELECT count(*) FILTER (WHERE sah) AS sasaran, count(*) FILTER (WHERE NOT sah) AS dilewati
---     FROM (SELECT EXISTS (SELECT 1 FROM (VALUES ('internasional', 'juara_1', 3.0), ('internasional', 'juara_2', 2.5), ('internasional', 'juara_3', 2.0), ('internasional', 'partisipasi', 1.0), ('nasional', 'juara_1', 2.0), ('nasional', 'juara_2', 1.5), ('nasional', 'juara_3', 1.0), ('nasional', 'partisipasi', 0.5), ('provinsi', 'juara_1', 1.5), ('provinsi', 'juara_2', 1.0), ('provinsi', 'juara_3', 0.75), ('provinsi', 'partisipasi', 0.25), ('kabupaten_kota', 'juara_1', 1.0), ('kabupaten_kota', 'juara_2', 0.75), ('kabupaten_kota', 'juara_3', 0.5), ('kabupaten_kota', 'partisipasi', 0.25)) AS b (tingkat, juara, poin)
---                           WHERE b.tingkat = a.input_data->'prestasi'->>'tingkatKejuaraan' AND b.juara = a.input_data->'prestasi'->>'juaraBerapa')
---                  AND (SELECT CASE WHEN count(v.x) = 5 THEN sum(v.x) / 5 END FROM (SELECT CASE WHEN jsonb_typeof(a.input_data->'nilaiRapor'->('semester' || n)) = 'number' THEN (a.input_data->'nilaiRapor'->>('semester' || n))::numeric END AS x FROM generate_series(1, 5) n) v WHERE v.x BETWEEN 0 AND 100) IS NOT NULL AS sah
---             FROM assessments a
---            WHERE a.jalur = 'snbp' AND coalesce(a.input_data->>'rumus_versi', 'v2') = 'v2' AND (a.nilai_prestasi IS NOT NULL OR coalesce(jsonb_typeof(a.input_data->'prestasi'), 'null') <> 'null')) x;
+-- (a) Jumlah diproses, ditahan (v4 lebih rendah, tidak disentuh), dan dilewati (data tidak sah), sebelum migrasi:
+--   WITH h AS (
+--   WITH bonus (tingkat, juara, poin) AS (VALUES
+--           ('internasional', 'juara_1', 3.0), ('internasional', 'juara_2', 2.5), ('internasional', 'juara_3', 2.0), ('internasional', 'partisipasi', 1.0),
+--           ('nasional', 'juara_1', 2.0), ('nasional', 'juara_2', 1.5), ('nasional', 'juara_3', 1.0), ('nasional', 'partisipasi', 0.5),
+--           ('provinsi', 'juara_1', 1.5), ('provinsi', 'juara_2', 1.0), ('provinsi', 'juara_3', 0.75), ('provinsi', 'partisipasi', 0.25),
+--           ('kabupaten_kota', 'juara_1', 1.0), ('kabupaten_kota', 'juara_2', 0.75), ('kabupaten_kota', 'juara_3', 0.5), ('kabupaten_kota', 'partisipasi', 0.25)),
+--   dasar AS (
+--       SELECT a.id, a.nilai_akhir AS lama, b.poin, (SELECT CASE WHEN count(v.x) = 5 THEN sum(v.x) / 5 END
+--                 FROM (SELECT CASE WHEN jsonb_typeof(a.input_data->'nilaiRapor'->('semester' || n)) = 'number'
+--                                   THEN (a.input_data->'nilaiRapor'->>('semester' || n))::numeric END AS x
+--                         FROM generate_series(1, 5) n) v
+--                WHERE v.x BETWEEN 0 AND 100) AS r
+--         FROM assessments a JOIN bonus b ON b.tingkat = a.input_data->'prestasi'->>'tingkatKejuaraan' AND b.juara = a.input_data->'prestasi'->>'juaraBerapa'
+--        WHERE a.jalur = 'snbp' AND coalesce(a.input_data->>'rumus_versi', 'v2') = 'v2'
+--   )
+--   SELECT id, lama, poin, r,
+--          round(least(100, 0.5 * r + 0.5 * r + poin), 2) AS n,
+--          round(least(100, 0.7 * r + 0.3 * r + poin), 2) AS n_w70
+--     FROM dasar WHERE r IS NOT NULL
+--   )
+--   SELECT (SELECT count(*) FROM h t WHERE t.n >= coalesce(t.lama, t.n)) AS diproses,
+--          (SELECT count(*) FROM h WHERE n < lama) AS ditahan,
+--          (SELECT count(*) FROM assessments a WHERE a.jalur = 'snbp' AND coalesce(a.input_data->>'rumus_versi', 'v2') = 'v2' AND (a.nilai_prestasi IS NOT NULL OR coalesce(jsonb_typeof(a.input_data->'prestasi'), 'null') <> 'null')) - (SELECT count(*) FROM h) AS dilewati;
 -- (b) Pratinjau arah perubahan, sebelum migrasi:
 --   SELECT count(*) FILTER (WHERE n < lama) AS turun, count(*) FILTER (WHERE n = lama) AS tetap,
---          count(*) FILTER (WHERE n > lama) AS naik, min(n - lama) AS terbesar_turun, max(n - lama) AS terbesar_naik
+--          count(*) FILTER (WHERE n > lama) AS naik, count(*) FILTER (WHERE n < lama) AS ditahan,
+--          min(n - lama) AS terbesar_turun, max(n - lama) AS terbesar_naik
 --     FROM (
 --   WITH bonus (tingkat, juara, poin) AS (VALUES
 --           ('internasional', 'juara_1', 3.0), ('internasional', 'juara_2', 2.5), ('internasional', 'juara_3', 2.0), ('internasional', 'partisipasi', 1.0),
@@ -68,7 +86,9 @@ REVOKE ALL ON TABLE assessment_snbp_cadangan_v2, assessment_pilihan_cadangan_v2 
 -- ---- Hitung sasaran ----
 -- v1 (tanpa rumus_versi) atau v2, dengan tingkat dan juara yang ada di tabel bonus (BONUS_PRESTASI) dan lima semester 0-100.
 -- numeric itu eksak, jadi round(x, 2) sama dengan bulatkanNilai() di TypeScript (setengah ke atas).
+-- Nilai TIDAK PERNAH diturunkan: baris yang N_v4 < nilai_akhir tersimpan ditahan (tidak diubah, tidak dicadangkan).
 CREATE TEMP TABLE _hitung_ulang_v4 ON COMMIT DROP AS
+SELECT * FROM (
 WITH bonus (tingkat, juara, poin) AS (VALUES
         ('internasional', 'juara_1', 3.0), ('internasional', 'juara_2', 2.5), ('internasional', 'juara_3', 2.0), ('internasional', 'partisipasi', 1.0),
         ('nasional', 'juara_1', 2.0), ('nasional', 'juara_2', 1.5), ('nasional', 'juara_3', 1.0), ('nasional', 'partisipasi', 0.5),
@@ -86,7 +106,9 @@ dasar AS (
 SELECT id, lama, poin, r,
        round(least(100, 0.5 * r + 0.5 * r + poin), 2) AS n,
        round(least(100, 0.7 * r + 0.3 * r + poin), 2) AS n_w70
-  FROM dasar WHERE r IS NOT NULL;
+  FROM dasar WHERE r IS NOT NULL
+) t
+ WHERE t.n >= coalesce(t.lama, t.n);
 
 -- ---- Cadangan SEBELUM update (yang sudah ada tidak ditimpa) ----
 INSERT INTO assessment_snbp_cadangan_v2 (assessment_id, nilai_akhir, nilai_akhir_label, input_data)
