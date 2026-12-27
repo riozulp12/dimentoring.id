@@ -63,7 +63,7 @@ interface GenerateAssessmentNoteInput {
   nilaiAkhir: number;
   nilaiAkhirLabel: string;
   pilihan: PilihanNoteInput[];
-  /** Nilai berbeda per pilihan (v3): yang dikirim hanya nilai pilihan pertama. */
+  /** Nilai berbeda per pilihan (mapel pendukung): yang dikirim hanya nilai pilihan pertama. */
   hanyaNilaiPilihanPertama?: boolean;
 }
 

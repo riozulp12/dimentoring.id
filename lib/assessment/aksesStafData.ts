@@ -5,7 +5,8 @@ import { verifyStudentExists } from "@/lib/admin/getManajemenSiswaData";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
 import type { AssessmentRingkas, DepsAksesStaf } from "./aksesStaf";
-import { bacaNilaiPilihan, bacaRumusV2, type NilaiPilihan } from "./calculatePeluang";
+import { bacaNilaiPilihan, bacaRumus, type Rumus } from "./calculatePeluang";
+import { susunKeterangan } from "./keteranganNilai";
 
 /** Pembaca database untuk lib/assessment/aksesStaf.ts. Tidak pernah membaca kontak siswa (WA, email). */
 
@@ -23,7 +24,6 @@ export interface PilihanSnbp {
   peluangScore: number;
   peluangLabel: string;
   prodi: ProdiJoin | null;
-  nilai?: NilaiPilihan;
 }
 
 export interface HasilSnbpStaf {
@@ -33,7 +33,8 @@ export interface HasilSnbpStaf {
   nilaiPrestasi: number | null;
   nilaiAkhir: number | null;
   nilaiAkhirLabel: string | null;
-  rumusV2: { rentang: [number, number] | null } | null;
+  rumus: Rumus | null;
+  keterangan: string[] | null;
   pilihan: PilihanSnbp[];
 }
 
@@ -86,6 +87,12 @@ async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
     nilaiAkhir: angka(asesmen.data.nilai_akhir),
     label: (asesmen.data.nilai_akhir_label as string | null) ?? null,
   };
+  const rumus = bacaRumus(asesmen.data.input_data, header.nilaiAkhir);
+  const keterangan = susunKeterangan(
+    rumus,
+    (pilihan.data ?? []).map((row) => ({ urutan: row.urutan_pilihan as number, nilai: bacaNilaiPilihan(row, header) })),
+    { staf: true },
+  );
   return {
     nilaiRapor: [1, 2, 3, 4, 5].map((n) => input.nilaiRapor?.[`semester${n}`]).filter((v): v is number => typeof v === "number"),
     prestasi: input.prestasi ?? null,
@@ -93,12 +100,12 @@ async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
     nilaiPrestasi: angka(asesmen.data.nilai_prestasi),
     nilaiAkhir: angka(asesmen.data.nilai_akhir),
     nilaiAkhirLabel: (asesmen.data.nilai_akhir_label as string | null) ?? null,
-    rumusV2: bacaRumusV2(asesmen.data.input_data, angka(asesmen.data.nilai_akhir)),
+    rumus,
+    keterangan,
     pilihan: (pilihan.data ?? []).map((row) => {
       const prodi = row.ptn_jurusan as unknown as ProdiJoin | ProdiJoin[] | null;
       return {
         urutan: row.urutan_pilihan as number,
-        nilai: bacaNilaiPilihan(row, header),
         keketatanScore: Number(row.keketatan_score),
         keketatanLabel: row.keketatan_label as string,
         peluangScore: Number(row.peluang_score),

@@ -12,8 +12,8 @@ import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
-import { KALIMAT_ASUMSI_NILAI, type NilaiPilihan } from "@/lib/assessment/calculatePeluang";
-import NilaiProdi from "@/components/assessment/NilaiProdi";
+import { KALIMAT_ASUMSI_NILAI, type Rumus } from "@/lib/assessment/calculatePeluang";
+import KeteranganNilai from "@/components/assessment/KeteranganNilai";
 
 export interface PilihanCardData {
   urutanPilihan: number;
@@ -26,8 +26,6 @@ export interface PilihanCardData {
   peluangLabel: string;
   kuotaTahunBerjalan: number;
   jumlahPeminatTahunLalu: number;
-  /** Hanya untuk pilihan siswa (bukan saran). */
-  nilai?: NilaiPilihan;
 }
 
 /** Satu grup per pilihan siswa (1 atau 2) — `rekomendasi: null` berarti
@@ -45,8 +43,10 @@ export interface AssessmentHasilData {
   nilaiPrestasi: number | null;
   nilaiAkhir: number | null;
   nilaiAkhirLabel: string | null;
-  /** null = hasil rumus lama (v1); lihat bacaRumusV2. */
-  rumusV2?: { rentang: [number, number] | null } | null;
+  /** null = hasil rumus lama (v1); lihat bacaRumus. */
+  rumus?: Rumus | null;
+  /** Isi popover ikon info (v3/v4); null = tampilan lama. */
+  keterangan?: string[] | null;
   /** Sudah disaring (rapikanCatatan) dan sudah diganti teks cadangan kalau kosong. */
   noteAi: string;
   hasilPrediksi: PilihanCardData[];
@@ -219,7 +219,6 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
 function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: string }) {
   return (
     <BingkaiPilihan label={label} jenjang={pilihan.jenjang} namaJurusan={pilihan.namaJurusan} namaUniversitas={pilihan.namaUniversitas}>
-      {pilihan.nilai?.rinci ? <NilaiProdi nilai={pilihan.nilai} /> : null}
       <div className="mt-2 flex w-full items-start justify-center gap-10 sm:gap-16">
         <div className="flex flex-col items-center gap-1 sm:gap-2">
           <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
@@ -267,18 +266,21 @@ function MainResultCard({ data }: { data: AssessmentHasilData }) {
           </p>
           <div className="flex flex-col items-center gap-1">
             <p className="text-base font-medium text-black sm:text-xl">Nilai Akhir</p>
-            <p className="text-3xl font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-4xl">
-              {formatNilai(data.nilaiAkhir)}
-              {data.nilaiAkhirLabel ? (
-                <span className="ml-2 font-normal">({data.nilaiAkhirLabel})</span>
-              ) : null}
-            </p>
-            {data.rumusV2?.rentang ? (
+            <div className="flex items-center justify-center gap-1">
+              <p className="text-3xl font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-4xl">
+                {formatNilai(data.nilaiAkhir)}
+                {data.nilaiAkhirLabel ? (
+                  <span className="ml-2 font-normal">({data.nilaiAkhirLabel})</span>
+                ) : null}
+              </p>
+              {data.keterangan ? <KeteranganNilai baris={data.keterangan} /> : null}
+            </div>
+            {!data.keterangan && data.rumus?.rentang ? (
               <p className="text-sm text-black sm:text-base">
-                Rentang {formatNilai(data.rumusV2.rentang[0])} sampai {formatNilai(data.rumusV2.rentang[1])}
+                Rentang {formatNilai(data.rumus.rentang[0])} sampai {formatNilai(data.rumus.rentang[1])}
               </p>
             ) : null}
-            {data.rumusV2 && !data.hasilPrediksi.some((p) => p.nilai?.rinci) ? (
+            {!data.keterangan && data.rumus ? (
               <p className="max-w-xl text-center text-xs leading-snug text-[#7E7C7C] sm:text-sm">{KALIMAT_ASUMSI_NILAI}</p>
             ) : null}
           </div>

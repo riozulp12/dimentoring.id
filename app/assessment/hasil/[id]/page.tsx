@@ -7,7 +7,8 @@ import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { muatKelasRekomendasi } from "@/lib/assessment/kelasRekomendasi";
 import { muatLatihanAssessment } from "@/lib/latihan/titikMasuk";
-import { bacaNilaiPilihan, bacaRumusV2 } from "@/lib/assessment/calculatePeluang";
+import { bacaNilaiPilihan, bacaRumus } from "@/lib/assessment/calculatePeluang";
+import { susunKeterangan } from "@/lib/assessment/keteranganNilai";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import HasilSnbt from "./HasilSnbt";
 import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
@@ -271,16 +272,18 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
       .order("urutan_pilihan", { ascending: true }),
   ]);
 
+  const barisPilihan = (pilihanRows ?? []) as AssessmentPilihanRow[];
   const header = {
     nilaiAkhir: assessment.nilai_akhir as number | null,
     label: assessment.nilai_akhir_label as string | null,
   };
-  const hasilPrediksi = ((pilihanRows ?? []) as AssessmentPilihanRow[])
-    .map((row) => {
-      const kartu = toPilihanCard(row);
-      return kartu && { ...kartu, nilai: bacaNilaiPilihan(row, header) };
-    })
-    .filter((row) => row !== null);
+  const rumus = bacaRumus(assessment.input_data, header.nilaiAkhir);
+  // Disusun di server: nilai per pilihan tidak ikut terkirim ke browser.
+  const keterangan = susunKeterangan(
+    rumus,
+    barisPilihan.map((row) => ({ urutan: row.urutan_pilihan, nilai: bacaNilaiPilihan(row, header) })),
+  );
+  const hasilPrediksi = barisPilihan.map(toPilihanCard).filter((row): row is PilihanCardData => row !== null);
 
   // Rekomendasi Jurusan (DIREVISI, per-pilihan): backend menyimpan
   // urutan_pilihan baris rekomendasi = urutan PILIHAN ASAL-nya (bukan index
@@ -335,7 +338,8 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     nilaiPrestasi: assessment.nilai_prestasi as number | null,
     nilaiAkhir: assessment.nilai_akhir as number | null,
     nilaiAkhirLabel: assessment.nilai_akhir_label as string | null,
-    rumusV2: bacaRumusV2(assessment.input_data, assessment.nilai_akhir as number | null),
+    rumus,
+    keterangan,
     // Penyaring gaya juga dijalankan saat tampil, supaya catatan lama (dibuat
     // sebelum penyaring ada) ikut rapi. Aman dijalankan berulang.
     noteAi: rapikanCatatan((assessment.note_ai as string | null) ?? CATATAN_CADANGAN),

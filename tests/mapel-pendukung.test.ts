@@ -5,11 +5,10 @@ import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { buatFakeSupabase, type Db, type Row } from "./_fakeSupabase";
 import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
-import { bacaNilaiPilihan, bacaRumusV2 } from "@/lib/assessment/calculatePeluang";
+import { bacaNilaiPilihan, bacaRumus } from "@/lib/assessment/calculatePeluang";
 import { bolehDiisi, ISIAN_KOSONG, isianSah, payloadMapel, type IsianMapel } from "@/lib/assessment/formMapel";
 import { ADA_PGLITE, buatDbSkema, jalankanPatch } from "./helpers/pgliteSkema";
 import { uraiMapelKelompok } from "@/lib/shared/kelompokProdi/uraiMapel";
-import { calculateNilaiAkhir } from "@/lib/assessment/calculatePeluang";
 import {
   hitungPilihan,
   mapelPendukungAktif,
@@ -72,10 +71,9 @@ test("tanpa kelompok, tanpa isian, atau mapel di luar calon: P = R", () => {
   }
 });
 
-test("tanpa field baru sama persis dengan v2", () => {
-  const h = hitungPilihan(83.4, 90, masukan({}), kelompok(33));
-  const v2 = calculateNilaiAkhir(83.4, 90);
-  assert.deepEqual([h.nilaiAkhir, h.nilaiW70, h.label], [v2.nilaiAkhir, v2.nilaiW70, v2.label]);
+test("tanpa field baru: P = R, hanya bonus yang menambah", () => {
+  const h = hitungPilihan(83.4, 1.5, masukan({}), kelompok(33));
+  assert.deepEqual([h.nilaiAkhir, h.nilaiW70, h.pSumber], [84.9, 84.9, "asumsi_sama_dengan_rapor"]);
 });
 
 test("sel bebas memakai satu mapel tertinggi", () => {
@@ -119,7 +117,7 @@ test("berkas SQL di repo sama dengan keluaran skrip", () => {
 });
 
 test("Kedokteran: Biologi dan Kimia terisi, dirata-rata", () => {
-  const h = hitungPilihan(80, null, sma({ Biologi: 90, Kimia: 94 }), kelompok(36));
+  const h = hitungPilihan(80, 0, sma({ Biologi: 90, Kimia: 94 }), kelompok(36));
   assert.equal(h.pNilai, 92);
   assert.equal(h.nilaiAkhir, 86); // 0,5 x 80 + 0,5 x 92
   assert.equal(h.pSumber, "mapel_pendukung");
@@ -156,9 +154,9 @@ test("formulir: isian terlarang dinonaktifkan, mapel dipakai bersama, isian usan
 });
 
 test("pembaca versi v1/v2/v3 dan pembaca per pilihan", () => {
-  assert.equal(bacaRumusV2({}, 80), null);
-  for (const rumus_versi of ["v2", "v3"]) {
-    assert.deepEqual(bacaRumusV2({ rumus_versi, nilai_w70: 82 }, 80), { rentang: [80, 82] });
+  assert.equal(bacaRumus({}, 80), null);
+  for (const versi of ["v2", "v3", "v4"]) {
+    assert.deepEqual(bacaRumus({ rumus_versi: versi, nilai_w70: 82 }, 80), { versi, rentang: [80, 82], bonus: 0 });
   }
   const header = { nilaiAkhir: 77, label: "Sedang" };
   assert.deepEqual(bacaNilaiPilihan({ nilai_akhir: null }, header), { ...header, rentang: null, rinci: null });
@@ -228,13 +226,24 @@ describe("rute SNBP", () => {
     }
   };
 
-  test("saklar mati: field baru diabaikan, hasil v2 dan tanpa kolom baru", async () => {
+  test("saklar mati: field baru diabaikan, P = R dan tanpa kolom baru", async () => {
     assert.equal((await kirim([1, 2], { ...isiSma, smk: { toString: 1 } })).status, 201);
     const { a, pilihan } = hasil();
     assert.equal(a.nilai_akhir, 80);
-    assert.equal(a.input_data.rumus_versi, "v2");
+    assert.equal(a.input_data.rumus_versi, "v4");
     assert.ok(!("nilaiMapel" in a.input_data));
     assert.ok(pilihan.every((p) => !("nilai_akhir" in p) && !("p_sumber" in p)));
+  });
+
+  test("v4: bonus menambah nilai, nilai_prestasi tetap dari tabel lama", async () => {
+    const prestasi = { jenisPrestasi: "Akademik", tingkatKejuaraan: "kabupaten_kota", juaraBerapa: "juara_2" };
+    assert.equal((await kirim([1], { prestasi })).status, 201);
+    const { a } = hasil();
+    assert.deepEqual([a.nilai_akhir, a.nilai_prestasi], [80.75, 65]);
+    assert.deepEqual(
+      [a.input_data.rumus_versi, a.input_data.bonus_prestasi, a.input_data.nilai_w70, "u" in a.input_data],
+      ["v4", 0.75, 80.75, false],
+    );
   });
 
   test("saklar nyala: nilai beda per pilihan, assessments = pilihan pertama", () =>
@@ -244,15 +253,15 @@ describe("rute SNBP", () => {
       assert.deepEqual(pilihan.map((p) => p.nilai_akhir), [88, 75]);
       assert.equal(a.nilai_akhir, 88);
       assert.equal(a.input_data.nilai_w70, pilihan[0].nilai_akhir_w70);
-      assert.equal(a.input_data.rumus_versi, "v3");
+      assert.equal(a.input_data.rumus_versi, "v4");
       assert.ok(Number(pilihan[0].peluang_score) > Number(pilihan[1].peluang_score));
     }));
 
-  test("saklar nyala: tanpa isian atau tanpa kelompok tetap v2 (P = R)", () =>
+  test("saklar nyala: tanpa isian atau tanpa kelompok: P = R", () =>
     nyalakan(async () => {
       assert.equal((await kirim([3], isiSma)).status, 201);
       const { a, pilihan } = hasil();
-      assert.equal(a.input_data.rumus_versi, "v2");
+      assert.equal(a.input_data.rumus_versi, "v4");
       assert.deepEqual([pilihan[0].nilai_akhir, pilihan[0].p_sumber], [80, "asumsi_sama_dengan_rapor"]);
     }));
 
