@@ -1,0 +1,683 @@
+{
+  "meta": {
+    "sumber": "Keputusan Menteri Pendidikan Dasar dan Menengah RI Nomor 102/M/2025 tentang Mata Pelajaran Pendukung Program Studi dalam Seleksi Nasional Berdasarkan Prestasi, ditetapkan di Jakarta 29 Juli 2025 (Lampiran: daftar untuk SMA/MA/SMK/MAK sederajat). Mencabut Kepmendikbudristek 345/M/2022.",
+    "status_data": "Ditranskripsi dari salinan PDF (tabel Lampiran halaman 1-8 dari berkas pindaian) oleh Claude dan dicocokkan baris demi baris dengan gambar halaman. WAJIB dicek ulang oleh manusia terhadap PDF sebelum dipakai di produksi. Belum diverifikasi apakah ada Kepmen pengganti untuk SNBP 2027.",
+    "diktum_kedua": "Mapel pendukung adalah salah satu komponen SNBP dan rujukan mata pelajaran pilihan TKA.",
+    "diktum_ketiga": "Untuk lulusan SMK/MAK: nilai mata pelajaran dasar-dasar program keahlian dan/atau mata pelajaran produk/projek kreatif dan kewirausahaan menjadi salah satu komponen seleksi untuk mendukung prodi yang dipilih (tidak ada tabel per prodi).",
+    "catatan_baca": "'dan/atau' = salah satu atau keduanya. 'Fisika/Kimia' = Fisika atau Kimia. 'Matematika dari kelompok peminatan MIPA' = matematika dari kelompok peminatan MIPA (K13 IPA). Baris 32 (Pendidikan): paling banyak 1 mapel pendukung yang relevan dengan prodi kependidikannya. Kolom K13 IPS/BAHASA dibaca dari tabel sebagaimana tercetak.",
+    "mapel_unik": [
+      "Antropologi",
+      "Bahasa Asing lainnya / bahasa asing yang relevan",
+      "Bahasa Indonesia",
+      "Bahasa Indonesia Tingkat Lanjut",
+      "Bahasa Inggris",
+      "Bahasa Inggris Tingkat Lanjut",
+      "Bahasa dan Sastra Inggris",
+      "Biologi",
+      "Ekonomi",
+      "Fisika",
+      "Geografi",
+      "Kimia",
+      "Matematika",
+      "Matematika Tingkat Lanjut",
+      "Matematika dari kelompok peminatan MIPA",
+      "PJOK",
+      "PPKn / Pendidikan Pancasila",
+      "Sejarah",
+      "Sejarah Indonesia",
+      "Seni Budaya",
+      "Sosiologi"
+    ]
+  },
+  "kelompok_prodi": [
+    {
+      "no": 1,
+      "rumpun": "Humaniora",
+      "kelompok_prodi": "Seni",
+      "kurikulum_merdeka": "Seni Budaya",
+      "k13": {
+        "IPA": "Seni Budaya",
+        "IPS": "Seni Budaya",
+        "BAHASA": "Seni Budaya"
+      }
+    },
+    {
+      "no": 2,
+      "rumpun": "Humaniora",
+      "kelompok_prodi": "Sejarah",
+      "kurikulum_merdeka": "Sejarah",
+      "k13": {
+        "IPA": "Sejarah Indonesia",
+        "IPS": "Sejarah Indonesia",
+        "BAHASA": "Sejarah Indonesia"
+      }
+    },
+    {
+      "no": 3,
+      "rumpun": "Humaniora",
+      "kelompok_prodi": "Linguistik",
+      "kurikulum_merdeka": "Bahasa Indonesia Tingkat Lanjut dan/atau Bahasa Inggris",
+      "k13": {
+        "IPA": "Bahasa Indonesia dan/atau Bahasa Inggris",
+        "IPS": "Bahasa Indonesia dan/atau Bahasa Inggris",
+        "BAHASA": "Bahasa Indonesia dan/atau Bahasa Inggris"
+      }
+    },
+    {
+      "no": 4,
+      "rumpun": "Humaniora",
+      "kelompok_prodi": "Susastra atau Sastra",
+      "kurikulum_merdeka": "Bahasa Indonesia Tingkat Lanjut dan/atau bahasa asing yang relevan",
+      "k13": {
+        "IPA": "Bahasa Indonesia dan/atau bahasa asing yang relevan",
+        "IPS": "Bahasa Indonesia dan/atau bahasa asing yang relevan",
+        "BAHASA": "Bahasa Indonesia dan/atau bahasa asing yang relevan"
+      }
+    },
+    {
+      "no": 5,
+      "rumpun": "Humaniora",
+      "kelompok_prodi": "Filsafat",
+      "kurikulum_merdeka": "Sosiologi",
+      "k13": {
+        "IPA": "Sejarah Indonesia",
+        "IPS": "Sosiologi",
+        "BAHASA": "Antropologi"
+      }
+    },
+    {
+      "no": 6,
+      "rumpun": "Ilmu Sosial",
+      "kelompok_prodi": "Sosial",
+      "kurikulum_merdeka": "Sosiologi",
+      "k13": {
+        "IPA": "Sejarah Indonesia",
+        "IPS": "Sosiologi",
+        "BAHASA": "Antropologi"
+      }
+    },
+    {
+      "no": 7,
+      "rumpun": "Ilmu Sosial",
+      "kelompok_prodi": "Ekonomi",
+      "kurikulum_merdeka": "Ekonomi dan/atau Matematika",
+      "k13": {
+        "IPA": "Matematika",
+        "IPS": "Ekonomi dan/atau Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 8,
+      "rumpun": "Ilmu Sosial",
+      "kelompok_prodi": "Pertahanan",
+      "kurikulum_merdeka": "Pendidikan Pancasila",
+      "k13": {
+        "IPA": "PPKn",
+        "IPS": "PPKn",
+        "BAHASA": "PPKn"
+      }
+    },
+    {
+      "no": 9,
+      "rumpun": "Ilmu Sosial",
+      "kelompok_prodi": "Psikologi",
+      "kurikulum_merdeka": "Sosiologi dan/atau Matematika",
+      "k13": {
+        "IPA": "Matematika",
+        "IPS": "Sosiologi",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 10,
+      "rumpun": "Ilmu Alam",
+      "kelompok_prodi": "Kimia",
+      "kurikulum_merdeka": "Kimia",
+      "k13": {
+        "IPA": "Kimia",
+        "IPS": "Kimia",
+        "BAHASA": "Kimia"
+      }
+    },
+    {
+      "no": 11,
+      "rumpun": "Ilmu Alam",
+      "kelompok_prodi": "Ilmu atau Sains Kebumian",
+      "kurikulum_merdeka": "Fisika dan/atau Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Fisika dan/atau Matematika dari kelompok peminatan MIPA",
+        "IPS": "Fisika dan/atau Geografi",
+        "BAHASA": "Fisika dan/atau Matematika"
+      }
+    },
+    {
+      "no": 12,
+      "rumpun": "Ilmu Alam",
+      "kelompok_prodi": "Ilmu atau Sains Kelautan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi dan/atau Geografi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 13,
+      "rumpun": "Ilmu Alam",
+      "kelompok_prodi": "Biologi",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 14,
+      "rumpun": "Ilmu Alam",
+      "kelompok_prodi": "Biofisika",
+      "kurikulum_merdeka": "Fisika",
+      "k13": {
+        "IPA": "Fisika",
+        "IPS": "Fisika",
+        "BAHASA": "Fisika"
+      }
+    },
+    {
+      "no": 15,
+      "rumpun": "Ilmu Alam",
+      "kelompok_prodi": "Fisika",
+      "kurikulum_merdeka": "Fisika",
+      "k13": {
+        "IPA": "Fisika",
+        "IPS": "Fisika",
+        "BAHASA": "Fisika"
+      }
+    },
+    {
+      "no": 16,
+      "rumpun": "Ilmu Alam",
+      "kelompok_prodi": "Astronomi",
+      "kurikulum_merdeka": "Fisika dan/atau Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Fisika dan/atau Matematika dari kelompok peminatan MIPA",
+        "IPS": "Fisika dan/atau Matematika",
+        "BAHASA": "Fisika dan/atau Matematika"
+      }
+    },
+    {
+      "no": 17,
+      "rumpun": "Ilmu Formal",
+      "kelompok_prodi": "Komputer",
+      "kurikulum_merdeka": "Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Matematika dari kelompok peminatan MIPA",
+        "IPS": "Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 18,
+      "rumpun": "Ilmu Formal",
+      "kelompok_prodi": "Logika",
+      "kurikulum_merdeka": "Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Matematika dari kelompok peminatan MIPA",
+        "IPS": "Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 19,
+      "rumpun": "Ilmu Formal",
+      "kelompok_prodi": "Matematika",
+      "kurikulum_merdeka": "Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Matematika dari kelompok peminatan MIPA",
+        "IPS": "Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 20,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu dan Sains Pertanian",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 21,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Peternakan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 22,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Perikanan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 23,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Arsitektur",
+      "kurikulum_merdeka": "Matematika dan/atau Fisika",
+      "k13": {
+        "IPA": "Matematika dan/atau Fisika",
+        "IPS": "Matematika dan/atau Fisika",
+        "BAHASA": "Matematika dan/atau Fisika"
+      }
+    },
+    {
+      "no": 24,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Perencanaan Wilayah",
+      "kurikulum_merdeka": "Ekonomi dan/atau Matematika",
+      "k13": {
+        "IPA": "Matematika",
+        "IPS": "Ekonomi dan/atau Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 25,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Desain",
+      "kurikulum_merdeka": "Seni Budaya dan/atau Matematika",
+      "k13": {
+        "IPA": "Seni Budaya dan/atau Matematika",
+        "IPS": "Seni Budaya dan/atau Matematika",
+        "BAHASA": "Seni Budaya dan/atau Matematika"
+      }
+    },
+    {
+      "no": 26,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Akuntansi",
+      "kurikulum_merdeka": "Ekonomi",
+      "k13": {
+        "IPA": "Matematika dan/atau Ekonomi",
+        "IPS": "Ekonomi",
+        "BAHASA": "Matematika dan/atau Ekonomi"
+      }
+    },
+    {
+      "no": 27,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Manajemen",
+      "kurikulum_merdeka": "Ekonomi",
+      "k13": {
+        "IPA": "Matematika dan/atau Ekonomi",
+        "IPS": "Ekonomi",
+        "BAHASA": "Matematika dan/atau Ekonomi"
+      }
+    },
+    {
+      "no": 28,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Logistik",
+      "kurikulum_merdeka": "Ekonomi",
+      "k13": {
+        "IPA": "Matematika dan/atau Ekonomi",
+        "IPS": "Ekonomi",
+        "BAHASA": "Matematika dan/atau Ekonomi"
+      }
+    },
+    {
+      "no": 29,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Administrasi Bisnis",
+      "kurikulum_merdeka": "Ekonomi",
+      "k13": {
+        "IPA": "Matematika dan/atau Ekonomi",
+        "IPS": "Ekonomi",
+        "BAHASA": "Matematika dan/atau Ekonomi"
+      }
+    },
+    {
+      "no": 30,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Bisnis",
+      "kurikulum_merdeka": "Ekonomi",
+      "k13": {
+        "IPA": "Matematika dan/atau Ekonomi",
+        "IPS": "Ekonomi",
+        "BAHASA": "Matematika dan/atau Ekonomi"
+      }
+    },
+    {
+      "no": 31,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Komunikasi",
+      "kurikulum_merdeka": "Sosiologi dan/atau Antropologi",
+      "k13": {
+        "IPA": "Bahasa Indonesia dan/atau Sosiologi",
+        "IPS": "Sosiologi",
+        "BAHASA": "Antropologi dan/atau Sosiologi"
+      }
+    },
+    {
+      "no": 32,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Pendidikan",
+      "kurikulum_merdeka": "Paling banyak 1 (satu) mata pelajaran pendukung yang relevan dengan program studi kependidikannya",
+      "k13": {
+        "IPA": "Paling banyak 1 (satu) mata pelajaran pendukung yang relevan dengan program studi kependidikannya",
+        "IPS": "Paling banyak 1 (satu) mata pelajaran pendukung yang relevan dengan program studi kependidikannya",
+        "BAHASA": "Paling banyak 1 (satu) mata pelajaran pendukung yang relevan dengan program studi kependidikannya"
+      }
+    },
+    {
+      "no": 33,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Teknik atau rekayasa",
+      "kurikulum_merdeka": "Fisika/Kimia dan/atau Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Fisika/Kimia dan/atau Matematika dari kelompok peminatan MIPA",
+        "IPS": "Fisika/Kimia dan/atau Matematika",
+        "BAHASA": "Fisika/Kimia dan/atau Matematika"
+      }
+    },
+    {
+      "no": 34,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Lingkungan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 35,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Kehutanan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 36,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Kedokteran",
+      "kurikulum_merdeka": "Biologi dan/atau Kimia",
+      "k13": {
+        "IPA": "Biologi dan/atau Kimia",
+        "IPS": "Biologi dan/atau Kimia",
+        "BAHASA": "Biologi dan/atau Kimia"
+      }
+    },
+    {
+      "no": 37,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Kedokteran Gigi",
+      "kurikulum_merdeka": "Biologi dan/atau Kimia",
+      "k13": {
+        "IPA": "Biologi dan/atau Kimia",
+        "IPS": "Biologi dan/atau Kimia",
+        "BAHASA": "Biologi dan/atau Kimia"
+      }
+    },
+    {
+      "no": 38,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Veteriner",
+      "kurikulum_merdeka": "Biologi dan/atau Kimia",
+      "k13": {
+        "IPA": "Biologi dan/atau Kimia",
+        "IPS": "Biologi dan/atau Kimia",
+        "BAHASA": "Biologi dan/atau Kimia"
+      }
+    },
+    {
+      "no": 39,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu Farmasi",
+      "kurikulum_merdeka": "Biologi dan/atau Kimia",
+      "k13": {
+        "IPA": "Biologi dan/atau Kimia",
+        "IPS": "Biologi dan/atau Kimia",
+        "BAHASA": "Biologi dan/atau Kimia"
+      }
+    },
+    {
+      "no": 40,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Gizi",
+      "kurikulum_merdeka": "Biologi dan/atau Kimia",
+      "k13": {
+        "IPA": "Biologi dan/atau Kimia",
+        "IPS": "Biologi dan/atau Kimia",
+        "BAHASA": "Biologi dan/atau Kimia"
+      }
+    },
+    {
+      "no": 41,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Kesehatan Masyarakat",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Sosiologi dan/atau Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 42,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Kebidanan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 43,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Keperawatan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 44,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Kesehatan",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 45,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Informasi",
+      "kurikulum_merdeka": "Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Matematika dari kelompok peminatan MIPA",
+        "IPS": "Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 46,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Hukum",
+      "kurikulum_merdeka": "Sosiologi dan/atau Pendidikan Pancasila",
+      "k13": {
+        "IPA": "PPKn",
+        "IPS": "Sosiologi dan/atau PPKn",
+        "BAHASA": "PPKn"
+      }
+    },
+    {
+      "no": 47,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Militer",
+      "kurikulum_merdeka": "Sosiologi",
+      "k13": {
+        "IPA": "PPKn dan/atau Sosiologi",
+        "IPS": "Sosiologi",
+        "BAHASA": "PPKn dan/atau Antropologi"
+      }
+    },
+    {
+      "no": 48,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Urusan Publik",
+      "kurikulum_merdeka": "Sosiologi",
+      "k13": {
+        "IPA": "PPKn dan/atau Sosiologi",
+        "IPS": "Sosiologi",
+        "BAHASA": "PPKn dan/atau Antropologi"
+      }
+    },
+    {
+      "no": 49,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Ilmu atau Sains Keolahragaan",
+      "kurikulum_merdeka": "Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK) dan/atau Biologi",
+      "k13": {
+        "IPA": "Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK) dan/atau Biologi",
+        "IPS": "PJOK",
+        "BAHASA": "PJOK"
+      }
+    },
+    {
+      "no": 50,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Pariwisata",
+      "kurikulum_merdeka": "Ekonomi dan/atau Bahasa Inggris Tingkat Lanjut/Bahasa Asing lainnya",
+      "k13": {
+        "IPA": "Bahasa Inggris dan/atau Ekonomi",
+        "IPS": "Ekonomi dan/atau Bahasa Inggris",
+        "BAHASA": "Bahasa dan Sastra Inggris dan/atau Bahasa Asing lainnya"
+      }
+    },
+    {
+      "no": 51,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Transportasi",
+      "kurikulum_merdeka": "Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Matematika dari kelompok peminatan MIPA",
+        "IPS": "Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 52,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Bioteknologi, Biokewirausahaan, Bioinformatika",
+      "kurikulum_merdeka": "Biologi dan/atau Matematika",
+      "k13": {
+        "IPA": "Biologi dan/atau Matematika",
+        "IPS": "Biologi dan/atau Matematika",
+        "BAHASA": "Biologi dan/atau Matematika"
+      }
+    },
+    {
+      "no": 53,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Geografi, Geografi Lingkungan, Sains Informasi Geografi",
+      "kurikulum_merdeka": "Geografi dan/atau Matematika",
+      "k13": {
+        "IPA": "Fisika dan/atau Matematika",
+        "IPS": "Geografi dan/atau Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 54,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Informatika Medis atau Informatika Kesehatan",
+      "kurikulum_merdeka": "Biologi dan/atau Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Biologi dan/atau Matematika dari kelompok peminatan MIPA",
+        "IPS": "Biologi dan/atau Matematika",
+        "BAHASA": "Biologi dan/atau Matematika"
+      }
+    },
+    {
+      "no": 55,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Konservasi Biologi, Konservasi Hewan Liar, Konservasi Hewan Liar dan Hutan, Konservasi Hutan, Konservasi Sumber Daya Alam",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 56,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Teknologi Pangan, Teknologi Hasil Pertanian/Peternakan/Perikanan",
+      "kurikulum_merdeka": "Kimia dan/atau Biologi",
+      "k13": {
+        "IPA": "Kimia dan/atau Biologi",
+        "IPS": "Kimia dan/atau Biologi",
+        "BAHASA": "Kimia dan/atau Biologi"
+      }
+    },
+    {
+      "no": 57,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Sains Data",
+      "kurikulum_merdeka": "Matematika Tingkat Lanjut",
+      "k13": {
+        "IPA": "Matematika dari kelompok peminatan MIPA",
+        "IPS": "Matematika",
+        "BAHASA": "Matematika"
+      }
+    },
+    {
+      "no": 58,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Sains Perkopian",
+      "kurikulum_merdeka": "Biologi",
+      "k13": {
+        "IPA": "Biologi",
+        "IPS": "Biologi",
+        "BAHASA": "Biologi"
+      }
+    },
+    {
+      "no": 59,
+      "rumpun": "Ilmu Terapan",
+      "kelompok_prodi": "Studi Humanitas",
+      "kurikulum_merdeka": "Antropologi dan/atau Sosiologi",
+      "k13": {
+        "IPA": "PPKn dan/atau Sosiologi",
+        "IPS": "Sosiologi",
+        "BAHASA": "Antropologi"
+      }
+    }
+  ]
+}
