@@ -9120,3 +9120,16 @@ ALTER TABLE pemetaan_prodi_kelompok ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE ref_kelompok_prodi, pemetaan_prodi_kelompok FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT, UPDATE ON TABLE ref_kelompok_prodi TO service_role;
 GRANT SELECT, INSERT, UPDATE ON TABLE pemetaan_prodi_kelompok TO service_role;
+
+-- Nilai mapel pendukung per pilihan (db/mapel_pendukung_pilihan.sql; isi grup diisi berkas itu).
+ALTER TABLE assessment_pilihan
+    ADD COLUMN IF NOT EXISTS nilai_akhir NUMERIC(5,2),
+    ADD COLUMN IF NOT EXISTS nilai_akhir_w70 NUMERIC(5,2),
+    ADD COLUMN IF NOT EXISTS p_nilai NUMERIC(5,2),
+    ADD COLUMN IF NOT EXISTS p_sumber TEXT CHECK (p_sumber IN ('mapel_pendukung', 'smk', 'asumsi_sama_dengan_rapor')),
+    ADD COLUMN IF NOT EXISTS p_mapel JSONB;
+ALTER TABLE ref_kelompok_prodi
+    ADD COLUMN IF NOT EXISTS mapel_grup_merdeka JSONB,
+    ADD COLUMN IF NOT EXISTS mapel_grup_k13_ipa JSONB,
+    ADD COLUMN IF NOT EXISTS mapel_grup_k13_ips JSONB,
+    ADD COLUMN IF NOT EXISTS mapel_grup_k13_bahasa JSONB;

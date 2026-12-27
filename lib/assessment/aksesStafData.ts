@@ -5,7 +5,7 @@ import { verifyStudentExists } from "@/lib/admin/getManajemenSiswaData";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
 import type { AssessmentRingkas, DepsAksesStaf } from "./aksesStaf";
-import { bacaRumusV2 } from "./calculatePeluang";
+import { bacaNilaiPilihan, bacaRumusV2, type NilaiPilihan } from "./calculatePeluang";
 
 /** Pembaca database untuk lib/assessment/aksesStaf.ts. Tidak pernah membaca kontak siswa (WA, email). */
 
@@ -23,6 +23,7 @@ export interface PilihanSnbp {
   peluangScore: number;
   peluangLabel: string;
   prodi: ProdiJoin | null;
+  nilai?: NilaiPilihan;
 }
 
 export interface HasilSnbpStaf {
@@ -66,7 +67,7 @@ async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
     supabaseServer
       .from("assessment_pilihan")
       .select(
-        "urutan_pilihan, keketatan_score, keketatan_label, peluang_score, peluang_label, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data)",
+        "*, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data)",
       )
       .eq("assessment_id", assessmentId)
       .eq("is_rekomendasi", false)
@@ -81,6 +82,10 @@ async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
     prestasi?: HasilSnbpStaf["prestasi"];
   };
   const angka = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const header = {
+    nilaiAkhir: angka(asesmen.data.nilai_akhir),
+    label: (asesmen.data.nilai_akhir_label as string | null) ?? null,
+  };
   return {
     nilaiRapor: [1, 2, 3, 4, 5].map((n) => input.nilaiRapor?.[`semester${n}`]).filter((v): v is number => typeof v === "number"),
     prestasi: input.prestasi ?? null,
@@ -93,6 +98,7 @@ async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
       const prodi = row.ptn_jurusan as unknown as ProdiJoin | ProdiJoin[] | null;
       return {
         urutan: row.urutan_pilihan as number,
+        nilai: bacaNilaiPilihan(row, header),
         keketatanScore: Number(row.keketatan_score),
         keketatanLabel: row.keketatan_label as string,
         peluangScore: Number(row.peluang_score),

@@ -12,7 +12,8 @@ import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
-import { KALIMAT_ASUMSI_NILAI } from "@/lib/assessment/calculatePeluang";
+import { KALIMAT_ASUMSI_NILAI, type NilaiPilihan } from "@/lib/assessment/calculatePeluang";
+import NilaiProdi from "@/components/assessment/NilaiProdi";
 
 export interface PilihanCardData {
   urutanPilihan: number;
@@ -25,6 +26,8 @@ export interface PilihanCardData {
   peluangLabel: string;
   kuotaTahunBerjalan: number;
   jumlahPeminatTahunLalu: number;
+  /** Hanya untuk pilihan siswa (bukan saran). */
+  nilai?: NilaiPilihan;
 }
 
 /** Satu grup per pilihan siswa (1 atau 2) — `rekomendasi: null` berarti
@@ -216,6 +219,7 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
 function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: string }) {
   return (
     <BingkaiPilihan label={label} jenjang={pilihan.jenjang} namaJurusan={pilihan.namaJurusan} namaUniversitas={pilihan.namaUniversitas}>
+      {pilihan.nilai?.rinci ? <NilaiProdi nilai={pilihan.nilai} /> : null}
       <div className="mt-2 flex w-full items-start justify-center gap-10 sm:gap-16">
         <div className="flex flex-col items-center gap-1 sm:gap-2">
           <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
@@ -274,7 +278,7 @@ function MainResultCard({ data }: { data: AssessmentHasilData }) {
                 Rentang {formatNilai(data.rumusV2.rentang[0])} sampai {formatNilai(data.rumusV2.rentang[1])}
               </p>
             ) : null}
-            {data.rumusV2 ? (
+            {data.rumusV2 && !data.hasilPrediksi.some((p) => p.nilai?.rinci) ? (
               <p className="max-w-xl text-center text-xs leading-snug text-[#7E7C7C] sm:text-sm">{KALIMAT_ASUMSI_NILAI}</p>
             ) : null}
           </div>

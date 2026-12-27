@@ -11,7 +11,6 @@ import { filterKandidat, hitungSaranJurusan, type ProdiSaran } from "@/lib/share
 import {
   calculateKeketatan,
   getKeketatanLabel,
-  calculateNilaiAkhir,
   calculatePeluang,
   convertPrestasiToNilai,
   isJuaraBerapa,
@@ -21,6 +20,15 @@ import {
   type JuaraBerapa,
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
+import {
+  hitungPilihan,
+  mapelPendukungAktif,
+  pelanggaranBatas,
+  selMapel,
+  uraiMasukanMapel,
+  type MasukanMapel,
+} from "@/lib/assessment/nilaiMapelPendukung";
+import { ambilKelompokPilihan } from "@/lib/assessment/kelompokPilihan";
 
 /**
  * Assessment SNBP API — PRD Bagian 7.4.1b/7.4.2/7.4.4 (FR-3.1–FR-3.10),
@@ -162,6 +170,21 @@ export async function POST(request: NextRequest) {
     nilaiPrestasi = convertPrestasiToNilai(tingkatKejuaraan, juaraBerapa);
   }
 
+  // ---- Nilai mapel pendukung (FR-3.8d). Saklar mati: field baru diabaikan total (hasil = v2). ----
+  const aktif = mapelPendukungAktif();
+  let masukan: MasukanMapel = {
+    jenisSekolah: null,
+    kurikulum: null,
+    peminatanK13: null,
+    nilaiMapel: new Map(),
+    smk: [],
+  };
+  if (aktif) {
+    const urai = uraiMasukanMapel(body as unknown as Record<string, unknown>);
+    if (!urai.ok) return errorResponse(urai.error, 400);
+    masukan = urai.data;
+  }
+
   // ---- FR-3.10/BR-28(a): jumlah pilihan wajib 1 atau 2 ----
   const pilihanInput = body.pilihan ?? [];
   if (pilihanInput.length < 1 || pilihanInput.length > 2) {
@@ -240,18 +263,31 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // ---- Hitung Nilai Akhir ----
-  const { nilaiAkhir, nilaiW70, label: nilaiAkhirLabel } = calculateNilaiAkhir(rataRataRapor, nilaiPrestasi);
+  // ---- Hitung Nilai Akhir, Keketatan & Peluang per pilihan ----
+  const kelompok =
+    masukan.jenisSekolah === "sma"
+      ? await ambilKelompokPilihan(resolvedPilihan.map((p) => p.nama_jurusan as string))
+      : resolvedPilihan.map(() => null);
+  for (const [i, k] of kelompok.entries()) {
+    const sel = selMapel(k, masukan.kurikulum, masukan.peminatanK13);
+    const pesan = sel && pelanggaranBatas(new Set(masukan.nilaiMapel.keys()), sel);
+    if (pesan) return errorResponse(`Pilihan ${i + 1} (${resolvedPilihan[i].nama_jurusan}): ${pesan}`, 400);
+  }
 
-  // ---- Hitung Keketatan & Peluang per pilihan ----
-  const pilihanResults = resolvedPilihan.map((ptnJurusan) => {
+  const pilihanResults = resolvedPilihan.map((ptnJurusan, i) => {
     const keketatan = calculateKeketatan(
       ptnJurusan.kuota_tahun_berjalan as number,
       ptnJurusan.jumlah_peminat_tahun_lalu as number,
     );
-    const peluang = calculatePeluang(nilaiAkhir, keketatan.score);
-    return { ptnJurusan, keketatan, peluang };
+    const nilai = hitungPilihan(rataRataRapor, nilaiPrestasi, masukan, kelompok[i]);
+    const peluang = calculatePeluang(nilai.nilaiAkhir, keketatan.score);
+    return { ptnJurusan, keketatan, peluang, nilai };
   });
+  // Nilai di assessments (ringkasan, rekomendasi, catatan) = nilai pilihan PERTAMA.
+  const { nilaiAkhir, nilaiW70, label: nilaiAkhirLabel, pSumber } = pilihanResults[0].nilai;
+  const versi = pilihanResults.some((p) => p.nilai.pSumber !== "asumsi_sama_dengan_rapor")
+    ? "v3"
+    : RUMUS_NILAI_AKHIR.versi;
 
   // ---- Simpan header assessments (user_id XOR anonymous_trial_id) ----
   // BR-38: atribusi first-touch dari cookie dm_attr (bukan dari body).
@@ -266,11 +302,18 @@ export async function POST(request: NextRequest) {
         ? { jenisPrestasi, tingkatKejuaraan, juaraBerapa }
         : null,
       pilihan: ptnJurusanIds,
-      rumus_versi: RUMUS_NILAI_AKHIR.versi,
+      rumus_versi: versi,
       w: RUMUS_NILAI_AKHIR.w,
       u: RUMUS_NILAI_AKHIR.u,
       nilai_w70: nilaiW70,
-      p_sumber: "asumsi_sama_dengan_rapor",
+      p_sumber: pSumber,
+      ...(aktif && {
+        jenisSekolah: masukan.jenisSekolah,
+        kurikulum: masukan.kurikulum,
+        peminatanK13: masukan.peminatanK13,
+        nilaiMapel: Object.fromEntries(masukan.nilaiMapel),
+        smk: masukan.smk,
+      }),
     },
     rata_rata_rapor: bulatkanNilai(rataRataRapor),
     nilai_prestasi: nilaiPrestasi,
@@ -310,7 +353,7 @@ export async function POST(request: NextRequest) {
 
   // ---- Simpan assessment_pilihan (1-2 baris, urutan sesuai submit) ----
   const { error: pilihanError } = await supabaseServer.from("assessment_pilihan").insert(
-    pilihanResults.map(({ ptnJurusan, keketatan, peluang }, index) => ({
+    pilihanResults.map(({ ptnJurusan, keketatan, peluang, nilai }, index) => ({
       assessment_id: assessmentId,
       urutan_pilihan: index + 1,
       ptn_jurusan_id: ptnJurusan.id,
@@ -319,6 +362,14 @@ export async function POST(request: NextRequest) {
       peluang_score: peluang.score,
       peluang_label: peluang.label,
       is_rekomendasi: false,
+      // Kolom baru hanya ditulis saat saklar menyala, supaya deploy tidak bergantung pada SQL-nya.
+      ...(aktif && {
+        nilai_akhir: nilai.nilaiAkhir,
+        nilai_akhir_w70: nilai.nilaiW70,
+        p_nilai: nilai.pNilai,
+        p_sumber: nilai.pSumber,
+        p_mapel: nilai.pMapel,
+      }),
     })),
   );
 
@@ -401,6 +452,7 @@ export async function POST(request: NextRequest) {
     const noteAi = await generateAssessmentNote({
       nilaiAkhir,
       nilaiAkhirLabel,
+      hanyaNilaiPilihanPertama: versi === "v3",
       pilihan: pilihanResults.map(({ ptnJurusan, keketatan, peluang }) => ({
         jenjang: ptnJurusan.jenjang as string,
         jurusan: ptnJurusan.nama_jurusan as string,
