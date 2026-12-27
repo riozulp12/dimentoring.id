@@ -9086,3 +9086,37 @@ CREATE TABLE IF NOT EXISTS assessment_pilihan_cadangan_v1 (
 ALTER TABLE assessment_snbp_cadangan_v1 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assessment_pilihan_cadangan_v1 ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE assessment_snbp_cadangan_v1, assessment_pilihan_cadangan_v1 FROM PUBLIC, anon, authenticated;
+
+-- Kelompok prodi SNBP & pemetaan nama prodi (db/kelompok_prodi_snbp.sql; isi 59 baris ada di berkas itu).
+CREATE TABLE IF NOT EXISTS ref_kelompok_prodi (
+    id                    SMALLINT PRIMARY KEY CHECK (id BETWEEN 1 AND 59), -- nomor di Lampiran Kepmen
+    rumpun                TEXT NOT NULL,
+    nama                  TEXT NOT NULL,
+    mapel_merdeka_teks    TEXT NOT NULL,
+    mapel_k13_ipa_teks    TEXT NOT NULL,
+    mapel_k13_ips_teks    TEXT NOT NULL,
+    mapel_k13_bahasa_teks TEXT NOT NULL,
+    mapel_calon_merdeka    TEXT[] NOT NULL,
+    mapel_calon_k13_ipa    TEXT[] NOT NULL,
+    mapel_calon_k13_ips    TEXT[] NOT NULL,
+    mapel_calon_k13_bahasa TEXT[] NOT NULL,
+    maks_mapel            SMALLINT NOT NULL DEFAULT 2 CHECK (maks_mapel BETWEEN 1 AND 2),
+    bebas                 BOOLEAN NOT NULL DEFAULT false,
+    perlu_tinjau          BOOLEAN NOT NULL DEFAULT false,
+    diverifikasi_manusia  BOOLEAN NOT NULL DEFAULT false,
+    sumber                TEXT NOT NULL DEFAULT 'Kepmendikdasmen 102/M/2025'
+);
+
+CREATE TABLE IF NOT EXISTS pemetaan_prodi_kelompok (
+    nama_normal     TEXT PRIMARY KEY,
+    kelompok_id     SMALLINT REFERENCES ref_kelompok_prodi(id), -- NULL = belum
+    status          TEXT NOT NULL CHECK (status IN ('otomatis', 'tinjau', 'manual', 'tanpa_kelompok')),
+    diperbarui_oleh UUID,
+    diperbarui_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE ref_kelompok_prodi ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pemetaan_prodi_kelompok ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE ref_kelompok_prodi, pemetaan_prodi_kelompok FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, UPDATE ON TABLE ref_kelompok_prodi TO service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE pemetaan_prodi_kelompok TO service_role;

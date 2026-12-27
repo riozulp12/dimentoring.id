@@ -112,6 +112,8 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
         { icon: "referral", label: "Referral Perlu Ditinjau", href: "/referral-tinjauan" },
         { icon: "referral", label: "Rekap Ambassador", href: "/rekap-ambassador" },
         { icon: "assessment", label: "Kelola Assessment", href: "/kelola-assessment" },
+        { icon: "assessment", label: "Pemetaan Prodi", href: "/pemetaan-prodi" },
+        { icon: "assessment", label: "Kelompok Prodi", href: "/kelompok-prodi" },
         { icon: "tryout", label: "Studio Soal", href: TAB_STUDIO_SOAL[0].href, aktifJuga: TAB_STUDIO_SOAL.map((t) => t.href) },
         { icon: "kelas", label: "Materi Subtes", href: "/materi-subtes" },
         { icon: "setting", label: "Undang Admin", href: "/undang-admin" },
