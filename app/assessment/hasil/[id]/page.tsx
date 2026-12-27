@@ -7,6 +7,7 @@ import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { muatKelasRekomendasi } from "@/lib/assessment/kelasRekomendasi";
 import { muatLatihanAssessment } from "@/lib/latihan/titikMasuk";
+import { bacaRumusV2 } from "@/lib/assessment/calculatePeluang";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import HasilSnbt from "./HasilSnbt";
 import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
@@ -127,7 +128,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
 
   const { data: assessment, error: assessmentError } = await supabaseServer
     .from("assessments")
-    .select("id, user_id, anonymous_trial_id, jalur, rata_rata_rapor, nilai_prestasi, nilai_akhir, nilai_akhir_label, note_ai")
+    .select("id, user_id, anonymous_trial_id, jalur, rata_rata_rapor, nilai_prestasi, nilai_akhir, nilai_akhir_label, note_ai, input_data")
     .eq("id", id)
     .maybeSingle();
 
@@ -322,6 +323,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     nilaiPrestasi: assessment.nilai_prestasi as number | null,
     nilaiAkhir: assessment.nilai_akhir as number | null,
     nilaiAkhirLabel: assessment.nilai_akhir_label as string | null,
+    rumusV2: bacaRumusV2(assessment.input_data, assessment.nilai_akhir as number | null),
     // Penyaring gaya juga dijalankan saat tampil, supaya catatan lama (dibuat
     // sebelum penyaring ada) ikut rapi. Aman dijalankan berulang.
     noteAi: rapikanCatatan((assessment.note_ai as string | null) ?? CATATAN_CADANGAN),

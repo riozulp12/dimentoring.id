@@ -5,6 +5,7 @@ import { verifyStudentExists } from "@/lib/admin/getManajemenSiswaData";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
 import type { AssessmentRingkas, DepsAksesStaf } from "./aksesStaf";
+import { bacaRumusV2 } from "./calculatePeluang";
 
 /** Pembaca database untuk lib/assessment/aksesStaf.ts. Tidak pernah membaca kontak siswa (WA, email). */
 
@@ -31,6 +32,7 @@ export interface HasilSnbpStaf {
   nilaiPrestasi: number | null;
   nilaiAkhir: number | null;
   nilaiAkhirLabel: string | null;
+  rumusV2: { rentang: [number, number] | null } | null;
   pilihan: PilihanSnbp[];
 }
 
@@ -86,6 +88,7 @@ async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
     nilaiPrestasi: angka(asesmen.data.nilai_prestasi),
     nilaiAkhir: angka(asesmen.data.nilai_akhir),
     nilaiAkhirLabel: (asesmen.data.nilai_akhir_label as string | null) ?? null,
+    rumusV2: bacaRumusV2(asesmen.data.input_data, angka(asesmen.data.nilai_akhir)),
     pilihan: (pilihan.data ?? []).map((row) => {
       const prodi = row.ptn_jurusan as unknown as ProdiJoin | ProdiJoin[] | null;
       return {

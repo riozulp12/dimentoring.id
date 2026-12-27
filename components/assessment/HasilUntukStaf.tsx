@@ -4,6 +4,7 @@ import Link from "next/link";
 import PageTitle from "@/components/dashboard/PageTitle";
 import { DisclaimerEstimasi, DisclaimerSnbt, labelColorClass } from "@/app/assessment/hasil/[id]/KartuHasil";
 import { JALUR_LABEL } from "@/lib/shared/ptnJurusanLabels";
+import { KALIMAT_ASUMSI_NILAI } from "@/lib/assessment/calculatePeluang";
 import type { HasilAksesStaf } from "@/lib/assessment/aksesStaf";
 import type { HasilSnbpStaf, IsiAssessmentStaf } from "@/lib/assessment/aksesStafData";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
@@ -46,6 +47,12 @@ function Snbp({ data }: { data: HasilSnbpStaf }) {
           Nilai akhir: {angka(data.nilaiAkhir)}
           {data.nilaiAkhirLabel ? ` (${data.nilaiAkhirLabel})` : ""}
         </p>
+        {data.rumusV2?.rentang ? (
+          <p>
+            Rentang: {angka(data.rumusV2.rentang[0])} sampai {angka(data.rumusV2.rentang[1])}
+          </p>
+        ) : null}
+        {data.rumusV2 ? <p className={redup}>{KALIMAT_ASUMSI_NILAI}</p> : null}
       </Bagian>
       {data.pilihan.map((p) => (
         <Bagian key={p.urutan} judul={`Pilihan ${p.urutan}`}>
