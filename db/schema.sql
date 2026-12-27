@@ -9133,3 +9133,23 @@ ALTER TABLE ref_kelompok_prodi
     ADD COLUMN IF NOT EXISTS mapel_grup_k13_ipa JSONB,
     ADD COLUMN IF NOT EXISTS mapel_grup_k13_ips JSONB,
     ADD COLUMN IF NOT EXISTS mapel_grup_k13_bahasa JSONB;
+
+-- Cadangan hitung ulang nilai SNBP v1/v2 -> v4 (db/hitung_ulang_bonus_prestasi.sql).
+CREATE TABLE IF NOT EXISTS assessment_snbp_cadangan_v2 (
+    assessment_id UUID PRIMARY KEY REFERENCES assessments(id) ON DELETE CASCADE, -- ikut terhapus saat hapus akun
+    nilai_akhir DECIMAL(5,2),
+    nilai_akhir_label VARCHAR(30),
+    input_data JSONB NOT NULL,
+    dicadangkan_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS assessment_pilihan_cadangan_v2 (
+    pilihan_id UUID PRIMARY KEY REFERENCES assessment_pilihan(id) ON DELETE CASCADE,
+    assessment_id UUID NOT NULL,
+    peluang_score DECIMAL(5,2) NOT NULL,
+    peluang_label VARCHAR(30) NOT NULL,
+    nilai_per_pilihan JSONB NOT NULL, -- nilai_akhir dan nilai_akhir_w70 baris itu, bila ada
+    dicadangkan_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE assessment_snbp_cadangan_v2 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assessment_pilihan_cadangan_v2 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE assessment_snbp_cadangan_v2, assessment_pilihan_cadangan_v2 FROM PUBLIC, anon, authenticated;
