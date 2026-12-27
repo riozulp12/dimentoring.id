@@ -12,6 +12,8 @@ import LeadCaptureCard from "./LeadCaptureCard";
 export interface CtaHasilSnbt {
   assessmentId: string;
   latihan?: LatihanLengkap;
+  /** Catatan personal; tidak ada untuk hasil lama. */
+  noteAi?: string | null;
   kelasRekomendasi: KartuRekomendasi[];
   kelasPersonal: boolean;
   isGuest: boolean;
@@ -155,6 +157,15 @@ export default function HasilSnbt({ data, cta }: { data: TampilanHasilSnbt; cta:
         <AccordionTerbuka title="Rekomendasi Kelas" lihatSemua={cta.kelasRekomendasi.length > 0 ? "/program" : null} rapat>
           <DaftarKelas kelas={cta.kelasRekomendasi} personal={cta.kelasPersonal} isGuest={cta.isGuest} />
         </AccordionTerbuka>
+
+        {cta.noteAi ? (
+          <AccordionTerbuka title="Note">
+            <div className="flex flex-col gap-2">
+              <p className="whitespace-pre-line text-base leading-[1.5] tracking-[-0.02em] text-black sm:text-xl">{cta.noteAi}</p>
+              <p className="text-xs text-[#7E7C7C] sm:text-sm">Catatan dibuat otomatis</p>
+            </div>
+          </AccordionTerbuka>
+        ) : null}
 
         {cta.showLeadCapture ? <LeadCaptureCard assessmentId={cta.assessmentId} sudahTerkirim={cta.leadSudahTerkirim} /> : null}
         {cta.showDaftarCta ? <CtaDaftar assessmentId={cta.assessmentId} /> : null}

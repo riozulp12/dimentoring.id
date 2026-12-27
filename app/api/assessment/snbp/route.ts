@@ -288,8 +288,6 @@ export async function POST(request: NextRequest) {
   });
   // Nilai di assessments (ringkasan, rekomendasi, catatan) = nilai pilihan PERTAMA.
   const { nilaiAkhir, nilaiW70, label: nilaiAkhirLabel, pSumber } = pilihanResults[0].nilai;
-  const pakaiMapel = pilihanResults.some((p) => p.nilai.pSumber !== "asumsi_sama_dengan_rapor");
-
   // ---- Simpan header assessments (user_id XOR anonymous_trial_id) ----
   // BR-38: atribusi first-touch dari cookie dm_attr (bukan dari body).
   const atribusi = bacaAtribusi(request.cookies);
@@ -451,11 +449,12 @@ export async function POST(request: NextRequest) {
   // sini supaya kegagalan simpan note_ai juga tidak menggagalkan submit. ----
   try {
     const noteAi = await generateAssessmentNote({
+      jalur: "snbp",
+      rataRataRapor,
+      prestasi: tingkatKejuaraan && juaraBerapa ? { tingkat: tingkatKejuaraan, juara: juaraBerapa } : null,
       nilaiAkhir,
       nilaiAkhirLabel,
-      hanyaNilaiPilihanPertama: pakaiMapel,
       pilihan: pilihanResults.map(({ ptnJurusan, keketatan, peluang }) => ({
-        jenjang: ptnJurusan.jenjang as string,
         jurusan: ptnJurusan.nama_jurusan as string,
         keketatanLabel: keketatan.label,
         peluangLabel: peluang.label,

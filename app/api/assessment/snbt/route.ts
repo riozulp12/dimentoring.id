@@ -6,6 +6,8 @@ import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { idPilihan, susunPengajuan, type ProdiRow } from "@/lib/assessment/snbt/pengajuan";
 import { muatKonfigurasiAktif } from "@/lib/assessment/snbt/server";
+import { generateAssessmentNote } from "@/lib/ai/generateNote";
+import { keketatanSnbt } from "@/lib/assessment/snbt/persaingan";
 import { muatDataFormSnbt } from "@/lib/assessment/dataHalaman";
 import { TRIAL_COOKIE_MAX_AGE_SECONDS, TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { bacaAtribusi } from "@/lib/shared/atribusi";
@@ -85,6 +87,21 @@ export async function POST(request: NextRequest) {
   if (simpanError || typeof id !== "string") {
     console.error("[assessment/snbt] simpan gagal:", simpanError);
     return errorResponse("Gagal menyimpan hasil Assessment. Coba lagi nanti.", 500);
+  }
+
+  // Catatan pelengkap (BR-30, prompt anonim): kegagalannya tidak menggagalkan submit.
+  try {
+    const noteAi = await generateAssessmentNote({
+      jalur: "snbt",
+      pilihan: hasil.data.pilihan.map((p) => ({
+        jurusan: p.nama_jurusan,
+        keketatanLabel: keketatanSnbt(p.peminat, p.daya_tampung)?.label ?? null,
+      })),
+    });
+    const { error } = await supabaseServer.from("assessments").update({ note_ai: noteAi }).eq("id", id);
+    if (error) console.error("[assessment/snbt] update note_ai gagal:", error);
+  } catch (error) {
+    console.error("[assessment/snbt] generate/simpan note_ai gagal:", error);
   }
 
   let redirectTo = `/assessment/hasil/${id}`;

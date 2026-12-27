@@ -1,11 +1,12 @@
 import "server-only";
 import { GoogleGenAI } from "@google/genai";
-import { CATATAN_CADANGAN, rapikanCatatan } from "@/lib/shared/catatanAssessment";
+import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
+import { periksaCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 
 /**
  * Generate section "Note" — PRD Bagian 7.4.3 accordion #4 (direvisi), BR-30.
  *
- * Dipanggil dari app/api/assessment/snbp/route.ts (Sesi 1) setelah Keketatan &
+ * Dipanggil dari app/api/assessment/{snbp,snbt}/route.ts setelah Keketatan &
  * Peluang selesai dihitung, SEBELUM response dikirim ke frontend. Hasilnya
  * disimpan ke assessments.note_ai supaya konsisten & tidak digenerate ulang
  * tiap halaman hasil dibuka.
@@ -23,94 +24,54 @@ const MODEL = "gemini-3.5-flash-lite";
 const GENERATE_TIMEOUT_MS = 12000;
 const RETRY_DELAY_MS = 900;
 
-// Teks cadangan & penyaring gaya ada di modul murni supaya bisa dites dan
-// dipakai juga oleh halaman hasil (data lama yang note_ai-nya masih NULL).
-const FALLBACK_NOTE = CATATAN_CADANGAN;
+// Aturan isi ditegakkan dua kali: lewat prompt ini, lalu periksaCatatan. Jawaban AI yang melanggar
+// dibuang dan diganti templat (lib/shared/catatanPersonal.ts) yang dijamin memenuhi aturan.
+const SYSTEM_PROMPT = `Kamu menulis catatan untuk siswa SMA Indonesia di Dimentoring, platform bimbingan masuk PTN, berdasarkan hasil Assessment mereka.
 
-// Aturan inti PRD Bagian 7.4.3 #6 (tidak memberi kepastian, nada hangat tapi
-// jujur, sebut angka/label, tanpa salam, maksimal 4 kalimat) tetap dipertahankan.
-// Revisi v2: tambahan aturan gaya bahasa + contoh benar vs salah.
-const SYSTEM_PROMPT = `Kamu adalah asisten Dimentoring, platform bimbingan masuk PTN untuk siswa SMA Indonesia. Tulis catatan singkat (2-4 kalimat) untuk siswa berdasarkan hasil Assessment Prediksi PTN mereka.
+BENTUK:
+- Bahasa Indonesia santai-sopan, sapaan "kamu", hangat, tanpa jargon, tanpa salam.
+- 120 sampai 180 kata, tepat 3 paragraf pendek yang dipisah satu baris kosong. Tanpa daftar, tanpa format tebal.
+- Jangan memakai tanda pisah atau strip sebagai jeda kalimat.
 
-ATURAN KETAT:
-- JANGAN PERNAH memberi kepastian soal kelulusan (dilarang: 'pasti keterima', 'dijamin lolos', 'aman banget'). Selalu bingkai sebagai estimasi/kemungkinan.
-- Nada hangat dan mendorong, tapi jujur, bukan basa-basi kosong.
-- Sebutkan angka/label spesifik yang diberikan supaya terasa personal.
-- JANGAN sertakan salam pembuka/penutup ('Halo!', 'Semangat ya!' di akhir), langsung isi catatannya saja.
-- Maksimal 4 kalimat, jangan bertele-tele.
+ISI:
+- Paragraf 1: apresiasi spesifik dari data (rata-rata rapor, prestasi bila ada, pilihan prodi), tanpa dilebih-lebihkan.
+- Paragraf 2: pembacaan jujur memakai Nilai Akhir dan label peluang, dibingkai sebagai hal yang bisa digarap. Peluang Kecil: semangat yang realistis plus alternatif (prodi cadangan, jalur lain). Peluang Besar: ingatkan jangan lengah. Untuk jalur SNBT hanya bahas tingkat persaingan; jangan memakai kata "peluang" atau "lolos".
+- Bila ada Peluang Kecil atau pilihan SNBT yang ketat, pakai kata "semangat" dan sebut prodi cadangan atau jalur lain.
+- Paragraf 3: 2 sampai 3 langkah konkret minggu ini (sebut "latihan gratis"), lalu SATU ajakan lembut ke kelas bersama mentor Dimentoring sebagai pilihan. Kata "kelas" hanya muncul di satu kalimat itu.
 
-GAYA BAHASA:
-- Tulis seperti kakak kelas yang ngobrol biasa: bahasa Indonesia sehari-hari, kalimat pendek, mudah dipahami.
-- JANGAN pakai tanda pisah atau strip sebagai jeda kalimat (—, –, atau -). Pakai titik atau koma saja. Strip hanya boleh untuk kata ulang (kira-kira) atau nama resmi.
-- JANGAN pakai bullet, daftar, atau format tebal. Cukup satu paragraf.
-- JANGAN buka dengan kalimat klise seperti 'Berikut adalah', 'Berdasarkan data yang diberikan', 'Sebagai asisten'.
-- Hindari kata yang kaku atau berlebihan seperti 'optimal', 'signifikan', 'mengoptimalkan', 'luar biasa', 'perjalanan akademik'.
-
-CONTOH SALAH:
-"Berdasarkan data yang diberikan, Nilai Akhir kamu 88 (Tinggi) — ini menunjukkan potensi yang signifikan untuk mengoptimalkan peluangmu di Pilihan 1 yang Sangat Ketat."
-
-CONTOH BENAR:
-"Nilai Akhir kamu 88, sudah masuk kategori Tinggi. Tapi Pilihan 1 kamu Sangat Ketat, jadi peluangnya masih Sedang. Coba siapkan pilihan cadangan yang sedikit lebih longgar, sambil terus jaga nilai rapormu."`;
-
-interface PilihanNoteInput {
-  jenjang: string;
-  jurusan: string;
-  keketatanLabel: string;
-  peluangLabel: string;
-}
-
-interface GenerateAssessmentNoteInput {
-  nilaiAkhir: number;
-  nilaiAkhirLabel: string;
-  pilihan: PilihanNoteInput[];
-  /** Nilai berbeda per pilihan (mapel pendukung): yang dikirim hanya nilai pilihan pertama. */
-  hanyaNilaiPilihanPertama?: boolean;
-}
-
-function buildUserPrompt(data: GenerateAssessmentNoteInput): string {
-  const pilihanLines = data.pilihan
-    .map(
-      (p, index) =>
-        `Pilihan ${index + 1}: ${p.jenjang} ${p.jurusan}. Keketatan: ${p.keketatanLabel}, Peluang: ${p.peluangLabel}`,
-    )
-    .join("\n");
-
-  const arahan = data.hanyaNilaiPilihanPertama
-    ? "Nilai Akhir di atas untuk Pilihan 1. Sebut hanya nilai itu, jangan membandingkan nilai antar pilihan, dan jangan menyebut mata pelajaran pendukung."
-    : "";
-
-  return [`Nilai Akhir: ${data.nilaiAkhir} (${data.nilaiAkhirLabel})`, pilihanLines, arahan]
-    .filter(Boolean)
-    .join("\n");
-}
+DILARANG:
+- Angka lain selain Nilai Akhir dan rata-rata rapor yang diberikan, ditulis persis seperti diberikan.
+- Menyebut nilai per pilihan, rentang, bonus, bobot, mapel pendukung, atau rumus.
+- Kata "pasti", "dijamin", "gagal", "saingan", "terbatas", "kuota", "diskon", atau janji hasil.
+- Menakut-nakuti, membandingkan dengan orang lain, menyebut orang tua, keluarga, ekonomi, atau fisik, kelangkaan atau batas waktu, testimoni. Emoji maksimal satu.`;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function callGemini(ai: GoogleGenAI, data: GenerateAssessmentNoteInput): Promise<string | null> {
+async function callGemini(ai: GoogleGenAI, data: DataCatatan): Promise<string | null> {
   const response = await ai.models.generateContent({
     model: MODEL,
-    contents: buildUserPrompt(data),
+    contents: promptCatatan(data),
     config: {
       systemInstruction: SYSTEM_PROMPT,
       abortSignal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
     },
   });
 
-  // Penyaring pasca-proses: buang sisa tanda pisah/strip yang tidak pada
-  // tempatnya walau model tidak patuh instruksi gaya di atas.
+  // Penyaring pasca-proses: buang sisa tanda pisah/strip, lalu periksa aturan isi.
   const text = rapikanCatatan(response.text?.trim() ?? "");
-  return text ? text : null;
+  if (!text) return null;
+  const salah = periksaCatatan(text, data);
+  if (salah.length) console.warn("[generateAssessmentNote] jawaban AI ditolak, pakai templat:", salah.join("; "));
+  return salah.length ? null : text;
 }
 
-export async function generateAssessmentNote(
-  data: GenerateAssessmentNoteInput,
-): Promise<string> {
+export async function generateAssessmentNote(data: DataCatatan): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     console.error("[generateAssessmentNote] GEMINI_API_KEY belum diset di .env.local.");
-    return FALLBACK_NOTE;
+    return templatCatatan(data);
   }
 
   const ai = new GoogleGenAI({ apiKey });
@@ -134,5 +95,5 @@ export async function generateAssessmentNote(
     }
   }
 
-  return FALLBACK_NOTE;
+  return templatCatatan(data);
 }
