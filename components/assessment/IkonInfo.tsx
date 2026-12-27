@@ -3,15 +3,21 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { harusTutup } from "@/lib/assessment/tutupPopover";
 
-/** Tombol "i" di samping Nilai Akhir. Dibuka lewat klik/ketuk/keyboard, bukan hover. */
-export default function KeteranganNilai({
-  baris,
+const POSISI = { kiri: "sm:left-0", kanan: "sm:right-0", tengah: "sm:left-1/2 sm:-translate-x-1/2" };
+
+/** Tombol "i" dengan popover keterangan. Dibuka lewat klik/ketuk/keyboard, bukan hover. */
+export default function IkonInfo({
+  label,
+  teks,
   rata = "kanan",
   bukaAwal = false,
 }: {
-  baris: string[];
-  /** Sisi popover yang sejajar dengan tombol di layar lebar. */
-  rata?: "kiri" | "kanan";
+  /** aria-label tombol. */
+  label: string;
+  /** Satu item = satu paragraf. */
+  teks: string[];
+  /** Posisi popover terhadap tombol di layar lebar. */
+  rata?: "kiri" | "kanan" | "tengah";
   bukaAwal?: boolean;
 }) {
   const [buka, setBuka] = useState(bukaAwal);
@@ -40,11 +46,11 @@ export default function KeteranganNilai({
       <button
         ref={tombol}
         type="button"
-        aria-label="Keterangan nilai akhir"
+        aria-label={label}
         aria-expanded={buka}
         aria-controls={buka ? id : undefined}
         onClick={() => setBuka((v) => !v)}
-        className="flex h-8 w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#081EEA]"
+        className="-my-1.5 flex h-8 w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#081EEA]"
       >
         <span
           aria-hidden="true"
@@ -58,9 +64,9 @@ export default function KeteranganNilai({
           id={id}
           role="note"
           // Di HP menempel di bawah layar supaya tidak keluar layar.
-          className={`fixed inset-x-4 bottom-4 z-50 flex max-h-[70vh] flex-col gap-2 overflow-y-auto rounded-[16px] border border-[#E3E3E3] bg-white p-4 text-left text-xs font-normal leading-snug tracking-normal text-black shadow-lg sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:w-80 sm:text-sm ${rata === "kiri" ? "sm:left-0" : "sm:right-0"}`}
+          className={`fixed inset-x-4 bottom-4 z-50 flex max-h-[70vh] flex-col gap-2 overflow-y-auto rounded-[16px] border border-[#E3E3E3] bg-white p-4 text-left text-xs font-normal leading-snug tracking-normal text-black shadow-lg sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:w-80 sm:text-sm ${POSISI[rata]}`}
         >
-          {baris.map((b) => (
+          {teks.map((b) => (
             <p key={b}>{b}</p>
           ))}
         </div>

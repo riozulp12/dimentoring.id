@@ -107,8 +107,11 @@ export function BingkaiPilihan({
   children: ReactNode;
 }) {
   return (
-    <div className="relative flex flex-col items-center gap-3 overflow-hidden rounded-[20px] border border-[#CAC9C9] bg-white py-6 pl-8 pr-6 sm:gap-4 sm:py-8 sm:pl-10 sm:pr-8">
-      <div className="absolute inset-y-0 left-0 w-[6px] rounded-l-[20px] bg-[#081EEA]" />
+    <div className="relative flex flex-col items-center gap-3 rounded-[20px] border border-[#CAC9C9] bg-white py-6 pl-8 pr-6 sm:gap-4 sm:py-8 sm:pl-10 sm:pr-8">
+      {/* Pemotongan hanya untuk garis kiri: overflow-hidden di kartu akan memotong popover ikon info. */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]">
+        <div className="absolute inset-y-0 left-0 w-[6px] bg-[#081EEA]" />
+      </div>
       <span className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">{label}</span>
       <p className="text-center text-base tracking-[-0.02em] text-black sm:text-lg">
         {jenjang} {namaJurusan}

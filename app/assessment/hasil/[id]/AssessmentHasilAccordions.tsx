@@ -12,8 +12,7 @@ import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
-import { KALIMAT_ASUMSI_NILAI, type Rumus } from "@/lib/assessment/calculatePeluang";
-import KeteranganNilai from "@/components/assessment/KeteranganNilai";
+import IkonInfo from "@/components/assessment/IkonInfo";
 
 export interface PilihanCardData {
   urutanPilihan: number;
@@ -43,10 +42,6 @@ export interface AssessmentHasilData {
   nilaiPrestasi: number | null;
   nilaiAkhir: number | null;
   nilaiAkhirLabel: string | null;
-  /** null = hasil rumus lama (v1); lihat bacaRumus. */
-  rumus?: Rumus | null;
-  /** Isi popover ikon info (v3/v4); null = tampilan lama. */
-  keterangan?: string[] | null;
   /** Sudah disaring (rapikanCatatan) dan sudah diganti teks cadangan kalau kosong. */
   noteAi: string;
   hasilPrediksi: PilihanCardData[];
@@ -185,21 +180,21 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
         </div>
         <div className="flex items-start gap-6 sm:gap-10 lg:gap-16">
           <div className="flex flex-col items-center gap-2 sm:gap-4">
-            <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
+            <div className="flex items-center gap-1">
+              <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
+              <IkonInfo label="Keterangan keketatan" teks={[KEKETATAN_KETERANGAN]} rata="tengah" />
+            </div>
             <p className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.keketatanLabel)}`}>
               {formatNilai(pilihan.keketatanScore)}% - {pilihan.keketatanLabel}
             </p>
-            <p className="max-w-[8.5rem] text-center text-[10px] leading-snug text-[#7E7C7C] sm:max-w-[11rem] sm:text-[11px]">
-              {KEKETATAN_KETERANGAN}
-            </p>
           </div>
           <div className="flex flex-col items-center gap-2 sm:gap-4">
-            <p className="text-sm text-[#7E7C7C] sm:text-base">Peluang</p>
+            <div className="flex items-center gap-1">
+              <p className="text-sm text-[#7E7C7C] sm:text-base">Peluang</p>
+              <IkonInfo label="Keterangan peluang" teks={[PELUANG_MICRO_NOTE]} rata="tengah" />
+            </div>
             <p className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.peluangLabel)}`}>
               {formatNilai(pilihan.peluangScore)}% - {pilihan.peluangLabel}
-            </p>
-            <p className="max-w-[8.5rem] text-center text-[10px] leading-snug text-[#7E7C7C] sm:max-w-[11rem] sm:text-[11px]">
-              {PELUANG_MICRO_NOTE}
             </p>
           </div>
         </div>
@@ -221,25 +216,25 @@ function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: 
     <BingkaiPilihan label={label} jenjang={pilihan.jenjang} namaJurusan={pilihan.namaJurusan} namaUniversitas={pilihan.namaUniversitas}>
       <div className="mt-2 flex w-full items-start justify-center gap-10 sm:gap-16">
         <div className="flex flex-col items-center gap-1 sm:gap-2">
-          <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
+          <div className="flex items-center gap-1">
+            <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
+            <IkonInfo label="Keterangan keketatan" teks={[KEKETATAN_KETERANGAN]} rata="tengah" />
+          </div>
           <p
             className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.keketatanLabel)}`}
           >
             {formatNilai(pilihan.keketatanScore)}% - {pilihan.keketatanLabel}
           </p>
-          <p className="max-w-[8.5rem] text-center text-[10px] leading-snug text-[#7E7C7C] sm:max-w-[11rem] sm:text-[11px]">
-            {KEKETATAN_KETERANGAN}
-          </p>
         </div>
         <div className="flex flex-col items-center gap-1 sm:gap-2">
-          <p className="text-sm text-[#7E7C7C] sm:text-base">Peluang</p>
+          <div className="flex items-center gap-1">
+            <p className="text-sm text-[#7E7C7C] sm:text-base">Peluang</p>
+            <IkonInfo label="Keterangan peluang" teks={[PELUANG_MICRO_NOTE]} rata="tengah" />
+          </div>
           <p
             className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.peluangLabel)}`}
           >
             {formatNilai(pilihan.peluangScore)}% - {pilihan.peluangLabel}
-          </p>
-          <p className="max-w-[8.5rem] text-center text-[10px] leading-snug text-[#7E7C7C] sm:max-w-[11rem] sm:text-[11px]">
-            {PELUANG_MICRO_NOTE}
           </p>
         </div>
       </div>
@@ -266,23 +261,12 @@ function MainResultCard({ data }: { data: AssessmentHasilData }) {
           </p>
           <div className="flex flex-col items-center gap-1">
             <p className="text-base font-medium text-black sm:text-xl">Nilai Akhir</p>
-            <div className="flex items-center justify-center gap-1">
-              <p className="text-3xl font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-4xl">
-                {formatNilai(data.nilaiAkhir)}
-                {data.nilaiAkhirLabel ? (
-                  <span className="ml-2 font-normal">({data.nilaiAkhirLabel})</span>
-                ) : null}
-              </p>
-              {data.keterangan ? <KeteranganNilai baris={data.keterangan} /> : null}
-            </div>
-            {!data.keterangan && data.rumus?.rentang ? (
-              <p className="text-sm text-black sm:text-base">
-                Rentang {formatNilai(data.rumus.rentang[0])} sampai {formatNilai(data.rumus.rentang[1])}
-              </p>
-            ) : null}
-            {!data.keterangan && data.rumus ? (
-              <p className="max-w-xl text-center text-xs leading-snug text-[#7E7C7C] sm:text-sm">{KALIMAT_ASUMSI_NILAI}</p>
-            ) : null}
+            <p className="text-3xl font-semibold tracking-[-0.02em] text-[#081EEA] sm:text-4xl">
+              {formatNilai(data.nilaiAkhir)}
+              {data.nilaiAkhirLabel ? (
+                <span className="ml-2 font-normal">({data.nilaiAkhirLabel})</span>
+              ) : null}
+            </p>
           </div>
         </div>
       }

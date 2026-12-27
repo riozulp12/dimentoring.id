@@ -4,7 +4,7 @@ import { getKepemilikanSiswa } from "@/lib/mentor/siswaMilikMentor";
 import { verifyStudentExists } from "@/lib/admin/getManajemenSiswaData";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
-import type { AssessmentRingkas, DepsAksesStaf } from "./aksesStaf";
+import type { AssessmentRingkas, DepsAksesStaf, PeranPembuka } from "./aksesStaf";
 import { bacaNilaiPilihan, bacaRumus, type Rumus } from "./calculatePeluang";
 import { susunKeterangan } from "./keteranganNilai";
 
@@ -30,7 +30,8 @@ export interface HasilSnbpStaf {
   nilaiRapor: number[];
   prestasi: { jenisPrestasi?: string; tingkatKejuaraan?: string; juaraBerapa?: string } | null;
   rataRataRapor: number | null;
-  nilaiPrestasi: number | null;
+  /** Tidak ada = tidak ditampilkan (Mentor, atau hasil v4). */
+  nilaiPrestasi?: number | null;
   nilaiAkhir: number | null;
   nilaiAkhirLabel: string | null;
   rumus: Rumus | null;
@@ -58,7 +59,8 @@ async function siswaMilikMentorIni(mentorId: string, siswaId: string): Promise<b
   return (data ?? []).some((row) => !row.tanggal_keluar);
 }
 
-async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
+/** Rincian hitungan (rentang, mapel, bonus, nilai per pilihan) hanya untuk Admin. */
+async function muatSnbp(assessmentId: string, peran: PeranPembuka): Promise<HasilSnbpStaf | null> {
   const [asesmen, pilihan] = await Promise.all([
     supabaseServer
       .from("assessments")
@@ -87,17 +89,19 @@ async function muatSnbp(assessmentId: string): Promise<HasilSnbpStaf | null> {
     nilaiAkhir: angka(asesmen.data.nilai_akhir),
     label: (asesmen.data.nilai_akhir_label as string | null) ?? null,
   };
-  const rumus = bacaRumus(asesmen.data.input_data, header.nilaiAkhir);
-  const keterangan = susunKeterangan(
-    rumus,
-    (pilihan.data ?? []).map((row) => ({ urutan: row.urutan_pilihan as number, nilai: bacaNilaiPilihan(row, header) })),
-    { staf: true },
-  );
+  const admin = peran === "admin";
+  const rumus = admin ? bacaRumus(asesmen.data.input_data, header.nilaiAkhir) : null;
+  const keterangan = admin
+    ? susunKeterangan(
+        rumus,
+        (pilihan.data ?? []).map((row) => ({ urutan: row.urutan_pilihan as number, nilai: bacaNilaiPilihan(row, header) })),
+      )
+    : null;
   return {
     nilaiRapor: [1, 2, 3, 4, 5].map((n) => input.nilaiRapor?.[`semester${n}`]).filter((v): v is number => typeof v === "number"),
     prestasi: input.prestasi ?? null,
     rataRataRapor: angka(asesmen.data.rata_rata_rapor),
-    nilaiPrestasi: angka(asesmen.data.nilai_prestasi),
+    ...(admin && rumus?.versi !== "v4" && { nilaiPrestasi: angka(asesmen.data.nilai_prestasi) }),
     nilaiAkhir: angka(asesmen.data.nilai_akhir),
     nilaiAkhirLabel: (asesmen.data.nilai_akhir_label as string | null) ?? null,
     rumus,
@@ -150,7 +154,7 @@ export const depsAksesStaf: DepsAksesStaf<IsiAssessmentStaf> = {
     if (error) console.error("[assessment/staf] tulis log akses gagal:", error);
     return !error;
   },
-  async muatIsi(siswaId, ringkas) {
+  async muatIsi(siswaId, ringkas, peran) {
     const { data, error } = await supabaseServer.from("users").select("nama").eq("id", siswaId).maybeSingle();
     if (error || !data) return null;
     const nama = data.nama as string;
@@ -159,7 +163,7 @@ export const depsAksesStaf: DepsAksesStaf<IsiAssessmentStaf> = {
       const snbt = await muatHasilSnbt(ringkas.id);
       return snbt ? { nama, snbt } : null;
     }
-    const snbp = await muatSnbp(ringkas.id);
+    const snbp = await muatSnbp(ringkas.id, peran);
     return snbp ? { nama, snbp } : null;
   },
 };

@@ -1,4 +1,4 @@
-/** Isi popover ikon info di samping Nilai Akhir (murni). Satu item = satu baris. */
+/** Isi popover ikon info di samping Nilai Akhir pada tampilan ADMIN (murni). Satu item = satu baris. */
 import {
   KALIMAT_ASUMSI_NILAI,
   KALIMAT_MAPEL_PENDUKUNG,
@@ -12,11 +12,10 @@ export const KALIMAT_BONUS =
 const angka = (n: number) => n.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const poin = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-/** null = hasil v1/v2: tampil seperti dulu tanpa popover. `staf` menambahkan nilai per pilihan. */
+/** null = hasil v1/v2: tanpa popover. */
 export function susunKeterangan(
   rumus: Rumus | null,
   pilihan: { urutan: number; nilai: NilaiPilihan }[],
-  { staf = false }: { staf?: boolean } = {},
 ): string[] | null {
   if (!rumus || rumus.versi === "v2") return null;
   const sumber = (p: (typeof pilihan)[number]) => p.nilai.rinci?.pSumber ?? "asumsi_sama_dengan_rapor";
@@ -38,7 +37,7 @@ export function susunKeterangan(
         : rinci?.pSumber === "smk"
           ? `Nilai dasar program keahlian / projek kreatif: ${angka(rinci.pNilai)}`
           : "Memakai nilai rapor sebagai pendekatan";
-    const nilai = staf && p.nilai.nilaiAkhir !== null ? ` (nilai akhir ${angka(p.nilai.nilaiAkhir)})` : "";
+    const nilai = rinci && p.nilai.nilaiAkhir !== null ? ` (nilai akhir ${angka(p.nilai.nilaiAkhir)})` : "";
     baris.push(`Pilihan ${p.urutan}: ${isi}${nilai}`);
   }
 

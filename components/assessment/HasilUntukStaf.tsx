@@ -4,7 +4,7 @@ import Link from "next/link";
 import PageTitle from "@/components/dashboard/PageTitle";
 import { DisclaimerEstimasi, DisclaimerSnbt, labelColorClass } from "@/app/assessment/hasil/[id]/KartuHasil";
 import { JALUR_LABEL } from "@/lib/shared/ptnJurusanLabels";
-import KeteranganNilai from "@/components/assessment/KeteranganNilai";
+import IkonInfo from "@/components/assessment/IkonInfo";
 import { KALIMAT_ASUMSI_NILAI } from "@/lib/assessment/calculatePeluang";
 import type { HasilAksesStaf } from "@/lib/assessment/aksesStaf";
 import type { HasilSnbpStaf, IsiAssessmentStaf } from "@/lib/assessment/aksesStafData";
@@ -43,13 +43,13 @@ function Snbp({ data }: { data: HasilSnbpStaf }) {
       </Bagian>
       <Bagian judul="Hasil perhitungan">
         <p>Rata-rata rapor: {angka(data.rataRataRapor)}</p>
-        {data.rumus?.versi === "v4" ? null : <p>Nilai prestasi: {angka(data.nilaiPrestasi)}</p>}
+        {data.nilaiPrestasi === undefined ? null : <p>Nilai prestasi: {angka(data.nilaiPrestasi)}</p>}
         <div className="flex items-center gap-1">
           <p>
             Nilai akhir: {angka(data.nilaiAkhir)}
             {data.nilaiAkhirLabel ? ` (${data.nilaiAkhirLabel})` : ""}
           </p>
-          {data.keterangan ? <KeteranganNilai baris={data.keterangan} rata="kiri" /> : null}
+          {data.keterangan ? <IkonInfo label="Keterangan nilai akhir" teks={data.keterangan} rata="kiri" /> : null}
         </div>
         {!data.keterangan && data.rumus?.rentang ? (
           <p>

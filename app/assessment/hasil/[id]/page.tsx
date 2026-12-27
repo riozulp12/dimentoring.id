@@ -7,8 +7,6 @@ import { TRIAL_COOKIE_NAME } from "@/lib/assessment/trial";
 import { hasilTamuTerkunci } from "@/lib/assessment/aksesHasil";
 import { muatKelasRekomendasi } from "@/lib/assessment/kelasRekomendasi";
 import { muatLatihanAssessment } from "@/lib/latihan/titikMasuk";
-import { bacaNilaiPilihan, bacaRumus } from "@/lib/assessment/calculatePeluang";
-import { susunKeterangan } from "@/lib/assessment/keteranganNilai";
 import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import HasilSnbt from "./HasilSnbt";
 import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
@@ -61,11 +59,6 @@ interface AssessmentPilihanRow {
   keketatan_label: string;
   peluang_score: number;
   peluang_label: string;
-  nilai_akhir?: number | null;
-  nilai_akhir_w70?: number | null;
-  p_nilai?: number | null;
-  p_sumber?: string | null;
-  p_mapel?: unknown;
   ptn_jurusan: PtnJurusanJoin | PtnJurusanJoin[] | null;
 }
 
@@ -257,7 +250,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     supabaseServer
       .from("assessment_pilihan")
       .select(
-        "*, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
+        "urutan_pilihan, keketatan_score, keketatan_label, peluang_score, peluang_label, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
       )
       .eq("assessment_id", id)
       .eq("is_rekomendasi", false)
@@ -265,25 +258,16 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     supabaseServer
       .from("assessment_pilihan")
       .select(
-        "*, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
+        "urutan_pilihan, keketatan_score, keketatan_label, peluang_score, peluang_label, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
       )
       .eq("assessment_id", id)
       .eq("is_rekomendasi", true)
       .order("urutan_pilihan", { ascending: true }),
   ]);
 
-  const barisPilihan = (pilihanRows ?? []) as AssessmentPilihanRow[];
-  const header = {
-    nilaiAkhir: assessment.nilai_akhir as number | null,
-    label: assessment.nilai_akhir_label as string | null,
-  };
-  const rumus = bacaRumus(assessment.input_data, header.nilaiAkhir);
-  // Disusun di server: nilai per pilihan tidak ikut terkirim ke browser.
-  const keterangan = susunKeterangan(
-    rumus,
-    barisPilihan.map((row) => ({ urutan: row.urutan_pilihan, nilai: bacaNilaiPilihan(row, header) })),
-  );
-  const hasilPrediksi = barisPilihan.map(toPilihanCard).filter((row): row is PilihanCardData => row !== null);
+  const hasilPrediksi = ((pilihanRows ?? []) as AssessmentPilihanRow[])
+    .map(toPilihanCard)
+    .filter((row): row is PilihanCardData => row !== null);
 
   // Rekomendasi Jurusan (DIREVISI, per-pilihan): backend menyimpan
   // urutan_pilihan baris rekomendasi = urutan PILIHAN ASAL-nya (bukan index
@@ -338,8 +322,6 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     nilaiPrestasi: assessment.nilai_prestasi as number | null,
     nilaiAkhir: assessment.nilai_akhir as number | null,
     nilaiAkhirLabel: assessment.nilai_akhir_label as string | null,
-    rumus,
-    keterangan,
     // Penyaring gaya juga dijalankan saat tampil, supaya catatan lama (dibuat
     // sebelum penyaring ada) ikut rapi. Aman dijalankan berulang.
     noteAi: rapikanCatatan((assessment.note_ai as string | null) ?? CATATAN_CADANGAN),

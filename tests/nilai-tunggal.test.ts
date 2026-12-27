@@ -1,7 +1,9 @@
-/** Nilai Akhir tunggal dengan popover (bagian A) dan bonus prestasi v4 (bagian B). */
+import "./helpers/envSupabaseUji";
+/** Nilai Akhir tunggal (popover hanya Admin) dan bonus prestasi v4 (bagian B). */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
+import { buatFakeSupabase } from "./_fakeSupabase";
 import {
   bacaNilaiPilihan,
   bacaRumus,
@@ -11,6 +13,7 @@ import {
   JUARA_BERAPA_OPTIONS,
   KALIMAT_ASUMSI_NILAI,
   KALIMAT_MAPEL_PENDUKUNG,
+  type Rumus,
   TINGKAT_KEJUARAAN_OPTIONS,
 } from "@/lib/assessment/calculatePeluang";
 import { KALIMAT_BONUS, susunKeterangan } from "@/lib/assessment/keteranganNilai";
@@ -82,18 +85,19 @@ describe("isi popover", () => {
     assert.match(hasil[0], /mapel pendukung prodi Pilihan 1/);
     assert.deepEqual(hasil.slice(1), [
       "Rentang: 86,00 sampai 88,00",
-      "Pilihan 1: Biologi 96",
+      "Pilihan 1: Biologi 96 (nilai akhir 88,00)",
       "Pilihan 2: Memakai nilai rapor sebagai pendekatan",
       "Bonus prestasi: +1,5",
       `${KALIMAT_MAPEL_PENDUKUNG} ${KALIMAT_BONUS}`,
     ]);
   });
 
-  test("SMK, hasil v3, dan N_i hanya untuk staf", () => {
+  test("SMK dan hasil v3", () => {
     const rumus = bacaRumus({ rumus_versi: "v3", nilai_w70: 88 }, 88);
-    const siswa = susunKeterangan(rumus, [baris(1, smk)])!;
-    assert.deepEqual(siswa, ["Pilihan 1: Nilai dasar program keahlian / projek kreatif: 90,00", KALIMAT_MAPEL_PENDUKUNG]);
-    assert.match(susunKeterangan(rumus, [baris(1, smk)], { staf: true })![0], /\(nilai akhir 85,00\)$/);
+    assert.deepEqual(susunKeterangan(rumus, [baris(1, smk)]), [
+      "Pilihan 1: Nilai dasar program keahlian / projek kreatif: 90,00 (nilai akhir 85,00)",
+      KALIMAT_MAPEL_PENDUKUNG,
+    ]);
   });
 });
 
@@ -113,14 +117,15 @@ function render(berkas: string, props: object): string {
 }
 
 describe("komponen", () => {
-  const popover = "./components/assessment/KeteranganNilai.tsx";
+  const popover = "./components/assessment/IkonInfo.tsx";
+  const props = { label: "Keterangan nilai akhir", teks: ["Satu baris"] };
 
-  test("KeteranganNilai tertutup dan terbuka", () => {
-    const tutup = render(popover, { baris: ["Satu baris"] });
+  test("IkonInfo tertutup dan terbuka", () => {
+    const tutup = render(popover, props);
     assert.match(tutup, /<button[^>]*type="button"[^>]*aria-label="Keterangan nilai akhir"[^>]*aria-expanded="false"/);
     assert.match(tutup, /h-8 w-8/);
     assert.doesNotMatch(tutup, /role="note"|Satu baris|title=/);
-    const buka = render(popover, { baris: ["Satu baris"], bukaAwal: true });
+    const buka = render(popover, { ...props, bukaAwal: true });
     assert.match(buka, /aria-expanded="true"/);
     assert.match(buka, /role="note"[\s\S]*<p>Satu baris<\/p>/);
   });
@@ -132,33 +137,62 @@ describe("komponen", () => {
     assert.equal(harusTutup({ type: "pointerdown" }, true), false);
   });
 
-  const data = {
-    rataRataRapor: 80, nilaiPrestasi: null, nilaiAkhir: 88, nilaiAkhirLabel: "Tinggi", noteAi: "Catatan.",
-    hasilPrediksi: [{
-      urutanPilihan: 1, jenjang: "S1", namaJurusan: "Kedokteran", namaUniversitas: "Universitas Uji",
-      keketatanScore: 10, keketatanLabel: "Ketat", peluangScore: 56.8, peluangLabel: "Sedang",
-      kuotaTahunBerjalan: 40, jumlahPeminatTahunLalu: 400,
-    }],
-    rekomendasiJurusan: [], kelasRekomendasi: [], kelasPersonal: false, tryoutAksi: { href: "/tryout", label: "Try Out" },
-    isGuest: false, showDaftarCta: false, assessmentId: "x", showLeadCapture: false, leadSudahTerkirim: false,
+  const kartu = {
+    urutanPilihan: 1, jenjang: "S1", namaJurusan: "Kedokteran", namaUniversitas: "Universitas Uji",
+    keketatanScore: 10, keketatanLabel: "Ketat", peluangScore: 56.8, peluangLabel: "Sedang",
+    kuotaTahunBerjalan: 40, jumlahPeminatTahunLalu: 400,
   };
-  const halaman = "./app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx";
-  const TERLARANG = /Nilai akhir untuk prodi ini|Rentang|Mapel pendukung|Memakai nilai rapor|Estimasi dengan asumsi/;
 
-  test("v3/v4: satu nilai dengan ikon, kartu tanpa nilai per pilihan", () => {
-    const rumus = v4(86, 1.5);
-    const html = render(halaman, { data: { ...data, rumus, keterangan: susunKeterangan(rumus, [baris(1, mapel)]) } });
-    assert.match(html, /Keterangan nilai akhir/);
-    assert.doesNotMatch(html, TERLARANG);
-    assert.equal(html.match(/88,00/g)?.length, 1);
+  test("siswa: Nilai Akhir tanpa ikon; Keketatan dan Peluang (pilihan dan saran) pakai ikon", () => {
+    const html = render("./app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx", {
+      data: {
+        rataRataRapor: 80, nilaiPrestasi: null, nilaiAkhir: 88, nilaiAkhirLabel: "Tinggi", noteAi: "Catatan.",
+        hasilPrediksi: [kartu],
+        rekomendasiJurusan: [{ pilihanAsalUrutan: 1, rekomendasi: kartu, keterangan: "Saran." }],
+        kelasRekomendasi: [], kelasPersonal: false, tryoutAksi: { href: "/tryout", label: "Try Out" },
+        isGuest: false, showDaftarCta: false, assessmentId: "x", showLeadCapture: false, leadSudahTerkirim: false,
+      },
+    });
+    assert.equal(html.match(/aria-label="Keterangan keketatan"/g)?.length, 2);
+    assert.equal(html.match(/aria-label="Keterangan peluang"/g)?.length, 2);
+    assert.doesNotMatch(html, /Keterangan nilai akhir|Rentang|Mapel pendukung|Estimasi dengan asumsi|Bonus prestasi/);
+    assert.doesNotMatch(html, /sama untuk semua pendaftar|Perkiraan kasar/);
+  });
+});
+
+describe("tampilan staf menurut peran", () => {
+  async function muat(peran: "admin" | "mentor", rumus_versi: Rumus["versi"]) {
+    const fake = buatFakeSupabase({
+      users: [{ id: "s", nama: "Siswa Uji" }],
+      assessments: [{
+        id: "a", nilai_akhir: 88, nilai_akhir_label: "Tinggi", nilai_prestasi: 65, rata_rata_rapor: 80,
+        input_data: { rumus_versi, nilai_w70: 86, bonus_prestasi: 0.75 },
+      }],
+      assessment_pilihan: [{
+        assessment_id: "a", is_rekomendasi: false, urutan_pilihan: 1, keketatan_score: 10, keketatan_label: "Ketat",
+        peluang_score: 56.8, peluang_label: "Sedang", ...mapel,
+      }],
+    });
+    const { supabaseServer } = await import("@/lib/supabase/server");
+    Object.assign(supabaseServer as unknown as Record<string, unknown>, { from: (t: string) => fake.from(t) });
+    const { depsAksesStaf } = await import("@/lib/assessment/aksesStafData");
+    const isi = await depsAksesStaf.muatIsi("s", { id: "a", jalur: "snbp", dibuatPada: "2026-12-01T00:00:00Z" }, peran);
+    return isi!.snbp!;
+  }
+
+  test("mentor: satu Nilai Akhir, rincian tidak ikut dikirim", async () => {
+    for (const versi of ["v2", "v4"] as const) {
+      const data = await muat("mentor", versi);
+      assert.equal(data.nilaiAkhir, 88);
+      assert.deepEqual([data.rumus, data.keterangan, "nilaiPrestasi" in data], [null, null, false]);
+      assert.doesNotMatch(JSON.stringify(data), /Biologi|Bonus|Rentang|p_nilai|pMapel/);
+    }
   });
 
-  test("v2 dan v1 tampil seperti sebelumnya", () => {
-    const v2 = render(halaman, { data: { ...data, rumus: bacaRumus({ rumus_versi: "v2", nilai_w70: 86 }, 88), keterangan: null } });
-    assert.match(v2, /Rentang (<!-- -->)?86,00/);
-    assert.ok(v2.includes("nilai mapel pendukung setara rapor"));
-    assert.doesNotMatch(v2, /Keterangan nilai akhir/);
-    const v1 = render(halaman, { data: { ...data, rumus: null, keterangan: null } });
-    assert.doesNotMatch(v1, /Keterangan nilai akhir|Estimasi dengan asumsi|Rentang/);
+  test("admin: popover lengkap dengan nilai per pilihan", async () => {
+    const data = await muat("admin", "v4");
+    assert.match(data.keterangan!.join("\n"), /Rentang: 86,00[\s\S]*Biologi 96 \(nilai akhir 88,00\)[\s\S]*Bonus prestasi: \+0,75/);
+    assert.equal("nilaiPrestasi" in data, false);
+    assert.equal((await muat("admin", "v2")).nilaiPrestasi, 65);
   });
 });
