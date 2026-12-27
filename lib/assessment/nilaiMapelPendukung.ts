@@ -5,7 +5,8 @@
 import sumber from "@/scripts/data/mapel_pendukung_snbp_kepmen102_2025.json";
 import { bulatkanNilai, calculateNilaiAkhir } from "@/lib/assessment/calculatePeluang";
 
-const MAPEL_DIKENAL: ReadonlySet<string> = new Set(sumber.meta.mapel_unik);
+export const DAFTAR_MAPEL: readonly string[] = sumber.meta.mapel_unik;
+const MAPEL_DIKENAL: ReadonlySet<string> = new Set(DAFTAR_MAPEL);
 const PEMINATAN = ["IPA", "IPS", "BAHASA"] as const;
 const KUNCI_SMK = ["dasarProgramKeahlian", "produkKreatif"] as const;
 
@@ -85,11 +86,47 @@ export function uraiMasukanMapel(
   return { ok: true, data };
 }
 
+export interface SelMapel {
+  grup: string[][];
+  maks: number;
+  /** Mapel apa saja boleh (tidak ada daftar calon). */
+  bebas: boolean;
+}
+
+/** Sel Kepmen yang berlaku untuk satu pilihan; null = tidak ada kelompok / kurikulum belum lengkap. */
+export function selMapel(
+  kelompok: KelompokMapel | null | undefined,
+  kurikulum: MasukanMapel["kurikulum"],
+  peminatanK13: MasukanMapel["peminatanK13"],
+): SelMapel | null {
+  if (!kelompok || !kurikulum) return null;
+  if (kurikulum === "k13" && !peminatanK13) return null;
+  const kolom =
+    kurikulum === "merdeka"
+      ? "mapel_grup_merdeka"
+      : (`mapel_grup_k13_${peminatanK13!.toLowerCase()}` as "mapel_grup_k13_ipa");
+  const grup = kelompok[kolom];
+  if (!grup) return null;
+  return { grup, maks: kelompok.maks_mapel, bebas: grup.length === 0 && kelompok.bebas };
+}
+
+/** Pesan bila isian melanggar batas sel; null = sah. Sel bebas tidak pernah melanggar (diambil yang tertinggi). */
+export function pelanggaranBatas(terisi: ReadonlySet<string>, sel: SelMapel): string | null {
+  if (sel.bebas) return null;
+  let jumlah = 0;
+  for (const g of sel.grup) {
+    const isi = g.filter((m) => terisi.has(m));
+    if (isi.length > 1) return `Pilih salah satu saja dari ${g.join(" atau ")}.`;
+    jumlah += isi.length;
+  }
+  return jumlah > sel.maks ? `Isi paling banyak ${sel.maks} mata pelajaran.` : null;
+}
+
 const rata = (a: number[]) => a.reduce((s, n) => s + n, 0) / a.length;
 
 /**
- * P_i satu pilihan. `kelompok` null = prodi belum dipetakan / tanpa kelompok. Bila isian melebihi
- * batas (satu isian bisa dipakai dua pilihan), yang dipakai nilai tertinggi per grup lalu maks_mapel teratas.
+ * P_i satu pilihan. `kelompok` null = prodi belum dipetakan / tanpa kelompok. Pelanggaran batas ditolak
+ * lebih dulu lewat pelanggaranBatas; pemilihan nilai tertinggi di sini hanya berpengaruh pada sel bebas.
  */
 export function nilaiPendukung(r: number, masukan: MasukanMapel, kelompok: KelompokMapel | null): NilaiPendukung {
   const asumsi: NilaiPendukung = { p: r, pSumber: "asumsi_sama_dengan_rapor", pMapel: [] };
@@ -97,18 +134,9 @@ export function nilaiPendukung(r: number, masukan: MasukanMapel, kelompok: Kelom
   if (masukan.jenisSekolah === "smk") {
     return masukan.smk.length ? { p: rata(masukan.smk), pSumber: "smk", pMapel: [] } : asumsi;
   }
-  const { jenisSekolah, kurikulum, peminatanK13 } = masukan;
-  if (jenisSekolah !== "sma" || !kurikulum || !kelompok) return asumsi;
-  if (kurikulum === "k13" && !peminatanK13) return asumsi;
-
-  const kolom =
-    kurikulum === "merdeka"
-      ? "mapel_grup_merdeka"
-      : (`mapel_grup_k13_${peminatanK13!.toLowerCase()}` as "mapel_grup_k13_ipa");
-  let grup = kelompok[kolom];
-  if (!grup) return asumsi;
-  // Sel bebas penuh: mapel apa saja boleh.
-  if (grup.length === 0 && kelompok.bebas) grup = [...masukan.nilaiMapel.keys()].map((m) => [m]);
+  const sel = masukan.jenisSekolah === "sma" ? selMapel(kelompok, masukan.kurikulum, masukan.peminatanK13) : null;
+  if (!sel) return asumsi;
+  const grup = sel.bebas ? [...masukan.nilaiMapel.keys()].map((m) => [m]) : sel.grup;
 
   const terbaik = grup.flatMap((g) => {
     const isi = g.flatMap((mapel) => {
@@ -117,7 +145,7 @@ export function nilaiPendukung(r: number, masukan: MasukanMapel, kelompok: Kelom
     });
     return isi.sort((a, b) => b.nilai - a.nilai).slice(0, 1);
   });
-  const pMapel = terbaik.sort((a, b) => b.nilai - a.nilai).slice(0, kelompok.maks_mapel);
+  const pMapel = terbaik.sort((a, b) => b.nilai - a.nilai).slice(0, sel.maks);
   return pMapel.length ? { p: rata(pMapel.map((m) => m.nilai)), pSumber: "mapel_pendukung", pMapel } : asumsi;
 }
 

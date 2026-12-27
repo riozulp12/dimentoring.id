@@ -15,6 +15,9 @@ import {
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
 import type { DataFormSnbt } from "@/lib/assessment/dataHalaman";
+import type { KelompokMapel } from "@/lib/assessment/nilaiMapelPendukung";
+import { isianSah, ISIAN_KOSONG, payloadMapel } from "@/lib/assessment/formMapel";
+import IsianMapelPendukung from "./IsianMapelPendukung";
 import TabSnbt from "./TabSnbt";
 
 export interface PtnJurusanOption {
@@ -131,11 +134,14 @@ export default function AssessmentSNBPForm({
   ptnJurusanOptions,
   tahunData,
   snbtDibuka,
+  mapelPendukung,
 }: {
   ptnJurusanOptions: PtnJurusanOption[];
   tahunData: number | null;
   /** false = belum ada konfigurasi SNBT aktif: tab tetap "Segera Hadir". */
   snbtDibuka: boolean;
+  /** Ada hanya saat saklar SNBP_MAPEL_PENDUKUNG_AKTIF menyala di server. */
+  mapelPendukung?: { kelompok: Record<number, KelompokMapel>; prodi: Record<string, number> };
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AssessmentTab>("snbp");
@@ -143,7 +149,8 @@ export default function AssessmentSNBPForm({
   // Sekali dibuka, TabSnbt tetap terpasang (hanya disembunyikan) supaya isiannya tidak hilang.
   const [snbtPernahDibuka, setSnbtPernahDibuka] = useState(false);
 
-  const [openSections, setOpenSections] = useState({ raport: true, prestasi: true, pilihan: true });
+  const [openSections, setOpenSections] = useState({ raport: true, prestasi: true, pilihan: true, mapel: true });
+  const [isianMapel, setIsianMapel] = useState(ISIAN_KOSONG);
   function toggleSection(key: keyof typeof openSections) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   }
@@ -193,7 +200,18 @@ export default function AssessmentSNBPForm({
   const pilihan2Valid =
     !showPilihan2 || (pilihan2.ptnJurusanId !== "" && pilihan2.ptnJurusanId !== pilihan1.ptnJurusanId);
 
-  const formValid = semesterValid && !prestasiPartiallyFilled && pilihan1Valid && pilihan2Valid;
+  // Satu blok mapel per prodi yang sudah dipilih.
+  const blokMapel = mapelPendukung
+    ? [pilihan1, ...(showPilihan2 ? [pilihan2] : [])]
+        .filter((p) => p.ptnJurusanId)
+        .map((p) => ({
+          namaProdi: ptnJurusanOptions.find((o) => o.id === p.ptnJurusanId)?.jurusan ?? "",
+          kelompok: mapelPendukung.kelompok[mapelPendukung.prodi[p.ptnJurusanId]] ?? null,
+        }))
+    : [];
+  const mapelValid = !mapelPendukung || isianSah(isianMapel, blokMapel);
+
+  const formValid = semesterValid && !prestasiPartiallyFilled && pilihan1Valid && pilihan2Valid && mapelValid;
 
   async function handleSubmit() {
     setAttempted(true);
@@ -214,6 +232,7 @@ export default function AssessmentSNBPForm({
         pilihan: showPilihan2
           ? [{ ptnJurusanId: pilihan1.ptnJurusanId }, { ptnJurusanId: pilihan2.ptnJurusanId }]
           : [{ ptnJurusanId: pilihan1.ptnJurusanId }],
+        ...(mapelPendukung && payloadMapel(isianMapel, blokMapel)),
       };
 
       const response = await fetch("/api/assessment/snbp", {
@@ -542,6 +561,17 @@ export default function AssessmentSNBPForm({
                 </button>
               )}
             </AccordionSection>
+
+            {mapelPendukung ? (
+              <AccordionSection
+                title="Mapel Pendukung"
+                subtitle="(Opsional)"
+                open={openSections.mapel}
+                onToggle={() => toggleSection("mapel")}
+              >
+                <IsianMapelPendukung isian={isianMapel} onUbah={setIsianMapel} blok={blokMapel} />
+              </AccordionSection>
+            ) : null}
           </div>
 
           {submitError ? (

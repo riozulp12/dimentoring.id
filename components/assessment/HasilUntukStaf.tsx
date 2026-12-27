@@ -4,6 +4,7 @@ import Link from "next/link";
 import PageTitle from "@/components/dashboard/PageTitle";
 import { DisclaimerEstimasi, DisclaimerSnbt, labelColorClass } from "@/app/assessment/hasil/[id]/KartuHasil";
 import { JALUR_LABEL } from "@/lib/shared/ptnJurusanLabels";
+import NilaiProdi from "@/components/assessment/NilaiProdi";
 import { KALIMAT_ASUMSI_NILAI } from "@/lib/assessment/calculatePeluang";
 import type { HasilAksesStaf } from "@/lib/assessment/aksesStaf";
 import type { HasilSnbpStaf, IsiAssessmentStaf } from "@/lib/assessment/aksesStafData";
@@ -52,11 +53,12 @@ function Snbp({ data }: { data: HasilSnbpStaf }) {
             Rentang: {angka(data.rumusV2.rentang[0])} sampai {angka(data.rumusV2.rentang[1])}
           </p>
         ) : null}
-        {data.rumusV2 ? <p className={redup}>{KALIMAT_ASUMSI_NILAI}</p> : null}
+        {data.rumusV2 && !data.pilihan.some((p) => p.nilai?.rinci) ? <p className={redup}>{KALIMAT_ASUMSI_NILAI}</p> : null}
       </Bagian>
       {data.pilihan.map((p) => (
         <Bagian key={p.urutan} judul={`Pilihan ${p.urutan}`}>
           <p>{p.prodi ? `${p.prodi.jenjang} ${p.prodi.nama_jurusan}, ${p.prodi.nama_universitas}` : "-"}</p>
+          {p.nilai?.rinci ? <NilaiProdi nilai={p.nilai} /> : null}
           <p className={labelColorClass(p.keketatanLabel)}>
             Keketatan {angka(p.keketatanScore)}% - {p.keketatanLabel}
           </p>

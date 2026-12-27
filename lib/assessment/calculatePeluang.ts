@@ -110,10 +110,43 @@ export function bacaRumusV2(
   nilaiAkhir: number | null,
 ): { rentang: [number, number] | null } | null {
   const d = inputData as { rumus_versi?: unknown; nilai_w70?: unknown } | null;
-  if (d?.rumus_versi !== "v2") return null;
+  if (d?.rumus_versi !== "v2" && d?.rumus_versi !== "v3") return null;
   const w70 = d.nilai_w70;
   if (typeof w70 !== "number" || nilaiAkhir === null || w70 === nilaiAkhir) return { rentang: null };
   return { rentang: [Math.min(nilaiAkhir, w70), Math.max(nilaiAkhir, w70)] };
+}
+
+export type SumberNilaiPendukung = "mapel_pendukung" | "smk" | "asumsi_sama_dengan_rapor";
+
+export const KALIMAT_MAPEL_PENDUKUNG =
+  "Estimasi dengan asumsi bobot rapor 50-70%. Mapel pendukung mengikuti Kepmendikdasmen 102/M/2025 untuk kelompok prodi ini; mapel dan bobot akhir ditetapkan tiap PTN, dan bobot belum dirilis untuk SNBP 2027. Bukan peluang lolos dan bukan rumus resmi.";
+
+export interface NilaiPilihan {
+  nilaiAkhir: number | null;
+  label: string | null;
+  rentang: [number, number] | null;
+  /** null = baris tanpa nilai per pilihan (data lama): angka di atas berasal dari assessments. */
+  rinci: { pSumber: SumberNilaiPendukung; pNilai: number; pMapel: { mapel: string; nilai: number }[] } | null;
+}
+
+/** Kolom per pilihan di assessment_pilihan; NULL/tidak ada -> jatuh ke nilai di assessments. */
+export function bacaNilaiPilihan(
+  baris: { nilai_akhir?: unknown; nilai_akhir_w70?: unknown; p_nilai?: unknown; p_sumber?: unknown; p_mapel?: unknown },
+  header: { nilaiAkhir: number | null; label: string | null },
+): NilaiPilihan {
+  if (baris.nilai_akhir === null || baris.nilai_akhir === undefined) return { ...header, rentang: null, rinci: null };
+  const n = Number(baris.nilai_akhir);
+  const w70 = baris.nilai_akhir_w70 === null || baris.nilai_akhir_w70 === undefined ? n : Number(baris.nilai_akhir_w70);
+  return {
+    nilaiAkhir: n,
+    label: getNilaiAkhirLabel(n),
+    rentang: w70 === n ? null : [Math.min(n, w70), Math.max(n, w70)],
+    rinci: {
+      pSumber: (baris.p_sumber as SumberNilaiPendukung | null) ?? "asumsi_sama_dengan_rapor",
+      pNilai: Number(baris.p_nilai),
+      pMapel: Array.isArray(baris.p_mapel) ? (baris.p_mapel as { mapel: string; nilai: number }[]) : [],
+    },
+  };
 }
 
 /** Skala label Keketatan — resmi (FR-3.2b, ditulis pertama kali di PRD Bagian

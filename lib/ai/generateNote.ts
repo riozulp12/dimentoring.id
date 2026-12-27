@@ -63,6 +63,8 @@ interface GenerateAssessmentNoteInput {
   nilaiAkhir: number;
   nilaiAkhirLabel: string;
   pilihan: PilihanNoteInput[];
+  /** Nilai berbeda per pilihan (v3): yang dikirim hanya nilai pilihan pertama. */
+  hanyaNilaiPilihanPertama?: boolean;
 }
 
 function buildUserPrompt(data: GenerateAssessmentNoteInput): string {
@@ -73,7 +75,11 @@ function buildUserPrompt(data: GenerateAssessmentNoteInput): string {
     )
     .join("\n");
 
-  return [`Nilai Akhir: ${data.nilaiAkhir} (${data.nilaiAkhirLabel})`, pilihanLines]
+  const arahan = data.hanyaNilaiPilihanPertama
+    ? "Nilai Akhir di atas untuk Pilihan 1. Sebut hanya nilai itu, jangan membandingkan nilai antar pilihan, dan jangan menyebut mata pelajaran pendukung."
+    : "";
+
+  return [`Nilai Akhir: ${data.nilaiAkhir} (${data.nilaiAkhirLabel})`, pilihanLines, arahan]
     .filter(Boolean)
     .join("\n");
 }

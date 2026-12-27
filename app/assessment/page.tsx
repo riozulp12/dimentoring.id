@@ -3,6 +3,8 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getNavbarProps } from "@/lib/dashboard/getNavbarProps";
 import { muatDataHalamanAssessment } from "@/lib/assessment/dataHalaman";
+import { mapelPendukungAktif } from "@/lib/assessment/nilaiMapelPendukung";
+import { muatDataMapelForm } from "@/lib/assessment/kelompokPilihan";
 import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/sections/Footer";
 import AssessmentSNBPForm from "./AssessmentSNBPForm";
@@ -34,10 +36,17 @@ export default async function AssessmentPage() {
 
   const { ptnJurusanOptions, tahunData, snbtDibuka } = await muatDataHalamanAssessment();
 
+  const mapelPendukung = mapelPendukungAktif() ? await muatDataMapelForm(ptnJurusanOptions) : undefined;
+
   return (
     <div className="flex w-full flex-col">
       <Navbar activeItem="cek-peluang" {...navbarProps} />
-      <AssessmentSNBPForm ptnJurusanOptions={ptnJurusanOptions} tahunData={tahunData} snbtDibuka={snbtDibuka} />
+      <AssessmentSNBPForm
+        ptnJurusanOptions={ptnJurusanOptions}
+        tahunData={tahunData}
+        snbtDibuka={snbtDibuka}
+        mapelPendukung={mapelPendukung}
+      />
       <Footer />
     </div>
   );
