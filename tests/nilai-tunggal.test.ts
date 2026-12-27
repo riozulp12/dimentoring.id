@@ -102,9 +102,11 @@ describe("isi popover", () => {
 });
 
 /** react-dom/server menolak kondisi "react-server" runner tes: render di proses terpisah. */
-function render(berkas: string, props: object): string {
+function render(berkas: string, props: object, { bukaSemua = false } = {}): string {
   const kode = `
     const React = (await import("react")).default;
+    // Markup statis tidak bisa diklik: state awal false (popover tertutup) dibalik jadi terbuka.
+    if (${bukaSemua}) { const asli = React.useState; React.useState = (awal) => asli(awal === false ? true : awal); }
     const { renderToStaticMarkup } = await import("react-dom/server");
     const modul = await import(process.argv[1]);
     const Komponen = modul.default.default ?? modul.default;
@@ -143,16 +145,32 @@ describe("komponen", () => {
     kuotaTahunBerjalan: 40, jumlahPeminatTahunLalu: 400,
   };
 
+  const halamanSiswa = {
+    data: {
+      rataRataRapor: 80, nilaiPrestasi: null, nilaiAkhir: 88, nilaiAkhirLabel: "Tinggi", noteAi: "Catatan.",
+      hasilPrediksi: [kartu],
+      rekomendasiJurusan: [{ pilihanAsalUrutan: 1, rekomendasi: kartu, keterangan: "Saran." }],
+      kelasRekomendasi: [], kelasPersonal: false, tryoutAksi: { href: "/tryout", label: "Try Out" },
+      isGuest: false, showDaftarCta: false, assessmentId: "x", showLeadCapture: false, leadSudahTerkirim: false,
+    },
+  };
+  const accordions = "./app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx";
+
+  test("popover Keketatan dan Peluang: teks persis, tanpa kalimat kecil di bawah angka", () => {
+    const html = render(accordions, halamanSiswa, { bukaSemua: true });
+    const isi = [...html.matchAll(/role="note"[^>]*>(.*?)<\/div>/g)].map((m) => m[1]);
+    const keketatan = "<p>Seberapa ramai peminat prodi ini, sama untuk semua pendaftar.</p>";
+    const peluang =
+      "<p>Perkiraan kasar dari nilaimu dan keketatan prodi. Bukan ramalan pasti, lolos atau nggak tetap tergantung usahamu.</p>";
+    assert.deepEqual(isi, [keketatan, peluang, keketatan, peluang]);
+    // Angka langsung ditutup kolomnya: tidak ada paragraf keterangan sesudahnya.
+    assert.equal(html.match(/10,00(<!-- -->)?% - (<!-- -->)?Ketat<\/p><\/div>/g)?.length, 2);
+    assert.equal(html.match(/56,80(<!-- -->)?% - (<!-- -->)?Sedang<\/p><\/div>/g)?.length, 2);
+    assert.doesNotMatch(html, /text-\[10px\]/);
+  });
+
   test("siswa: Nilai Akhir tanpa ikon; Keketatan dan Peluang (pilihan dan saran) pakai ikon", () => {
-    const html = render("./app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx", {
-      data: {
-        rataRataRapor: 80, nilaiPrestasi: null, nilaiAkhir: 88, nilaiAkhirLabel: "Tinggi", noteAi: "Catatan.",
-        hasilPrediksi: [kartu],
-        rekomendasiJurusan: [{ pilihanAsalUrutan: 1, rekomendasi: kartu, keterangan: "Saran." }],
-        kelasRekomendasi: [], kelasPersonal: false, tryoutAksi: { href: "/tryout", label: "Try Out" },
-        isGuest: false, showDaftarCta: false, assessmentId: "x", showLeadCapture: false, leadSudahTerkirim: false,
-      },
-    });
+    const html = render(accordions, halamanSiswa);
     assert.equal(html.match(/aria-label="Keterangan keketatan"/g)?.length, 2);
     assert.equal(html.match(/aria-label="Keterangan peluang"/g)?.length, 2);
     assert.doesNotMatch(html, /Keterangan nilai akhir|Rentang|Mapel pendukung|Estimasi dengan asumsi|Bonus prestasi/);
