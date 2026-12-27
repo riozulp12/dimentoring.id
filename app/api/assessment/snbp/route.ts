@@ -16,6 +16,8 @@ import {
   convertPrestasiToNilai,
   isJuaraBerapa,
   isTingkatKejuaraan,
+  bulatkanNilai,
+  RUMUS_NILAI_AKHIR,
   type JuaraBerapa,
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
@@ -64,10 +66,6 @@ interface SnbpAssessmentRequestBody {
 
 function errorResponse(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ success: false, error: message, ...extra }, { status });
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 const HALAMAN_KANDIDAT = 1000;
@@ -138,7 +136,8 @@ export async function POST(request: NextRequest) {
     }
     nilaiSemester.push(value);
   }
-  const rataRataRapor = round2(nilaiSemester.reduce((sum, n) => sum + n, 0) / nilaiSemester.length);
+  // Tidak dibulatkan di sini: pembulatan hanya di akhir rumus dan untuk kolom tampilan.
+  const rataRataRapor = nilaiSemester.reduce((sum, n) => sum + n, 0) / nilaiSemester.length;
 
   // ---- Validasi Prestasi (opsional) ----
   let nilaiPrestasi: number | null = null;
@@ -147,7 +146,8 @@ export async function POST(request: NextRequest) {
   let jenisPrestasi: string | null = null;
 
   if (body.prestasi) {
-    jenisPrestasi = body.prestasi.jenisPrestasi?.trim();
+    const jenis: unknown = body.prestasi.jenisPrestasi;
+    jenisPrestasi = typeof jenis === "string" ? jenis.trim() : null;
     if (!jenisPrestasi) {
       return errorResponse("Jenis Prestasi wajib diisi kalau accordion Prestasi dibuka.", 400);
     }
@@ -241,7 +241,7 @@ export async function POST(request: NextRequest) {
   }
 
   // ---- Hitung Nilai Akhir ----
-  const { nilaiAkhir, label: nilaiAkhirLabel } = calculateNilaiAkhir(rataRataRapor, nilaiPrestasi);
+  const { nilaiAkhir, nilaiW70, label: nilaiAkhirLabel } = calculateNilaiAkhir(rataRataRapor, nilaiPrestasi);
 
   // ---- Hitung Keketatan & Peluang per pilihan ----
   const pilihanResults = resolvedPilihan.map((ptnJurusan) => {
@@ -266,8 +266,13 @@ export async function POST(request: NextRequest) {
         ? { jenisPrestasi, tingkatKejuaraan, juaraBerapa }
         : null,
       pilihan: ptnJurusanIds,
+      rumus_versi: RUMUS_NILAI_AKHIR.versi,
+      w: RUMUS_NILAI_AKHIR.w,
+      u: RUMUS_NILAI_AKHIR.u,
+      nilai_w70: nilaiW70,
+      p_sumber: "asumsi_sama_dengan_rapor",
     },
-    rata_rata_rapor: rataRataRapor,
+    rata_rata_rapor: bulatkanNilai(rataRataRapor),
     nilai_prestasi: nilaiPrestasi,
     nilai_akhir: nilaiAkhir,
     nilai_akhir_label: nilaiAkhirLabel,

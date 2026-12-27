@@ -12,6 +12,7 @@ import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
+import { KALIMAT_ASUMSI_NILAI } from "@/lib/assessment/calculatePeluang";
 
 export interface PilihanCardData {
   urutanPilihan: number;
@@ -41,6 +42,8 @@ export interface AssessmentHasilData {
   nilaiPrestasi: number | null;
   nilaiAkhir: number | null;
   nilaiAkhirLabel: string | null;
+  /** null = hasil rumus lama (v1); lihat bacaRumusV2. */
+  rumusV2?: { rentang: [number, number] | null } | null;
   /** Sudah disaring (rapikanCatatan) dan sudah diganti teks cadangan kalau kosong. */
   noteAi: string;
   hasilPrediksi: PilihanCardData[];
@@ -266,6 +269,14 @@ function MainResultCard({ data }: { data: AssessmentHasilData }) {
                 <span className="ml-2 font-normal">({data.nilaiAkhirLabel})</span>
               ) : null}
             </p>
+            {data.rumusV2?.rentang ? (
+              <p className="text-sm text-black sm:text-base">
+                Rentang {formatNilai(data.rumusV2.rentang[0])} sampai {formatNilai(data.rumusV2.rentang[1])}
+              </p>
+            ) : null}
+            {data.rumusV2 ? (
+              <p className="max-w-xl text-center text-xs leading-snug text-[#7E7C7C] sm:text-sm">{KALIMAT_ASUMSI_NILAI}</p>
+            ) : null}
           </div>
         </div>
       }

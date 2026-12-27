@@ -39,7 +39,8 @@ function round2(value: number): number {
 }
 
 export function isTingkatKejuaraan(value: string): value is TingkatKejuaraan {
-  return value in PRESTASI_SCORE_MAP;
+  // Object.hasOwn, bukan `in`: "toString"/"__proto__"/"constructor" bukan tingkat.
+  return typeof value === "string" && Object.hasOwn(PRESTASI_SCORE_MAP, value);
 }
 
 export function isJuaraBerapa(value: string): value is JuaraBerapa {
@@ -64,12 +65,55 @@ export function getNilaiAkhirLabel(nilaiAkhir: number): string {
   return "Perlu Ditingkatkan";
 }
 
+/** Parameter rumus nilai akhir (PRD FR-3.8b). `w` = bobot rapor untuk nilai_akhir
+ * dan label; `wAtas` = batas atas bobot untuk rentang; `u` = porsi prestasi. */
+export const RUMUS_NILAI_AKHIR = { versi: "v2", w: 0.5, wAtas: 0.7, u: 0.5 } as const;
+
+export const KALIMAT_ASUMSI_NILAI =
+  "Estimasi dengan asumsi bobot rapor 50-70% dan nilai mapel pendukung setara rapor. Bobot sebenarnya ditetapkan tiap PTN dan belum dirilis untuk SNBP 2027. Bukan peluang lolos dan bukan rumus resmi.";
+
+/** Pembulatan 2 desimal; toPrecision membuang galat floating point (79,86499999999 -> 79,87). */
+export function bulatkanNilai(value: number): number {
+  return Math.round(Number((value * 100).toPrecision(12))) / 100;
+}
+
+/**
+ * N = w x R + (1 - w) x K2, dengan K2 = max(P, (1 - u) x P + u x A).
+ * R = rata-rata rapor (belum dibulatkan), P = nilai mapel pendukung (asumsi
+ * sementara: sama dengan R), A = skor prestasi atau null. Tanpa prestasi K2 = P.
+ */
+export function hitungNilaiAkhirV2(
+  r: number,
+  a: number | null,
+  { w, u, p = r }: { w: number; u: number; p?: number },
+): number {
+  const k2 = a === null ? p : Math.max(p, (1 - u) * p + u * a);
+  return bulatkanNilai(w * r + (1 - w) * k2);
+}
+
 export function calculateNilaiAkhir(
   rataRataRapor: number,
   nilaiPrestasi: number | null,
-): { nilaiAkhir: number; label: string } {
-  const nilaiAkhir = round2(nilaiPrestasi !== null ? (rataRataRapor + nilaiPrestasi) / 2 : rataRataRapor);
-  return { nilaiAkhir, label: getNilaiAkhirLabel(nilaiAkhir) };
+  nilaiMapelPendukung?: number,
+): { nilaiAkhir: number; nilaiW70: number; label: string } {
+  const { w, wAtas, u } = RUMUS_NILAI_AKHIR;
+  const p = nilaiMapelPendukung;
+  const nilaiAkhir = hitungNilaiAkhirV2(rataRataRapor, nilaiPrestasi, { w, u, p });
+  const nilaiW70 = hitungNilaiAkhirV2(rataRataRapor, nilaiPrestasi, { w: wAtas, u, p });
+  return { nilaiAkhir, nilaiW70, label: getNilaiAkhirLabel(nilaiAkhir) };
+}
+
+/** Dari input_data tersimpan. Hasil tanpa rumus_versi (v1) -> null, tampil seperti dulu.
+ * `rentang` null kalau kedua bobot memberi angka yang sama. */
+export function bacaRumusV2(
+  inputData: unknown,
+  nilaiAkhir: number | null,
+): { rentang: [number, number] | null } | null {
+  const d = inputData as { rumus_versi?: unknown; nilai_w70?: unknown } | null;
+  if (d?.rumus_versi !== "v2") return null;
+  const w70 = d.nilai_w70;
+  if (typeof w70 !== "number" || nilaiAkhir === null || w70 === nilaiAkhir) return { rentang: null };
+  return { rentang: [Math.min(nilaiAkhir, w70), Math.max(nilaiAkhir, w70)] };
 }
 
 /** Skala label Keketatan — resmi (FR-3.2b, ditulis pertama kali di PRD Bagian

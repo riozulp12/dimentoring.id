@@ -17,7 +17,7 @@ const FAQS: FaqItem[] = [
   {
     question: "Hasil prediksi peluang dijamin akurat ga?",
     answer:
-      "Hasil prediksi dihitung berdasarkan data dari website resmi snpmb.id. Untuk hasil akhirnya balik lagi ke diri kalian masing-masing, makanya ayo belajar bersama Dimentoring.",
+      "Angka yang tampil cuma estimasi dari data keketatan historis (sumber snpmb.id) dan nilai yang kamu isi, jadi bukan jaminan lolos. Hasil akhirnya tetap ditentukan seleksi resmi dan usaha kalian, makanya ayo belajar bersama Dimentoring.",
   },
   {
     question: "Kalo cuma mau konsultasi bayar ga?",
