@@ -63,6 +63,17 @@ describe("hitung ulang bonus prestasi: di PGlite", { skip: !ADA_PGLITE && "PGLIT
     [id(907), input(sama(80), null), 90],
   ];
 
+  // Ditahan: v4 lebih rendah dari nilai tersimpan.
+  const DITAHAN: [string, unknown, number, number][] = [
+    [id(910), input(sama(60), { tingkatKejuaraan: "internasional", juaraBerapa: "juara_1" }), 80, 63],
+    [id(911), input(sama(80), { tingkatKejuaraan: "internasional", juaraBerapa: "juara_1" }, "v2"), 85, 83],
+  ];
+  // Diproses: naik, dan sama persis.
+  const DIPROSES: [string, unknown, number, number][] = [
+    [id(920), input(sama(93.66), { tingkatKejuaraan: "kabupaten_kota", juaraBerapa: "juara_2" }, "v2"), 93.66, 94.41],
+    [id(921), input(sama(80), sah, "v2"), 82, 82],
+  ];
+
   const semua = async () =>
     (
       await db.query<Record<string, unknown>>(
@@ -75,11 +86,11 @@ describe("hitung ulang bonus prestasi: di PGlite", { skip: !ADA_PGLITE && "PGLIT
   const cadangan = async () => (await db.query("SELECT * FROM assessment_snbp_cadangan_v2 ORDER BY assessment_id")).rows;
   const verify = async () => (await db.query<{ cek: string; lulus: boolean }>(baca(`${PATCH}_verify.sql`))).rows;
 
-  async function tambah(idBaris: string, data: unknown, a: number | null, perPilihan: number | null) {
+  async function tambah(idBaris: string, data: unknown, a: number | null, perPilihan: number | null, nilai = 1) {
     await db.query(
       `INSERT INTO assessments (id, anonymous_trial_id, jalur, input_data, rata_rata_rapor, nilai_prestasi, nilai_akhir, nilai_akhir_label)
-       VALUES ($1, 'uji', 'snbp', $2, 80, $3, 1, 'lama')`,
-      [idBaris, JSON.stringify(data), a],
+       VALUES ($1, 'uji', 'snbp', $2, 80, $3, $4, 'lama')`,
+      [idBaris, JSON.stringify(data), a, nilai],
     );
     await db.query(
       `INSERT INTO assessment_pilihan (assessment_id, urutan_pilihan, ptn_jurusan_id, keketatan_score, keketatan_label,
@@ -102,6 +113,7 @@ describe("hitung ulang bonus prestasi: di PGlite", { skip: !ADA_PGLITE && "PGLIT
       await tambah(id(i), input(k.s, { tingkatKejuaraan: k.t, juaraBerapa: k.j }, k.versi), 70, i % 2 ? 1 : null);
     }
     for (const [idBaris, data, a] of TIDAK_DISENTUH) await tambah(idBaris, data, a, 1);
+    for (const [idBaris, data, nilai] of [...DITAHAN, ...DIPROSES]) await tambah(idBaris, data, 70, nilai, nilai);
     awal = await semua();
   });
   after(async () => db?.close());
@@ -132,19 +144,27 @@ describe("hitung ulang bonus prestasi: di PGlite", { skip: !ADA_PGLITE && "PGLIT
       assert.deepEqual([p.nilai_akhir, p.nilai_akhir_w70], i % 2 ? [n, w70] : [null, null]);
     }
     assert.deepEqual([0, 1, 2].map((i) => hasil.get(id(i))!.n), [94.41, 90.23, 100]);
-    for (const [idBaris] of TIDAK_DISENTUH) {
+    for (const [idBaris] of [...TIDAK_DISENTUH, ...DITAHAN]) {
       assert.deepEqual(hasil.get(idBaris), awal.find((r) => r.id === idBaris), idBaris);
     }
+    for (const [idBaris, , , v4] of DIPROSES) {
+      const r = hasil.get(idBaris)!;
+      assert.deepEqual([r.n, (r.input as Record<string, unknown>).rumus_versi], [v4, "v4"], idBaris);
+    }
+    const dicadangkan = new Set((await cadangan()).map((c) => (c as { assessment_id: string }).assessment_id));
+    for (const [idBaris] of DITAHAN) assert.equal(dicadangkan.has(idBaris), false, idBaris);
+    // Kontrol: tanpa penahanan, baris itu memang akan turun.
+    for (const [, , lama, v4] of DITAHAN) assert.ok(v4 < lama);
   });
 
   it("jalan dua kali: tidak berubah, cadangan tidak tertimpa, verify lulus", async () => {
     const [sesudah, simpanan] = [await semua(), await cadangan()];
-    assert.equal(simpanan.length, kasus.length);
+    assert.equal(simpanan.length, kasus.length + DIPROSES.length);
     await jalankanPatch(db, `${PATCH}.sql`);
     assert.deepEqual(await semua(), sesudah);
     assert.deepEqual(await cadangan(), simpanan);
     const cek = await verify();
-    assert.equal(cek.length, 7);
+    assert.equal(cek.length, 8);
     assert.deepEqual(cek.filter((c) => !c.lulus), []);
     await db.exec(baca(DRY));
   });
@@ -154,9 +174,13 @@ describe("hitung ulang bonus prestasi: di PGlite", { skip: !ADA_PGLITE && "PGLIT
     const blok = baca(`${PATCH}.sql`).split("\nBEGIN;")[0];
     const query = (awalan: string) =>
       blok.slice(blok.indexOf(awalan)).split("\n").slice(1).join("\n").split(";")[0].replace(/^--/gm, "");
-    const hitung = (await db.query<{ sasaran: number; dilewati: number }>(query("-- (a)"))).rows[0];
-    assert.deepEqual([Number(hitung.sasaran), Number(hitung.dilewati)], [kasus.length, 4]);
-    assert.equal((await db.query(query("-- (b)"))).rows.length, 1);
+    const hitung = (await db.query<Record<string, unknown>>(query("-- (a)"))).rows[0];
+    assert.deepEqual(
+      [hitung.diproses, hitung.ditahan, hitung.dilewati].map(Number),
+      [kasus.length + DIPROSES.length, DITAHAN.length, 4],
+    );
+    const arah = (await db.query<Record<string, unknown>>(query("-- (b)"))).rows[0];
+    assert.equal(Number(arah.ditahan), DITAHAN.length);
     assert.equal((await db.query(query("-- (c)"))).rows.length, 1);
   });
 
