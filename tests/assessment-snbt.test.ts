@@ -695,12 +695,14 @@ describe("rute dan gerbang", () => {
       assert.equal(db.assessments.length, lolos);
       assert.ok(rpc("latihan_batas_laju").every((r) => !String(r.args.p_kunci).includes("10.0.0.9")), "IP tidak disimpan mentah");
 
+      // Tulisan langsung hanya catatan dari pengajuan yang lolos.
+      const tulisan = fake.log.length;
       // Rute SNBP memakai jatah yang sama dan pesan yang sama.
       const snbp = await ruteSnbp.POST(permintaan("snbp", {}, "10.0.0.9"));
       assert.equal(snbp.status, 429);
       assert.equal(snbp.headers.get("set-cookie"), null);
       assert.deepEqual(await snbp.json(), await res.json());
-      assert.equal(fake.log.length, 0);
+      assert.equal(fake.log.length, tulisan);
 
       assert.equal((await rute.POST(permintaan("snbt", badan([uuid(1)]), "10.0.0.10"))).status, 201);
     });

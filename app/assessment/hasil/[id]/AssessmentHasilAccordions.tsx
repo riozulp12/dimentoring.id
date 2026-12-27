@@ -368,7 +368,7 @@ export default function AssessmentHasilAccordions({ data }: { data: AssessmentHa
 
       <AccordionSection title="Note" open={openSections.note} onToggle={() => toggle("note")}>
         <div className="flex flex-col gap-2">
-          <p className="text-base leading-[1.5] tracking-[-0.02em] text-black sm:text-xl">
+          <p className="whitespace-pre-line text-base leading-[1.5] tracking-[-0.02em] text-black sm:text-xl">
             {data.noteAi}
           </p>
           <p className="text-xs text-[#7E7C7C] sm:text-sm">Catatan dibuat otomatis</p>

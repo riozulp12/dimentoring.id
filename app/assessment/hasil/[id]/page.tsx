@@ -239,7 +239,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
         <Navbar activeItem="cek-peluang" {...navbarProps} />
         <HasilSnbt
           data={hasil}
-          cta={{ assessmentId: id, latihan, ...kelas, ...lead, isGuest: !session, showDaftarCta: !assessmentUserId }}
+          cta={{ assessmentId: id, latihan, noteAi: assessment.note_ai ? rapikanCatatan(assessment.note_ai as string) : null, ...kelas, ...lead, isGuest: !session, showDaftarCta: !assessmentUserId }}
         />
         <Footer />
       </div>
