@@ -67,7 +67,7 @@ export function getNilaiAkhirLabel(nilaiAkhir: number): string {
 
 /** Parameter rumus nilai akhir (PRD FR-3.8b). `w` = bobot rapor untuk nilai_akhir
  * dan label; `wAtas` = batas atas bobot untuk rentang; `u` = porsi prestasi. */
-export const RUMUS_NILAI_AKHIR = { versi: "v2", w: 0.5, wAtas: 0.7, u: 0.5 } as const;
+export const RUMUS_NILAI_AKHIR = { versi: "v4", w: 0.5, wAtas: 0.7, u: 0.5 } as const;
 
 export const KALIMAT_ASUMSI_NILAI =
   "Estimasi dengan asumsi bobot rapor 50-70% dan nilai mapel pendukung setara rapor. Bobot sebenarnya ditetapkan tiap PTN dan belum dirilis untuk SNBP 2027. Bukan peluang lolos dan bukan rumus resmi.";
@@ -103,17 +103,45 @@ export function calculateNilaiAkhir(
   return { nilaiAkhir, nilaiW70, label: getNilaiAkhirLabel(nilaiAkhir) };
 }
 
-/** Dari input_data tersimpan. Hasil tanpa rumus_versi (v1) -> null, tampil seperti dulu.
- * `rentang` null kalau kedua bobot memberi angka yang sama. */
-export function bacaRumusV2(
-  inputData: unknown,
-  nilaiAkhir: number | null,
-): { rentang: [number, number] | null } | null {
-  const d = inputData as { rumus_versi?: unknown; nilai_w70?: unknown } | null;
-  if (d?.rumus_versi !== "v2" && d?.rumus_versi !== "v3") return null;
-  const w70 = d.nilai_w70;
-  if (typeof w70 !== "number" || nilaiAkhir === null || w70 === nilaiAkhir) return { rentang: null };
-  return { rentang: [Math.min(nilaiAkhir, w70), Math.max(nilaiAkhir, w70)] };
+/** FR-3.8e: bonus prestasi (poin) untuk hasil v4. Total dibatasi BONUS_PRESTASI_MAKS. */
+export const BONUS_PRESTASI: Record<TingkatKejuaraan, Record<JuaraBerapa, number>> = {
+  internasional: { juara_1: 3, juara_2: 2.5, juara_3: 2, partisipasi: 1 },
+  nasional: { juara_1: 2, juara_2: 1.5, juara_3: 1, partisipasi: 0.5 },
+  provinsi: { juara_1: 1.5, juara_2: 1, juara_3: 0.75, partisipasi: 0.25 },
+  kabupaten_kota: { juara_1: 1, juara_2: 0.75, juara_3: 0.5, partisipasi: 0.25 },
+};
+export const BONUS_PRESTASI_MAKS = 3;
+
+export function bonusPrestasi(tingkat: string, juara: string): number {
+  if (!Object.hasOwn(BONUS_PRESTASI, tingkat)) return 0;
+  const baris = BONUS_PRESTASI[tingkat as TingkatKejuaraan];
+  if (!Object.hasOwn(baris, juara)) return 0;
+  return Math.min(BONUS_PRESTASI_MAKS, baris[juara as JuaraBerapa]);
+}
+
+/** N = min(100, w x R + (1 - w) x P + bonus). P default R. */
+export function hitungNilaiAkhirV4(r: number, bonus: number, { w, p = r }: { w: number; p?: number }): number {
+  return bulatkanNilai(Math.min(100, w * r + (1 - w) * p + Math.min(BONUS_PRESTASI_MAKS, Math.max(0, bonus))));
+}
+
+export interface Rumus {
+  versi: "v2" | "v3" | "v4";
+  /** null kalau kedua bobot memberi angka yang sama. */
+  rentang: [number, number] | null;
+  bonus: number;
+}
+
+/** Dari input_data tersimpan. Hasil tanpa rumus_versi (v1) -> null. */
+export function bacaRumus(inputData: unknown, nilaiAkhir: number | null): Rumus | null {
+  const d = inputData as { rumus_versi?: unknown; nilai_w70?: unknown; bonus_prestasi?: unknown } | null;
+  const versi = d?.rumus_versi;
+  if (versi !== "v2" && versi !== "v3" && versi !== "v4") return null;
+  const w70 = d!.nilai_w70;
+  const rentang: Rumus["rentang"] =
+    typeof w70 !== "number" || nilaiAkhir === null || w70 === nilaiAkhir
+      ? null
+      : [Math.min(nilaiAkhir, w70), Math.max(nilaiAkhir, w70)];
+  return { versi, rentang, bonus: typeof d!.bonus_prestasi === "number" ? d!.bonus_prestasi : 0 };
 }
 
 export type SumberNilaiPendukung = "mapel_pendukung" | "smk" | "asumsi_sama_dengan_rapor";

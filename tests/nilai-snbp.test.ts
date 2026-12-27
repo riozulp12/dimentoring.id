@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  bacaRumusV2,
+  bacaRumus,
   bulatkanNilai,
   calculateNilaiAkhir,
   convertPrestasiToNilai,
@@ -78,8 +78,8 @@ describe("nilai akhir SNBP v2", () => {
   });
 
   it("rentang hanya untuk hasil v2 yang kedua angkanya berbeda", () => {
-    assert.equal(bacaRumusV2({ prestasi: null }, 79.87), null);
-    assert.deepEqual(bacaRumusV2({ rumus_versi: "v2", nilai_w70: 90.52 }, 91.05), { rentang: [90.52, 91.05] });
-    assert.deepEqual(bacaRumusV2({ rumus_versi: "v2", nilai_w70: R }, R), { rentang: null });
+    assert.equal(bacaRumus({ prestasi: null }, 79.87), null);
+    assert.deepEqual(bacaRumus({ rumus_versi: "v2", nilai_w70: 90.52 }, 91.05), { versi: "v2", rentang: [90.52, 91.05], bonus: 0 });
+    assert.deepEqual(bacaRumus({ rumus_versi: "v2", nilai_w70: R }, R), { versi: "v2", rentang: null, bonus: 0 });
   });
 });

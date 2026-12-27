@@ -13,6 +13,7 @@ import {
   getKeketatanLabel,
   calculatePeluang,
   convertPrestasiToNilai,
+  bonusPrestasi,
   isJuaraBerapa,
   isTingkatKejuaraan,
   bulatkanNilai,
@@ -149,6 +150,7 @@ export async function POST(request: NextRequest) {
 
   // ---- Validasi Prestasi (opsional) ----
   let nilaiPrestasi: number | null = null;
+  let bonus = 0;
   let tingkatKejuaraan: TingkatKejuaraan | null = null;
   let juaraBerapa: JuaraBerapa | null = null;
   let jenisPrestasi: string | null = null;
@@ -168,6 +170,7 @@ export async function POST(request: NextRequest) {
     tingkatKejuaraan = body.prestasi.tingkatKejuaraan;
     juaraBerapa = body.prestasi.juaraBerapa;
     nilaiPrestasi = convertPrestasiToNilai(tingkatKejuaraan, juaraBerapa);
+    bonus = bonusPrestasi(tingkatKejuaraan, juaraBerapa);
   }
 
   // ---- Nilai mapel pendukung (FR-3.8d). Saklar mati: field baru diabaikan total (hasil = v2). ----
@@ -279,15 +282,13 @@ export async function POST(request: NextRequest) {
       ptnJurusan.kuota_tahun_berjalan as number,
       ptnJurusan.jumlah_peminat_tahun_lalu as number,
     );
-    const nilai = hitungPilihan(rataRataRapor, nilaiPrestasi, masukan, kelompok[i]);
+    const nilai = hitungPilihan(rataRataRapor, bonus, masukan, kelompok[i]);
     const peluang = calculatePeluang(nilai.nilaiAkhir, keketatan.score);
     return { ptnJurusan, keketatan, peluang, nilai };
   });
   // Nilai di assessments (ringkasan, rekomendasi, catatan) = nilai pilihan PERTAMA.
   const { nilaiAkhir, nilaiW70, label: nilaiAkhirLabel, pSumber } = pilihanResults[0].nilai;
-  const versi = pilihanResults.some((p) => p.nilai.pSumber !== "asumsi_sama_dengan_rapor")
-    ? "v3"
-    : RUMUS_NILAI_AKHIR.versi;
+  const pakaiMapel = pilihanResults.some((p) => p.nilai.pSumber !== "asumsi_sama_dengan_rapor");
 
   // ---- Simpan header assessments (user_id XOR anonymous_trial_id) ----
   // BR-38: atribusi first-touch dari cookie dm_attr (bukan dari body).
@@ -302,10 +303,10 @@ export async function POST(request: NextRequest) {
         ? { jenisPrestasi, tingkatKejuaraan, juaraBerapa }
         : null,
       pilihan: ptnJurusanIds,
-      rumus_versi: versi,
+      rumus_versi: RUMUS_NILAI_AKHIR.versi,
       w: RUMUS_NILAI_AKHIR.w,
-      u: RUMUS_NILAI_AKHIR.u,
       nilai_w70: nilaiW70,
+      bonus_prestasi: bonus,
       p_sumber: pSumber,
       ...(aktif && {
         jenisSekolah: masukan.jenisSekolah,
@@ -452,7 +453,7 @@ export async function POST(request: NextRequest) {
     const noteAi = await generateAssessmentNote({
       nilaiAkhir,
       nilaiAkhirLabel,
-      hanyaNilaiPilihanPertama: versi === "v3",
+      hanyaNilaiPilihanPertama: pakaiMapel,
       pilihan: pilihanResults.map(({ ptnJurusan, keketatan, peluang }) => ({
         jenjang: ptnJurusan.jenjang as string,
         jurusan: ptnJurusan.nama_jurusan as string,

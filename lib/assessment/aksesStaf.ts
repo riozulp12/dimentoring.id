@@ -29,7 +29,8 @@ export interface DepsAksesStaf<Isi> {
   siswaMilikMentorIni(mentorId: string, siswaId: string): Promise<boolean>;
   assessmentTerakhir(siswaId: string): Promise<AssessmentRingkas | null | "gagal">;
   tulisLog(baris: BarisLogAkses): Promise<boolean>;
-  muatIsi(siswaId: string, ringkas: AssessmentRingkas | null): Promise<Isi | null>;
+  /** `peran` menentukan rincian yang boleh ikut; disaring di server. */
+  muatIsi(siswaId: string, ringkas: AssessmentRingkas | null, peran: PeranPembuka): Promise<Isi | null>;
 }
 
 export type HasilAksesStaf<Isi> =
@@ -63,6 +64,6 @@ export async function bukaAssessmentSiswa<Isi>(
   });
   if (!tercatat) return { status: "gagal" };
 
-  const isi = await deps.muatIsi(siswaId, ringkas);
+  const isi = await deps.muatIsi(siswaId, ringkas, peran);
   return isi === null ? { status: "gagal" } : { status: "boleh", ringkas, isi };
 }

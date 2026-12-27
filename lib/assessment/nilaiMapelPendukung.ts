@@ -3,7 +3,7 @@
  * Tanpa isian / tanpa kelompok: P_i = R (perilaku rumus v2).
  */
 import sumber from "@/scripts/data/mapel_pendukung_snbp_kepmen102_2025.json";
-import { bulatkanNilai, calculateNilaiAkhir } from "@/lib/assessment/calculatePeluang";
+import { bulatkanNilai, getNilaiAkhirLabel, hitungNilaiAkhirV4, RUMUS_NILAI_AKHIR } from "@/lib/assessment/calculatePeluang";
 
 export const DAFTAR_MAPEL: readonly string[] = sumber.meta.mapel_unik;
 const MAPEL_DIKENAL: ReadonlySet<string> = new Set(DAFTAR_MAPEL);
@@ -152,11 +152,12 @@ export function nilaiPendukung(r: number, masukan: MasukanMapel, kelompok: Kelom
 /** N_i dan N_i_w70 satu pilihan, plus kolom yang disimpan di assessment_pilihan. */
 export function hitungPilihan(
   r: number,
-  prestasi: number | null,
+  bonus: number,
   masukan: MasukanMapel,
   kelompok: KelompokMapel | null,
 ) {
   const { p, pSumber, pMapel } = nilaiPendukung(r, masukan, kelompok);
-  const { nilaiAkhir, nilaiW70, label } = calculateNilaiAkhir(r, prestasi, p);
-  return { nilaiAkhir, nilaiW70, label, pNilai: bulatkanNilai(p), pSumber, pMapel };
+  const nilaiAkhir = hitungNilaiAkhirV4(r, bonus, { w: RUMUS_NILAI_AKHIR.w, p });
+  const nilaiW70 = hitungNilaiAkhirV4(r, bonus, { w: RUMUS_NILAI_AKHIR.wAtas, p });
+  return { nilaiAkhir, nilaiW70, label: getNilaiAkhirLabel(nilaiAkhir), pNilai: bulatkanNilai(p), pSumber, pMapel };
 }
