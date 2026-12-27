@@ -9065,3 +9065,24 @@ EXCEPTION WHEN undefined_column THEN
     -- Tiruan storage lokal (PGlite) tanpa kolom batas berkas.
     INSERT INTO storage.buckets (id, name, public) VALUES ('materi-subtes', 'materi-subtes', false) ON CONFLICT (id) DO NOTHING;
 END $$;
+
+-- Cadangan hitung ulang nilai SNBP v1 -> v2 (db/hitung_ulang_nilai_snbp.sql).
+CREATE TABLE IF NOT EXISTS assessment_snbp_cadangan_v1 (
+    assessment_id UUID PRIMARY KEY REFERENCES assessments(id) ON DELETE CASCADE, -- ikut terhapus saat hapus akun
+    nilai_akhir DECIMAL(5,2),
+    nilai_akhir_label VARCHAR(30),
+    rata_rata_rapor DECIMAL(5,2),
+    nilai_prestasi DECIMAL(5,2),
+    input_data JSONB NOT NULL,
+    dicadangkan_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS assessment_pilihan_cadangan_v1 (
+    pilihan_id UUID PRIMARY KEY REFERENCES assessment_pilihan(id) ON DELETE CASCADE,
+    assessment_id UUID NOT NULL,
+    peluang_score DECIMAL(5,2) NOT NULL,
+    peluang_label VARCHAR(30) NOT NULL,
+    dicadangkan_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE assessment_snbp_cadangan_v1 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assessment_pilihan_cadangan_v1 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE assessment_snbp_cadangan_v1, assessment_pilihan_cadangan_v1 FROM PUBLIC, anon, authenticated;
