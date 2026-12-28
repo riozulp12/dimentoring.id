@@ -271,6 +271,7 @@ export default async function KelasDetailPublicPage({ params }: { params: Promis
                   sessionRole={session?.role ?? null}
                   linkLynkid={kelas.linkLynkid}
                   variant="detail"
+                  judulTanyaAdmin={kelas.nama}
                 />
               </>
             )}
