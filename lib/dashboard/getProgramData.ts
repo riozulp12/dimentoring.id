@@ -465,25 +465,15 @@ export interface MateriPublicItem {
   id: string;
   judul: string;
   tipe: MateriTipePublic;
-  snippet: string;
-}
-
-function buildMateriSnippet(tipe: MateriTipePublic, konten: string | null): string {
-  if (tipe === "rangkuman_teks") {
-    const text = (konten ?? "").trim();
-    if (!text) return "Rangkuman materi belajar";
-    return text.length > 90 ? `${text.slice(0, 90).trimEnd()}…` : text;
-  }
-  return tipe === "video" ? "Tautan video pembelajaran" : "Tautan dokumen belajar";
 }
 
 /** Materi published untuk sidebar "Materi" di detail kelas publik (PRD 7.5.1
  * — cuma status published yang boleh tampil ke siswa, materi draft AI belum
- * direview tetap tersembunyi). */
+ * direview tetap tersembunyi). Halaman publik: HANYA judul dan jenis; kolom `konten` tidak dibaca. */
 export async function getMateriPublicByKelasId(kelasId: string): Promise<MateriPublicItem[]> {
   const { data, error } = await supabaseServer
     .from("materi")
-    .select("id, judul, tipe, konten")
+    .select("id, judul, tipe")
     .eq("kelas_id", kelasId)
     .eq("status", "published")
     .order("created_at", { ascending: true });
@@ -493,13 +483,9 @@ export async function getMateriPublicByKelasId(kelasId: string): Promise<MateriP
     return [];
   }
 
-  return (data ?? []).map((r) => {
-    const tipe = r.tipe as MateriTipePublic;
-    return {
-      id: r.id as string,
-      judul: r.judul as string,
-      tipe,
-      snippet: buildMateriSnippet(tipe, r.konten as string | null),
-    };
-  });
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    judul: r.judul as string,
+    tipe: r.tipe as MateriTipePublic,
+  }));
 }

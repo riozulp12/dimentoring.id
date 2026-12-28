@@ -41,7 +41,7 @@ function tiruan(o: Opsi = {}) {
       jejak.push(`log:${b.jenis}:${b.pembuka_peran}`);
       return o.logGagal ? "gagal" : LOG;
     },
-    subtesSoalTerbit: async (id) => (id === SOAL ? SUBTES : null),
+    soalTerbit: async (id) => (id === SOAL ? { subtesId: SUBTES, tingkat: "sedang" } : null),
     isiPembahasan: async () => {
       jejak.push("isi");
       return { kunci: "RAHASIA" };

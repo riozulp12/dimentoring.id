@@ -89,13 +89,15 @@ function MentorListItem({ mentor }: { mentor: KelasMentorInfo }) {
   );
 }
 
+const LABEL_JENIS_MATERI: Record<MateriPublicItem["tipe"], string> = { video: "Video", dokumen: "Dokumen", rangkuman_teks: "Rangkuman" };
+
 function MateriListItem({ item }: { item: MateriPublicItem }) {
   return (
     <div className="flex items-start gap-3 rounded-[14px] border-[0.8px] border-[#E3E3E3] bg-white px-3 py-2.5">
       <DocumentIcon aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-[#081EEA]" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="line-clamp-1 text-sm font-medium text-black">{item.judul}</p>
-        <p className="line-clamp-1 text-xs text-[#7E7C7C]">{item.snippet}</p>
+        <p className="text-xs text-[#7E7C7C]">{LABEL_JENIS_MATERI[item.tipe]}</p>
       </div>
     </div>
   );
