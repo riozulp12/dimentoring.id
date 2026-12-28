@@ -39,13 +39,15 @@ const judul = (teks: string, singkatan = SINGKATAN) =>
   teks
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/\p{L}+(?:['’]\p{L}+)*/gu, (kata, posisi) => {
+    // Isi kurung (mis. FMIPA-IPA) dipertahankan persis seperti di data.
+    .replace(/\([^)]*\)|\p{L}+(?:['’]\p{L}+)*/gu, (kata, posisi) => {
+      if (kata.startsWith("(")) return kata;
       const kecil = kata.toLowerCase();
       if (posisi > 0 && KATA_KECIL.has(kecil)) return kecil;
       return singkatan.has(kata.toUpperCase()) ? kata.toUpperCase() : kecil[0].toUpperCase() + kecil.slice(1);
     });
 
-/** Nama prodi atau fakultas utuh dalam Title Case; hanya kelompok di ujung yang dipindah ke dalam kurung. */
+/** Nama prodi atau fakultas utuh dalam Title Case; hanya kelompok di ujung yang dipindah ke dalam kurung. Isi kurung asli tidak diubah. */
 function namaProdi(jurusan: string): string {
   const kelompok = /^(.*\S)\s*,\s*(IPA|IPS|IPC|SAINTEK|SOSHUM|CAMPURAN)\s*$/i.exec(jurusan);
   return kelompok ? `${judul(kelompok[1])} (${judul(kelompok[2])})` : judul(jurusan);
@@ -121,17 +123,37 @@ function kalimatPenjelasan(data: DataCatatan): string | null {
   return selisih < 300 ? KALIMAT_PENDUKUNG.sedikit : KALIMAT_PENDUKUNG.jauh;
 }
 
-/** Sisipkan kalimat tetap di paragraf 2, tepat sesudah kalimat yang menyebut Nilai Akhir. */
-export function sisipkanPenjelasan(teks: string, data: DataCatatan): string {
+const angkaBoleh = (data: DataCatatan) =>
+  [data.nilaiAkhir, data.rataRataRapor].flatMap((n) => (n === undefined ? [] : [angkaCatatan(n)]));
+const ANGKA = /\d+(?:[.,]\d+)*/g;
+
+/** Kalimat Nilai Akhir buatan AI dibuang, kecuali memuat pelanggaran yang harus tetap ditolak. */
+function bolehDibuang(kalimat: string, data: DataCatatan): boolean {
+  if (!/nilai\s+akhir/i.test(kalimat) || /rumus|bobot|komponen/i.test(kalimat)) return false;
+  const tanpaNama = namaDariData(data).reduce((t, nama) => t.split(nama).join(" "), kalimat);
+  return (tanpaNama.match(ANGKA) ?? []).every((angka) => angkaBoleh(data).includes(angka));
+}
+
+/**
+ * SNBP: kalimat Nilai Akhir (dan penjelasan selisih bila perlu) ditulis kode di awal paragraf 2,
+ * menggantikan kalimat AI yang menyebut Nilai Akhir. SNBT dan jawaban berbentuk daftar tidak diubah.
+ */
+export function sisipkanNilai(teks: string, data: DataCatatan): string {
+  if (data.jalur !== "snbp" || data.nilaiAkhir === undefined || DAFTAR.test(teks)) return teks;
+  const paragraf = teks.split(/\n\s*\n/).filter((p) => p.trim());
+  if (paragraf.length < 2) return teks;
   const tetap = kalimatPenjelasan(data);
-  if (!tetap || teks.includes(tetap)) return teks;
-  const paragraf = teks.split(/\n\s*\n/);
-  const kalimat = (paragraf[1] ?? "").split(/(?<=[.!?])\s+/);
-  const posisi = kalimat.findIndex((k) => k.includes(angkaCatatan(data.nilaiAkhir ?? 0)));
-  if (posisi < 0) return teks; // periksaCatatan menolaknya, lalu templat dipakai
-  kalimat.splice(posisi + 1, 0, tetap);
-  paragraf[1] = kalimat.join(" ");
-  return paragraf.join("\n\n");
+  const bersih = paragraf.map((p) =>
+    (tetap ? p.split(tetap).join("") : p)
+      .trim()
+      .split(/(?<=[.!?])\s+/)
+      .filter((k) => k && !bolehDibuang(k, data))
+      .join(" "),
+  );
+  const golongan = data.nilaiAkhirLabel ? ` dan tergolong ${data.nilaiAkhirLabel}` : "";
+  const nilai = `Nilai Akhir kamu ${angkaCatatan(data.nilaiAkhir)}${golongan}.`;
+  bersih[1] = [nilai, tetap, bersih[1]].filter(Boolean).join(" ");
+  return bersih.filter(Boolean).join("\n\n");
 }
 
 export const FRASA_TERLARANG: RegExp[] = [
@@ -180,8 +202,7 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   if (paragraf.length !== 3) salah.push("bukan 3 paragraf");
   const kata = hitungKata(teks);
   const tetap = kalimatPenjelasan(data);
-  const kataSisipan = tetap ? tetap.split(" ").length : 0;
-  if (kata - kataSisipan < BATAS_BAWAH_KATA) salah.push(`${ALASAN_PENDEK}, jumlah kata ${kata}`);
+  if (kata < BATAS_BAWAH_KATA) salah.push(`${ALASAN_PENDEK}, jumlah kata ${kata}`);
   if (kata > (tetap ? 195 : 180)) salah.push(`jumlah kata ${kata}`);
   if (tetap && !(paragraf[1] ?? "").includes(tetap)) salah.push("tanpa kalimat penjelasan nilai");
   if (DAFTAR.test(teks)) salah.push("memakai daftar");
@@ -194,11 +215,10 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   for (const pola of FRASA_TERLARANG) if (pola.test(tanpaProdi)) salah.push(`frasa terlarang ${pola.source}`);
   if (data.jalur === "snbt" && TERLARANG_SNBT.test(tanpaProdi)) salah.push("kata terlarang SNBT");
 
-  const boleh = [data.nilaiAkhir, data.rataRataRapor].flatMap((n) => (n === undefined ? [] : [angkaCatatan(n)]));
-  for (const angka of tanpaProdi.match(/\d+(?:[.,]\d+)*/g) ?? []) {
+  const boleh = angkaBoleh(data);
+  for (const angka of tanpaProdi.match(ANGKA) ?? []) {
     if (!boleh.includes(angka)) salah.push("angka tidak diizinkan"); // angkanya tidak ikut ke log
   }
-  if (data.nilaiAkhir !== undefined && !teks.includes(angkaCatatan(data.nilaiAkhir))) salah.push("tanpa Nilai Akhir");
 
   const ajakan = tanpaProdi.split(/(?<=[.!?])\s+/).filter((k) => /\bkelas\b/i.test(k));
   if (ajakan.length !== 1 || !/\bkelas\b/i.test(paragraf[2] ?? "")) salah.push("ajakan kelas harus tepat satu, di akhir");
@@ -323,8 +343,8 @@ function paragrafPosisi(data: DataCatatan): string {
       : "Meski begitu, jangan lengah, sebab persiapan ujianmu tetap yang menentukan. Sisihkan waktu rutin untuk materi yang paling sering kamu lewati.";
     return `${posisiSnbt(data)} ${saran}`;
   }
-  const golongan = data.nilaiAkhirLabel ? ` dan tergolong ${data.nilaiAkhirLabel}` : "";
-  const posisi = `Nilai Akhir kamu ${angkaCatatan(data.nilaiAkhir ?? 0)}${golongan}. Untuk saat ini, pilihan pertama masuk ${utama?.peluangLabel}.${kedua ? ` Pilihan kedua masuk ${kedua.peluangLabel}.` : ""}`;
+  // Kalimat Nilai Akhir ditambahkan sisipkanNilai.
+  const posisi = `Untuk saat ini, pilihan pertama masuk ${utama?.peluangLabel}.${kedua ? ` Pilihan kedua masuk ${kedua.peluangLabel}.` : ""}`;
   const saran = perluAlternatif(data)
     ? alternatif
     : utama?.peluangLabel === "Peluang Besar"
@@ -352,7 +372,7 @@ function paragrafLangkah(data: DataCatatan, sebutNama: boolean): string {
 
 export function templatCatatan(data: DataCatatan): string {
   const susun = (sebutNama: boolean) =>
-    sisipkanPenjelasan([paragrafApresiasi(data), paragrafPosisi(data), paragrafLangkah(data, sebutNama)].join("\n\n"), data);
+    sisipkanNilai([paragrafApresiasi(data), paragrafPosisi(data), paragrafLangkah(data, sebutNama)].join("\n\n"), data);
   // Nama fakultas bisa sangat panjang: agar tetap dalam batas kata, nama tidak diulang di paragraf 3.
   const lengkap = susun(true);
   return hitungKata(lengkap) <= (kalimatPenjelasan(data) ? 195 : 180) ? lengkap : susun(false);
@@ -386,10 +406,11 @@ export function promptCatatan(data: DataCatatan): string {
     `Jalur: ${data.jalur.toUpperCase()}`,
     data.rataRataRapor !== undefined && `Rata-rata rapor: ${angkaCatatan(data.rataRataRapor)}`,
     data.prestasi && `Prestasi: tingkat ${tingkatTeks(data.prestasi.tingkat)}, ${data.prestasi.juara.replace("_", " ke ")}`,
-    data.nilaiAkhir !== undefined && `Nilai Akhir (pilihan pertama): ${angkaCatatan(data.nilaiAkhir)} (${data.nilaiAkhirLabel})`,
+    data.nilaiAkhirLabel && `Kategori Nilai Akhir (pilihan pertama): ${data.nilaiAkhirLabel}`,
     ...(data.jalur === "snbt" ? dataSnbt(data) : dataSnbp(data)),
-    kalimatPenjelasan(data) !== null &&
-      "Satu kalimat tentang Nilai Akhir yang di bawah rata-rata rapor akan disisipkan oleh sistem di paragraf 2. Jangan jelaskan selisih itu sendiri. Sebut Nilai Akhir di paragraf 2 dan tulis 140 sampai 165 kata.",
+    data.jalur === "snbp" &&
+      "Sistem menyisipkan kalimat Nilai Akhir (dan penjelasan selisihnya bila ada) di awal paragraf 2. Jangan tulis angka Nilai Akhir atau penjelasan selisih. Tulis hanya sisa paragraf 2.",
+    kalimatPenjelasan(data) !== null && "Karena ada sisipan penjelasan, tulis 140 sampai 160 kata.",
   ]
     .filter(Boolean)
     .join("\n");

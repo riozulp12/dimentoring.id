@@ -1,7 +1,7 @@
 /** Catatan personal hasil Assessment: aturan isi (templat dan pemeriksa jawaban AI). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { angkaCatatan, KALIMAT_PENDUKUNG, sisipkanPenjelasan, namaPilihan, periksaCatatan, perbaikiCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
+import { angkaCatatan, KALIMAT_PENDUKUNG, sisipkanNilai, namaPilihan, periksaCatatan, perbaikiCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
 
 const PELUANG = ["Peluang Besar", "Peluang Sedang", "Peluang Kecil"] as const;
@@ -232,8 +232,8 @@ describe("penjelasan Nilai Akhir di bawah rapor", () => {
     ]) {
       const t = templatCatatan(d);
       assert.equal(jumlah(t), 0, t);
-      assert.equal(sisipkanPenjelasan(t, d), t);
-      assert.doesNotMatch(promptCatatan(d), /disisipkan/);
+      assert.equal(sisipkanNilai(t, d), t);
+      assert.doesNotMatch(promptCatatan(d), /sisipan penjelasan/);
     }
   });
 
@@ -241,12 +241,12 @@ describe("penjelasan Nilai Akhir di bawah rapor", () => {
     for (const [nilaiAkhir, kalimat] of [[88.06, sedikit], [81.12, jauh]] as const) {
     const d = kasus({ nilaiAkhir });
     const ai = templatCatatan(d).replace(`${kalimat} `, "");
-    const hasil = sisipkanPenjelasan(perbaikiCatatan(ai, d), d);
+    const hasil = sisipkanNilai(perbaikiCatatan(ai, d), d);
     assert.equal(jumlah(hasil), 1);
-    assert.equal(sisipkanPenjelasan(hasil, d), hasil);
+    assert.equal(sisipkanNilai(hasil, d), hasil);
     assert.deepEqual(periksaCatatan(hasil, d), [], hasil);
     assert.doesNotMatch(kalimat, /[:;…/()"—–]|\d|rumus|bobot|komponen|pasti|dijamin|kelas/i);
-    assert.match(promptCatatan(d), /disisipkan oleh sistem/);
+    assert.match(promptCatatan(d), /sisipan penjelasan/);
 
     const isi = (n: number) => `${hasil}${" lagi".repeat(n - hasil.split(/\s+/).length)}`;
     assert.deepEqual(periksaCatatan(isi(195), d), []);
@@ -260,8 +260,6 @@ describe("penjelasan Nilai Akhir di bawah rapor", () => {
     for (const f of ["Itu karena rumus penilaian.", "Bobotnya berbeda.", "Ada komponen lain.", "Nilai mata pelajaran pendukung kamu rendah.", sedikit, jauh]) {
       assert.notDeepEqual(periksaCatatan(`${baik} ${f}`, d), [], f);
     }
-    const tanpaAngka = sisipkanPenjelasan(baik.replace(`${sedikit} `, "").replace("88,06", "itu"), d);
-    assert.notDeepEqual(periksaCatatan(tanpaAngka, d), []);
   });
 });
 
@@ -277,7 +275,7 @@ describe("pemeriksa jawaban AI", () => {
       ditolak(`${baik} ${f}`);
     }
     ditolak(baik.replace("latihan gratis", "soal"));
-    ditolak(baik.replace(angkaCatatan(87.9), "tinggi"));
+    ditolak(`${baik} Nilaimu 91,00.`);
     ditolak(baik.replace(/semangat/i, "fokus"));
   });
 
@@ -451,8 +449,76 @@ describe("percobaan ulang, gaya, dan log", () => {
   it("log SNBP untuk ai dan templat", async () => {
     const d = snbp("Peluang Kecil");
     const ai = await jalankan([panjang(150, d)], { d });
-    assert.match(ai.log.at(-1)!, /hasil=ai jalur=snbp pilihan=1 kata=150 percobaan=1$/);
+    assert.match(ai.log.at(-1)!, /hasil=ai jalur=snbp pilihan=1 kata=153 percobaan=1$/);
     const templat = await jalankan(["pendek sekali: ya"], { d });
     assert.match(templat.log.at(-1)!, /hasil=templat jalur=snbp pilihan=1 kata=\d+ percobaan=1 alasan=/);
+  });
+});
+
+describe("kalimat Nilai Akhir ditulis kode", () => {
+  const d = snbp("Peluang Sedang", { rataRataRapor: 89.12, nilaiAkhir: 85.12, pSumber: "mapel_pendukung" });
+  const NILAI = "Nilai Akhir kamu 85,12 dan tergolong Tinggi.";
+  const { jauh } = KALIMAT_PENDUKUNG;
+  const ai = [
+    "Kamu sudah mulai bersiap dan itu awal yang baik. Rata-rata rapor 89,12 jadi bekal nyata.",
+    "Pilihan pertama masuk Peluang Sedang, jadi masih bisa digarap. Siapkan juga prodi cadangan.",
+    "Kerjakan latihan gratis dulu. Kelas bersama mentor bisa jadi pilihan.",
+  ];
+  ai[0] += " Terus belajar dengan tenang.".repeat(20);
+  const jadi = (p: string[], data = d) => sisipkanNilai(perbaikiCatatan(p.join("\n\n"), data), data);
+  const jumlah = (t: string, k: string) => t.split(k).length - 1;
+
+  it("jawaban tanpa kalimat Nilai Akhir diterima dengan tepat satu kalimat nilai dan penjelasan", () => {
+    const t = jadi(ai);
+    assert.deepEqual(periksaCatatan(t, d), [], t);
+    assert.ok(t.split("\n\n")[1].startsWith(`${NILAI} ${jauh} Pilihan pertama`), t);
+    assert.equal(jumlah(t, "Nilai Akhir"), 1);
+    assert.equal(jumlah(t, jauh), 1);
+    const tanpa = { ...d, pSumber: "asumsi_sama_dengan_rapor" as const };
+    assert.equal(jumlah(jadi(ai, tanpa), jauh), 0);
+  });
+
+  it("kalimat Nilai Akhir buatan AI diganti, tidak dobel, angka dan label dari data", () => {
+    const t = jadi([ai[0], `Nilai akhirmu 89,12 dan tergolong rendah. ${ai[1]}`, `${ai[2]} Nilai Akhir kamu 85,12.`]);
+    assert.equal(t, jadi(ai));
+    assert.equal(sisipkanNilai(t, d), t);
+    const lain = { ...d, nilaiAkhir: 90.5, nilaiAkhirLabel: "Sangat Tinggi" };
+    assert.ok(jadi(ai, lain).includes("Nilai Akhir kamu 90,50 dan tergolong Sangat Tinggi."));
+  });
+
+  it("rumus, bobot, komponen, dan angka di luar data tetap ditolak", () => {
+    for (const f of ["Rumus nilainya beda.", "Nilai Akhir memakai bobot tertentu.", "Ada komponen lain.", "Nilai Akhir kamu 95,00.", "Kejar 90 ya."]) {
+      assert.notDeepEqual(periksaCatatan(jadi([ai[0], `${ai[1]} ${f}`, ai[2]]), d), [], f);
+    }
+  });
+
+  it("batas kata dihitung setelah penyisipan", () => {
+    const pendek = ["Awal yang baik.", ai[1], ai[2]];
+    const n = (p: string[]) => jadi(p).split(/\s+/).length;
+    pendek[0] += " Semoga.".repeat(105 - n(pendek));
+    assert.ok(pendek.join(" ").split(/\s+/).length < 105);
+    assert.deepEqual(periksaCatatan(jadi(pendek), d), []);
+    pendek[0] = pendek[0].replace(" Semoga.", "");
+    assert.match(periksaCatatan(jadi(pendek), d).join(), /terlalu pendek, jumlah kata 104/);
+  });
+
+  it("prompt SNBP tanpa angka Nilai Akhir; SNBT tidak berubah", () => {
+    assert.doesNotMatch(promptCatatan(d), /85,12/);
+    assert.match(promptCatatan(d), /Sistem menyisipkan kalimat Nilai Akhir/);
+    const s = snbt("Ketat", 2);
+    assert.equal(sisipkanNilai(templatCatatan(s), s), templatCatatan(s));
+    assert.doesNotMatch(templatCatatan(s) + promptCatatan(s), /Nilai Akhir/);
+  });
+});
+
+describe("singkatan di dalam kurung", () => {
+  it("isi kurung dipertahankan, bagian luar Title Case", () => {
+    assert.equal(
+      namaPilihan("FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM - IPA (FMIPA-IPA)", "ITB"),
+      "Fakultas Matematika dan Ilmu Pengetahuan Alam - IPA (FMIPA-IPA) di ITB",
+    );
+    assert.equal(namaPilihan("FAKULTAS ILMU DAN TEKNOLOGI KEBUMIAN (FITB-C)", "ITB"), "Fakultas Ilmu dan Teknologi Kebumian (FITB-C) di ITB");
+    assert.equal(namaPilihan("SEKOLAH ILMU DAN TEKNOLOGI HAYATI (SITH-S)", "ITB"), "Sekolah Ilmu dan Teknologi Hayati (SITH-S) di ITB");
+    assert.equal(namaPilihan("TEKNIK FISIKA", "ITB"), "Teknik Fisika di ITB");
   });
 });

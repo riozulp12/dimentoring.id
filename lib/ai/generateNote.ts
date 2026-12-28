@@ -7,7 +7,7 @@ import {
   periksaCatatan,
   perbaikiCatatan,
   promptCatatan,
-  sisipkanPenjelasan,
+  sisipkanNilai,
   templatCatatan,
   type DataCatatan,
 } from "@/lib/shared/catatanPersonal";
@@ -57,7 +57,7 @@ TANDA BACA (harus terbaca seperti tulisan manusia):
 
 ISI JALUR SNBP:
 - Paragraf 1: apresiasi spesifik dari rata-rata rapor dan prestasi bila ada, tanpa dilebih-lebihkan, lalu sebut SEMUA pilihan (satu atau dua) dengan nama dan PTN.
-- Paragraf 2: Nilai Akhir dan label peluang SETIAP pilihan, apa adanya, memakai kata "peluang". Bila labelnya berbeda, jangan disimpulkan jadi satu. Peluang Kecil: semangat yang realistis plus alternatif (prodi cadangan, jalur lain). Peluang Besar: ingatkan jangan lengah.
+- Paragraf 2: sistem yang menulis kalimat Nilai Akhir di awal paragraf ini, jadi jangan tulis angka Nilai Akhir dan jangan menyebut Nilai Akhir. Tulis sisanya, yaitu label peluang SETIAP pilihan, apa adanya, memakai kata "peluang". Bila labelnya berbeda, jangan disimpulkan jadi satu. Peluang Kecil: semangat yang realistis plus alternatif (prodi cadangan, jalur lain). Peluang Besar: ingatkan jangan lengah.
 
 ISI JALUR SNBT (jangan memakai kata "peluang" atau "lolos", tanpa angka apa pun, jumlah ditulis dengan kata):
 - Paragraf 1: apresiasi, jumlah pilihan, dan nama paling ketat serta paling longgar dari data.
@@ -68,9 +68,9 @@ KEDUA JALUR:
 - Paragraf 3: 2 sampai 3 langkah konkret minggu ini dalam kalimat mengalir (sebut "latihan gratis"), lalu SATU ajakan lembut ke kelas bersama mentor Dimentoring dengan kata "bisa jadi pilihan" atau setara, bukan ajakan langsung. Kata "kelas" hanya muncul di satu kalimat itu.
 
 DILARANG:
-- Angka lain selain Nilai Akhir dan rata-rata rapor yang diberikan, ditulis persis seperti diberikan.
+- Angka lain selain rata-rata rapor yang diberikan, ditulis persis seperti diberikan.
 - Menyebut nilai per pilihan, rentang, bonus, bobot, komponen nilai, mapel pendukung, atau rumus.
-- Menjelaskan sendiri mengapa Nilai Akhir berbeda dari rata-rata rapor. Bila perlu, sistem yang menyisipkan penjelasannya.
+- Menulis angka Nilai Akhir atau menjelaskan sendiri selisihnya dengan rata-rata rapor. Sistem yang menyisipkan keduanya.
 - Klaim yang tidak bisa dibuktikan, misalnya "materi yang sering keluar" atau "terbukti".
 - Kata "pasti", "dijamin", "gagal", "saingan", "terbatas", "kuota", "diskon", atau janji hasil.
 - Menakut-nakuti, membandingkan dengan orang lain, menyebut orang tua, keluarga, ekonomi, atau fisik, kelangkaan atau batas waktu, testimoni.`;
@@ -129,7 +129,7 @@ export async function generateAssessmentNote(data: DataCatatan, opsi: OpsiCatata
     try {
       const jawaban = await panggil(promptCatatan(data) + tambahan, Math.min(GENERATE_TIMEOUT_MS, tenggat - sekarang()));
       // Penyaring pasca-proses: perbaiki yang sepele (markdown, tanda pisah), lalu periksa aturan isi.
-      const teks = sisipkanPenjelasan(perbaikiCatatan(jawaban, data), data);
+      const teks = sisipkanNilai(perbaikiCatatan(jawaban, data), data);
       const salah = teks ? periksaCatatan(teks, data) : ["jawaban kosong"];
       if (!salah.length) return selesai("ai", teks);
       alasan = salah.join("; ");
