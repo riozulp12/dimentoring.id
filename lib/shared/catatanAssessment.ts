@@ -24,8 +24,14 @@ function charSesudah(teks: string, index: number): string {
 }
 
 /** Bersihkan tanda pisah/strip yang tidak pada tempatnya dari teks catatan. */
-export function rapikanCatatan(input: string): string {
+export function rapikanCatatan(input: string, lindungi: string[] = []): string {
   if (!input) return "";
+  // Nama pilihan dari data (bisa memuat " - ") disimpan dulu supaya tetap utuh.
+  if (lindungi.length) {
+    const nama = [...lindungi].sort((a, b) => b.length - a.length);
+    const disimpan = nama.reduce((t, n, i) => t.split(n).join(`\u0001${i}\u0001`), input);
+    return rapikanCatatan(disimpan).replace(/\u0001(\d+)\u0001/g, (_, i) => nama[Number(i)]);
+  }
 
   // 1. Penanda bullet di awal baris ("- ", "– ", "• ", "* ") dibuang.
   let teks = input

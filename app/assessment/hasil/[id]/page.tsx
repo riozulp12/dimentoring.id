@@ -13,6 +13,7 @@ import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil"
 import { harusTampilLeadCapture, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
 import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan, URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
 import { CATATAN_CADANGAN, rapikanCatatan } from "@/lib/shared/catatanAssessment";
+import { namaPilihan } from "@/lib/shared/catatanPersonal";
 import { aksiTryout, HREF_TRYOUT } from "@/lib/shared/saranProdukAssessment";
 import { fiturTerbuka } from "@/lib/shared/fiturSegera";
 import { getNavbarProps, type NavbarSessionProps } from "@/lib/dashboard/getNavbarProps";
@@ -239,7 +240,9 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
         <Navbar activeItem="cek-peluang" {...navbarProps} />
         <HasilSnbt
           data={hasil}
-          cta={{ assessmentId: id, latihan, noteAi: assessment.note_ai ? rapikanCatatan(assessment.note_ai as string) : null, ...kelas, ...lead, isGuest: !session, showDaftarCta: !assessmentUserId }}
+          cta={{ assessmentId: id, latihan, noteAi: assessment.note_ai
+            ? rapikanCatatan(assessment.note_ai as string, hasil.pilihan.map((p) => namaPilihan(p.nama_jurusan, p.nama_universitas)))
+            : null, ...kelas, ...lead, isGuest: !session, showDaftarCta: !assessmentUserId }}
         />
         <Footer />
       </div>
@@ -324,7 +327,10 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     nilaiAkhirLabel: assessment.nilai_akhir_label as string | null,
     // Penyaring gaya juga dijalankan saat tampil, supaya catatan lama (dibuat
     // sebelum penyaring ada) ikut rapi. Aman dijalankan berulang.
-    noteAi: rapikanCatatan((assessment.note_ai as string | null) ?? CATATAN_CADANGAN),
+    noteAi: rapikanCatatan(
+      (assessment.note_ai as string | null) ?? CATATAN_CADANGAN,
+      hasilPrediksi.map((p) => namaPilihan(p.namaJurusan, p.namaUniversitas)),
+    ),
     hasilPrediksi,
     rekomendasiJurusan,
     latihan,
