@@ -1,7 +1,7 @@
 /** Catatan personal hasil Assessment: aturan isi (templat dan pemeriksa jawaban AI). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { angkaCatatan, periksaCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
+import { angkaCatatan, namaPilihan, periksaCatatan, perbaikiCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
 
 const PELUANG = ["Peluang Besar", "Peluang Sedang", "Peluang Kecil"] as const;
@@ -12,18 +12,18 @@ const snbp = (peluang: string, lain: Partial<DataCatatan> = {}, jurusan = "Kedok
   nilaiAkhir: 87.9,
   nilaiAkhirLabel: "Tinggi",
   prestasi: null,
-  pilihan: [{ jurusan, keketatanLabel: "Ketat", peluangLabel: peluang }],
+  pilihan: [{ jurusan, ptn: "ITB", keketatanLabel: "Ketat", peluangLabel: peluang }],
   ...lain,
 });
 const dua = (a: string, b: string, nama = PANJANG) => ({
   pilihan: [
-    { jurusan: nama, keketatanLabel: "Ketat", peluangLabel: a },
-    { jurusan: nama, keketatanLabel: "Sedang", peluangLabel: b },
+    { jurusan: nama, ptn: "ITB", keketatanLabel: "Ketat", peluangLabel: a },
+    { jurusan: nama, ptn: "Universitas Diponegoro", keketatanLabel: "Sedang", peluangLabel: b },
   ],
 });
 const snbt = (label: string | null, jumlah: number, jurusan = "Ilmu Hukum"): DataCatatan => ({
   jalur: "snbt",
-  pilihan: Array.from({ length: jumlah }, () => ({ jurusan, keketatanLabel: label })),
+  pilihan: Array.from({ length: jumlah }, () => ({ jurusan, ptn: "Undip", keketatanLabel: label })),
 });
 
 const SEMUA: DataCatatan[] = [
@@ -57,7 +57,9 @@ describe("templat catatan", () => {
 
   it("tanpa frasa terlarang dan tanpa angka selain Nilai Akhir dan rata-rata rapor", () => {
     for (const data of SEMUA) {
-      const t = templatCatatan(data).toLowerCase();
+      const t = data.pilihan
+        .reduce((s, p) => s.split(namaPilihan(p.jurusan, p.ptn)).join(" "), templatCatatan(data))
+        .toLowerCase();
       for (const f of FRASA) assert.ok(!new RegExp(`\\b${f}`).test(t), `${f}: ${t}`);
       if (data.jalur === "snbt") assert.doesNotMatch(t, /peluang|lolos|\d/);
       else assert.deepEqual([...new Set(t.match(/\d+(?:[.,]\d+)*/g))].sort(), ["86,40", "87,90"]);
@@ -80,6 +82,120 @@ describe("templat catatan", () => {
       assert.match(t, /jalur lain/);
     }
     assert.match(templatCatatan(snbp("Peluang Besar")), /jangan kendur/);
+  });
+});
+
+const FAKULTAS = "Fakultas Matematika dan Ilmu Pengetahuan Alam (IPA) di ITB";
+const duaPtn = (a: [string, string], b: [string, string]): DataCatatan => ({
+  jalur: "snbt",
+  pilihan: [a, b].map(([jurusan, ptn]) => ({ jurusan, ptn, keketatanLabel: "Ketat" })),
+});
+
+describe("format nama pilihan", () => {
+  it("fakultas dengan kelompok dan prodi, masing-masing dengan PTN, digabung dengan dan", () => {
+    const d = duaPtn(["FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM, IPA", "ITB"], ["FISIKA", "Undip"]);
+    const t = templatCatatan(d);
+    assert.ok(t.includes(`${FAKULTAS} dan Fisika di Undip`), t);
+    assert.doesNotMatch(t, /ITB,? *, *Fisika|,\s*,/);
+    assert.ok(promptCatatan(d).includes(`Pilihan 1: ${FAKULTAS}. `));
+    assert.deepEqual(periksaCatatan(t, d), [], t);
+  });
+
+  it("nama tidak dipotong", () => {
+    assert.equal(namaPilihan("TEKNIK SIPIL/LINGKUNGAN", "ITB"), "Teknik Sipil/Lingkungan di ITB");
+    assert.equal(namaPilihan("PENDIDIKAN BAHASA - INGGRIS", "UNDIP"), "Pendidikan Bahasa - Inggris di Undip");
+    assert.equal(namaPilihan("PENDIDIKAN JASMANI, KESEHATAN, DAN REKREASI", "UIN Walisongo"), "Pendidikan Jasmani, Kesehatan, dan Rekreasi di UIN Walisongo");
+    assert.equal(namaPilihan("PGSD", "UNIVERSITAS NEGERI SEMARANG"), "PGSD di Unnes");
+    for (const jurusan of ["TEKNIK SIPIL/LINGKUNGAN", "PENDIDIKAN BAHASA - INGGRIS"]) {
+      const d = snbt("Ketat", 1, jurusan);
+      const t = templatCatatan(d);
+      assert.ok(t.includes(namaPilihan(jurusan, "Undip")), t);
+      assert.equal(perbaikiCatatan(t, d), t);
+      assert.deepEqual(periksaCatatan(t, d), [], t);
+    }
+  });
+
+  it("paling banyak dua pilihan, tanpa pengulangan", () => {
+    const d = duaPtn(["FISIKA", "ITB"], ["KIMIA", "ITB"]);
+    d.pilihan.push({ jurusan: "BIOLOGI", ptn: "ITB", keketatanLabel: "Sedang" });
+    assert.doesNotMatch(templatCatatan(d).split("\n\n")[0], /Biologi|pilihan lainnya/);
+    const sama = templatCatatan(duaPtn(["FISIKA", "ITB"], ["Fisika", "ITB"])).split("\n\n")[0];
+    assert.equal(sama.match(/Fisika di ITB/g)?.length, 1);
+  });
+});
+
+describe("tanda baca", () => {
+  const TERLARANG = /[:;…/\\()[\]{}"“”‘’'*#_`→<>]|\.\.|[—–]|\s-\s|\p{Extended_Pictographic}/u;
+  const NAMA = ["FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM, IPA", "TEKNIK SIPIL/LINGKUNGAN", "PENDIDIKAN BAHASA - INGGRIS"];
+  const prestasi = [null, { tingkat: "kabupaten_kota", juara: "partisipasi" }, { tingkat: "nasional", juara: "juara_1" }];
+
+  it("semua keluaran templat bersih di luar nama pilihan", () => {
+    const semua: DataCatatan[] = [];
+    for (const nama of NAMA) {
+      for (let i = 0; i < 6; i++) {
+        for (const p of PELUANG) {
+          for (const pr of prestasi) {
+            const lain = { prestasi: pr, rataRataRapor: 80 + i, nilaiAkhir: 81 + i };
+            semua.push(snbp(p, lain, nama), snbp(p, { ...lain, ...dua(p, p, nama) }));
+          }
+        }
+        for (const l of ["Sangat Ketat", "Sedang", "Sangat Longgar", null]) semua.push(snbt(l, 1, nama), snbt(l, 2, nama));
+      }
+    }
+    for (const d of semua) {
+      const t = templatCatatan(d);
+      const sisa = d.pilihan.reduce((s, p) => s.split(namaPilihan(p.jurusan, p.ptn)).join(" "), t);
+      assert.doesNotMatch(sisa, TERLARANG, t);
+      assert.deepEqual(periksaCatatan(t, d), [], `${periksaCatatan(t, d).join("; ")}\n${t}`);
+    }
+  });
+
+  const data = snbt("Ketat", 1, "Fisika");
+  const baik = templatCatatan(data);
+
+  it("menolak titik dua, titik koma, elipsis, garis miring, dan daftar", () => {
+    for (const rusak of [
+      baik.replace("Tetap semangat,", "Tetap semangat:"),
+      baik.replace("Tetap semangat,", "Tetap semangat;"),
+      baik.replace("Tetap semangat,", "Tetap semangat..."),
+      baik.replace("Tetap semangat,", "Tetap semangat dan/atau"),
+      baik.replace(/\n\n(?=[^\n]*$)/, "\n\n- "),
+      baik.replace(/\n\n(?=[^\n]*$)/, "\n\n1. "),
+    ]) {
+      assert.notDeepEqual(periksaCatatan(perbaikiCatatan(rusak, data), data), [], rusak);
+    }
+  });
+
+  it("memperbaiki markdown dan tanda pisah", () => {
+    const rusak = baik.replace("latihan gratis", "**latihan gratis**").replace("Tetap semangat,", "Tetap semangat —").replace(/^/, "## ");
+    const hasil = perbaikiCatatan(rusak, data);
+    assert.deepEqual(periksaCatatan(hasil, data), [], hasil);
+    assert.equal(hasil, baik);
+  });
+});
+
+describe("variasi templat", () => {
+  const data = Array.from({ length: 30 }, (_, i) => snbp("Peluang Sedang", { rataRataRapor: 80 + i / 4, nilaiAkhir: 81 + i / 4 }));
+  const bagian = (i: number, potong: (p: string) => string) => new Set(data.map((d) => potong(templatCatatan(d).split("\n\n")[i])));
+
+  it("minimal 3 pembuka dan 3 paragraf penutup, deterministik, semua lolos aturan", () => {
+    assert.ok(bagian(0, (p) => p.split(/(?<=\.)\s/)[0]).size >= 3);
+    assert.ok(bagian(2, (p) => p).size >= 3);
+    for (const d of data) {
+      assert.equal(templatCatatan(d), templatCatatan(structuredClone(d)));
+      assert.deepEqual(periksaCatatan(templatCatatan(d), d), []);
+    }
+  });
+
+  it("variasi SNBT juga lolos aturan dan tidak menyebut angka itu", () => {
+    for (const label of ["Sangat Ketat", "Ketat", "Sedang", "Longgar", "Sangat Longgar", null]) {
+      for (const nama of ["Fisika", "Kimia", "Biologi", "Matematika", "Statistika", "Geofisika"]) {
+        const d = snbt(label, 2, nama);
+        const t = templatCatatan(d);
+        assert.deepEqual(periksaCatatan(t, d), [], t);
+        assert.doesNotMatch(t, /\bangka|peluang|lolos/i);
+      }
+    }
   });
 });
 

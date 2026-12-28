@@ -4,8 +4,11 @@
  * Jalur SNBT tidak punya nilai maupun label peluang, dan tidak boleh memakai kata "peluang".
  */
 
+import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
+
 export interface PilihanCatatan {
   jurusan: string;
+  ptn: string;
   keketatanLabel: string | null;
   peluangLabel?: string;
 }
@@ -23,8 +26,67 @@ export interface DataCatatan {
 
 export const angkaCatatan = (n: number) => n.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const namaProdi = (jurusan: string) => jurusan.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
-const tingkatTeks = (t: string) => (t === "kabupaten_kota" ? "kabupaten/kota" : t);
+const KATA_KECIL = new Set(["dan", "di", "untuk"]);
+const SINGKATAN = new Set(["IPA", "IPS", "IPC", "PAUD", "PGSD", "PGPAUD", "PG"]);
+const SINGKATAN_PTN = new Set(["UI", "UIN", "IAIN", "ITB", "ITS", "IPB", "UPI", "UPN", "UGM", "UB", "UNS"]);
+const judul = (teks: string, singkatan = SINGKATAN) =>
+  teks
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\p{L}+(?:['’]\p{L}+)*/gu, (kata, posisi) => {
+      const kecil = kata.toLowerCase();
+      if (posisi > 0 && KATA_KECIL.has(kecil)) return kecil;
+      return singkatan.has(kata.toUpperCase()) ? kata.toUpperCase() : kecil[0].toUpperCase() + kecil.slice(1);
+    });
+
+/** Nama prodi atau fakultas utuh dalam Title Case; hanya kelompok di ujung yang dipindah ke dalam kurung. */
+function namaProdi(jurusan: string): string {
+  const kelompok = /^(.*\S)\s*,\s*(IPA|IPS|IPC|SAINTEK|SOSHUM|CAMPURAN)\s*$/i.exec(jurusan);
+  return kelompok ? `${judul(kelompok[1])} (${judul(kelompok[2])})` : judul(jurusan);
+}
+
+const PTN_PENDEK: Record<string, string> = {
+  "UNIVERSITAS INDONESIA": "UI",
+  "INSTITUT TEKNOLOGI BANDUNG": "ITB",
+  "UNIVERSITAS GADJAH MADA": "UGM",
+  "INSTITUT TEKNOLOGI SEPULUH NOPEMBER": "ITS",
+  "INSTITUT PERTANIAN BOGOR": "IPB",
+  "IPB UNIVERSITY": "IPB",
+  "UNIVERSITAS BRAWIJAYA": "UB",
+  "UNIVERSITAS DIPONEGORO": "Undip",
+  UNDIP: "Undip",
+  "UNIVERSITAS PADJADJARAN": "Unpad",
+  UNPAD: "Unpad",
+  "UNIVERSITAS AIRLANGGA": "Unair",
+  UNAIR: "Unair",
+  "UNIVERSITAS SEBELAS MARET": "UNS",
+  "UNIVERSITAS HASANUDDIN": "Unhas",
+  UNHAS: "Unhas",
+  "UNIVERSITAS NEGERI SEMARANG": "Unnes",
+  UNNES: "Unnes",
+  "UNIVERSITAS NEGERI YOGYAKARTA": "UNY",
+  "UNIVERSITAS PENDIDIKAN INDONESIA": "UPI",
+};
+
+/** Singkatan PTN bila dikenal; selain itu namanya apa adanya (Title Case bila kapital semua). */
+function namaPtn(ptn: string): string {
+  const nama = ptn.replace(/\s+/g, " ").trim();
+  const pendek = PTN_PENDEK[nama.toUpperCase()];
+  if (pendek) return pendek;
+  if (nama !== nama.toUpperCase() || /^\S{1,5}$/.test(nama)) return nama;
+  return judul(nama, SINGKATAN_PTN);
+}
+
+/** Sebutan satu pilihan di catatan: "{nama} di {PTN}". */
+export function namaPilihan(jurusan: string, ptn: string): string {
+  return ptn.trim() ? `${namaProdi(jurusan)} di ${namaPtn(ptn)}` : namaProdi(jurusan);
+}
+
+/** Semua bentuk nama dari data, terpanjang dulu, supaya bisa dikecualikan dari aturan isi dan tanda baca. */
+const namaDariData = (data: DataCatatan) =>
+  data.pilihan.flatMap((p) => [namaPilihan(p.jurusan, p.ptn), namaProdi(p.jurusan)]).sort((a, b) => b.length - a.length);
+
+const tingkatTeks = (t: string) => (t === "kabupaten_kota" ? "kabupaten atau kota" : t);
 
 /** Butuh nada semangat dan alternatif: ada Peluang Kecil (SNBP) atau pilihan pertama ketat (SNBT). */
 export function perluAlternatif(data: DataCatatan): boolean {
@@ -41,6 +103,30 @@ export const FRASA_TERLARANG: RegExp[] = [
 ];
 const TERLARANG_SNBT = /peluang|lolos|passing\s*grade|skor\s+(aman|minimum)/i;
 
+const DAFTAR = /^\s*(\d+[.)]|[-–—•*+])\s/m;
+const TANDA_TERLARANG: [string, RegExp][] = [
+  ["titik dua", /:/],
+  ["titik koma", /;/],
+  ["elipsis", /…|\.{2,}/],
+  ["garis miring", /[/\\]/],
+  ["tanda pisah", /[—–]|\s-+\s/],
+  ["kurung", /[()[\]{}]/],
+  ["tanda kutip", /["“”«»‘]|(^|\s)['’]/],
+  ["panah atau simbol", /[→←⇒<>=&+|~]/],
+  ["markdown", /[*#_`]/],
+  ["emoji", /\p{Extended_Pictographic}/u],
+];
+
+/**
+ * Perbaikan sepele jawaban AI: buang markdown, ganti tanda pisah jadi koma. Nama pilihan tidak
+ * disentuh. Jawaban berbentuk daftar dibiarkan supaya ditolak periksaCatatan.
+ */
+export function perbaikiCatatan(teks: string, data: DataCatatan): string {
+  if (DAFTAR.test(teks)) return teks.trim();
+  const tanpaMarkdown = teks.replace(/^\s*#{1,6}\s+/gm, "").replace(/\*+|`+|(?<!\p{L})_+|_+(?!\p{L})/gu, "");
+  return rapikanCatatan(tanpaMarkdown, namaDariData(data));
+}
+
 /** Daftar pelanggaran aturan isi; kosong = layak disimpan. */
 export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   const salah: string[] = [];
@@ -48,10 +134,11 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   if (paragraf.length !== 3) salah.push("bukan 3 paragraf");
   const kata = teks.split(/\s+/).filter(Boolean).length;
   if (kata < 120 || kata > 180) salah.push(`jumlah kata ${kata}`);
-  if (/^\s*(\d+[.)]|[-•*])\s/m.test(teks)) salah.push("memakai daftar");
+  if (DAFTAR.test(teks)) salah.push("memakai daftar");
 
   // Nama prodi dikeluarkan dulu supaya "Ilmu Keluarga" atau "Bisnis dan Biaya" tidak dianggap pelanggaran.
-  const tanpaProdi = data.pilihan.reduce((t, p) => t.split(namaProdi(p.jurusan)).join(" "), teks);
+  const tanpaProdi = namaDariData(data).reduce((t, nama) => t.split(nama).join(" "), teks);
+  for (const [nama, pola] of TANDA_TERLARANG) if (pola.test(tanpaProdi)) salah.push(`tanda baca terlarang ${nama}`);
   for (const pola of FRASA_TERLARANG) if (pola.test(tanpaProdi)) salah.push(`frasa terlarang ${pola.source}`);
   if (data.jalur === "snbt" && TERLARANG_SNBT.test(tanpaProdi)) salah.push("kata terlarang SNBT");
 
@@ -66,7 +153,6 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   const latihan = tanpaProdi.search(/latihan gratis/i);
   if (latihan < 0 || latihan > tanpaProdi.search(/\bkelas\b/i)) salah.push("latihan gratis harus disebut sebelum kelas");
 
-  if ((teks.match(/\p{Extended_Pictographic}/gu)?.length ?? 0) > 1) salah.push("emoji berlebihan");
   if ((teks.match(/!/g)?.length ?? 0) > 1) salah.push("tanda seru berlebihan");
   if (perluAlternatif(data) && !(/cadangan|jalur lain/i.test(teks) && /semangat/i.test(teks))) {
     salah.push("tanpa alternatif atau semangat");
@@ -74,11 +160,30 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   return salah;
 }
 
-function paragrafApresiasi(data: DataCatatan): string {
-  const nama = data.pilihan.slice(0, 2).map((p) => namaProdi(p.jurusan));
-  const prodi = nama.join(" dan ") + (data.pilihan.length > 2 ? ", ditambah pilihan lainnya," : "");
+/** Pemilih variasi: hasil sama untuk data sama (bukan acak). */
+function pilihVariasi<T>(data: DataCatatan, variasi: T[], geser: number): T {
+  let h = 0;
+  for (const c of promptCatatan(data)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return variasi[Math.floor(h / geser) % variasi.length];
+}
+
+/** Pilihan berbeda (paling banyak `maks`), digabung dengan "dan". */
+function sebutProdi(data: DataCatatan, maks: number): string {
+  return [...new Set(data.pilihan.map((p) => namaPilihan(p.jurusan, p.ptn)))].slice(0, maks).join(" dan ");
+}
+
+function paragrafApresiasi(data: DataCatatan, maks: number): string {
+  const prodi = sebutProdi(data, maks);
   if (data.jalur === "snbt") {
-    return `Kamu sudah mengambil langkah yang penting, yaitu melihat seberapa ramai prodi incaranmu sebelum benar-benar mendaftar. Banyak keputusan jadi lebih tenang kalau dimulai dari gambaran yang jujur seperti ini. Pilihanmu di ${prodi} memberi arah yang jelas untuk persiapanmu, jadi belajarmu bisa lebih terarah mulai sekarang.`;
+    return pilihVariasi(
+      data,
+      [
+        `Kamu sudah mengambil langkah yang penting, yaitu melihat seberapa ramai prodi incaranmu sebelum benar-benar mendaftar. Banyak keputusan jadi lebih tenang kalau dimulai dari gambaran yang jujur seperti ini. Pilihanmu di ${prodi} memberi arah yang jelas untuk persiapanmu, jadi belajarmu bisa lebih terarah mulai sekarang.`,
+        `Bagus sekali kamu mau mengecek tingkat persaingan lebih dulu, bukan sekadar menebak. Kebiasaan mencari tahu seperti ini akan banyak membantumu saat menyusun pilihan nanti. Dengan memilih ${prodi}, kamu sudah punya tujuan yang jelas, dan persiapanmu bisa disusun dari sana sedikit demi sedikit.`,
+        `Kamu sudah mulai memikirkan pilihanmu dengan serius, dan itu awal yang baik. Melihat gambaran persaingan sejak sekarang memberimu ruang untuk bersiap dengan lebih tenang. Ketertarikanmu pada ${prodi} bisa jadi pegangan saat menentukan materi mana yang perlu kamu dahulukan dalam belajar.`,
+      ],
+      1,
+    );
   }
   const rapor = data.rataRataRapor === undefined ? "" : ` Rata-rata rapor ${angkaCatatan(data.rataRataRapor)} adalah bekal nyata yang sudah kamu kumpulkan dari semester ke semester.`;
   const prestasi = !data.prestasi
@@ -86,7 +191,23 @@ function paragrafApresiasi(data: DataCatatan): string {
     : data.prestasi.juara === "partisipasi"
       ? ` Kamu juga sudah berani ikut ajang tingkat ${tingkatTeks(data.prestasi.tingkat)}, dan pengalaman itu berharga.`
       : ` Prestasi yang kamu raih di tingkat ${tingkatTeks(data.prestasi.tingkat)} juga patut kamu hargai.`;
-  return `Kamu sudah mengambil langkah yang penting, yaitu melihat posisimu dengan jujur sebelum mendaftar.${rapor}${prestasi} Pilihanmu di ${prodi} memberi arah yang jelas untuk persiapan berikutnya.`;
+  const [awal, akhir] = pilihVariasi(
+    data,
+    [
+      ["Kamu sudah mengambil langkah yang penting, yaitu melihat posisimu dengan jujur sebelum mendaftar.", `Pilihanmu di ${prodi} memberi arah yang jelas untuk persiapan berikutnya.`],
+      ["Bagus sekali kamu mau mengecek posisimu lebih dulu, bukan sekadar menebak.", `Dengan memilih ${prodi}, kamu sudah punya tujuan yang bisa dipersiapkan mulai sekarang.`],
+      ["Kamu sudah mulai memikirkan pilihanmu dengan serius, dan itu awal yang baik.", `Ketertarikanmu pada ${prodi} bisa jadi pegangan saat menyusun persiapan selanjutnya.`],
+    ],
+    1,
+  );
+  return `${awal}${rapor}${prestasi} ${akhir}`;
+}
+
+function maknaLabel(label: string | null | undefined): string {
+  if (!label) return "Jadi, pakai dulu hasil ini sebagai titik awal untuk mencari tahu lebih banyak.";
+  if (label.endsWith("Ketat")) return "Label itu menandakan peminatnya ramai dibanding daya tampung, bukan ukuran kemampuanmu.";
+  if (label.endsWith("Longgar")) return "Label itu menandakan persaingannya relatif lebih lapang, tetapi persiapanmu tetap berarti.";
+  return "Label itu menandakan persaingannya ada di tengah, jadi persiapan yang rapi bisa sangat membantu.";
 }
 
 function paragrafPosisi(data: DataCatatan): string {
@@ -99,10 +220,11 @@ function paragrafPosisi(data: DataCatatan): string {
       : "Data persaingan untuk pilihan pertamamu belum tersedia, jadi belum bisa dibandingkan.";
     const saran = perluAlternatif(data)
       ? alternatif
-      : "Ini yang bisa kamu garap: jangan lengah hanya karena angkanya terlihat ramah, sebab persiapan ujianmu tetap yang menentukan. Sisihkan waktu rutin untuk materi yang paling sering kamu lewati.";
-    return `${posisi} Angka itu menggambarkan keramaian prodi, bukan kemampuanmu. ${saran}`;
+      : "Meski begitu, jangan lengah, sebab persiapan ujianmu tetap yang menentukan. Sisihkan waktu rutin untuk materi yang paling sering kamu lewati.";
+    return `${posisi} ${maknaLabel(utama?.keketatanLabel)} ${saran}`;
   }
-  const posisi = `Nilai Akhir kamu ${angkaCatatan(data.nilaiAkhir ?? 0)} (${data.nilaiAkhirLabel}), dan pilihan pertama saat ini masuk ${utama?.peluangLabel}.${kedua ? ` Pilihan kedua masuk ${kedua.peluangLabel}.` : ""}`;
+  const golongan = data.nilaiAkhirLabel ? ` dan tergolong ${data.nilaiAkhirLabel}` : "";
+  const posisi = `Nilai Akhir kamu ${angkaCatatan(data.nilaiAkhir ?? 0)}${golongan}. Untuk saat ini, pilihan pertama masuk ${utama?.peluangLabel}.${kedua ? ` Pilihan kedua masuk ${kedua.peluangLabel}.` : ""}`;
   const saran = perluAlternatif(data)
     ? alternatif
     : utama?.peluangLabel === "Peluang Besar"
@@ -111,15 +233,28 @@ function paragrafPosisi(data: DataCatatan): string {
   return `${posisi} ${saran}`;
 }
 
-function paragrafLangkah(data: DataCatatan): string {
-  const ajakan = perluAlternatif(data)
-    ? "Kalau kamu masih bingung menentukan prodi cadangan, kelas bersama mentor Dimentoring bisa jadi pilihan untuk menemanimu."
-    : "Kalau masih ada materi yang terasa berat sesudah latihan, kelas bersama mentor Dimentoring bisa jadi pilihan untuk menemanimu.";
-  return `Minggu ini, coba tiga langkah kecil. Tulis alasanmu memilih prodi itu, baca daftar mata kuliahnya, lalu kerjakan satu latihan gratis untuk mencari materi yang masih goyah. Catat hasilnya supaya kamu tahu harus mulai dari mana. ${ajakan}`;
+/** Belum ada data subtes atau masalah umum per prodi, jadi ajakan dikaitkan ke pilihan pertama dan kondisinya. */
+function paragrafLangkah(data: DataCatatan, sebutNama: boolean): string {
+  const prodi = sebutNama && data.pilihan[0] ? namaPilihan(data.pilihan[0].jurusan, data.pilihan[0].ptn) : "pilihan pertamamu";
+  const bingung = perluAlternatif(data);
+  const mentor = "kelas bersama mentor Dimentoring bisa jadi pilihan untuk menemanimu.";
+  return pilihVariasi(
+    data,
+    [
+      `Minggu ini, coba tiga langkah kecil. Pertama tulis alasanmu memilih ${prodi}, lalu baca daftar mata kuliahnya, dan terakhir kerjakan satu latihan gratis untuk mencari materi yang masih goyah. Catat hasilnya supaya kamu tahu harus mulai dari mana. ${bingung ? "Kalau kamu masih bingung menentukan prodi cadangan," : "Kalau sesudah itu masih ada materi yang terasa berat,"} ${mentor}`,
+      `Untuk minggu ini, ada tiga hal ringan yang bisa kamu lakukan. Pertama cari tahu apa saja yang dipelajari di ${prodi}, lalu kerjakan satu latihan gratis tanpa terburu-buru, dan terakhir tandai soal yang membuatmu ragu. Dari situ kamu bisa menyusun jadwal belajar sederhana. ${bingung ? "Kalau kamu ingin teman diskusi soal prodi cadangan," : "Kalau kamu ingin dibantu menyusun persiapanmu,"} ${mentor}`,
+      `Coba mulai dari dua langkah minggu ini. Pertama kerjakan satu latihan gratis dan lihat bagian mana yang paling sering membuatmu berhenti lama, lalu sisihkan sedikit waktu untuk mengulang bagian itu sambil membaca gambaran kuliah ${prodi}. Langkah kecil yang rutin akan terasa hasilnya. ${bingung ? "Kalau prodi cadangan masih sulit kamu tentukan," : "Kalau bagian itu masih sulit kamu pecahkan sendiri,"} ${mentor}`,
+    ],
+    3,
+  );
 }
 
 export function templatCatatan(data: DataCatatan): string {
-  return [paragrafApresiasi(data), paragrafPosisi(data), paragrafLangkah(data)].join("\n\n");
+  const susun = (maks: number, sebutNama: boolean) =>
+    [paragrafApresiasi(data, maks), paragrafPosisi(data), paragrafLangkah(data, sebutNama)].join("\n\n");
+  // Nama fakultas bisa sangat panjang: agar tetap di bawah 180 kata, pengulangan nama dipangkas dulu.
+  const pendek = (t: string) => t.split(/\s+/).length <= 180;
+  return [susun(2, true), susun(2, false)].find(pendek) ?? susun(1, false);
 }
 
 /** BR-30: hanya angka dan kategori anonim, tidak pernah nama/email/WA. */
@@ -130,7 +265,7 @@ export function promptCatatan(data: DataCatatan): string {
     data.prestasi && `Prestasi: tingkat ${tingkatTeks(data.prestasi.tingkat)}, ${data.prestasi.juara.replace("_", " ke ")}`,
     data.nilaiAkhir !== undefined && `Nilai Akhir (pilihan pertama): ${angkaCatatan(data.nilaiAkhir)} (${data.nilaiAkhirLabel})`,
     ...data.pilihan.map((p, i) =>
-      [`Pilihan ${i + 1}: ${namaProdi(p.jurusan)}`, p.keketatanLabel && `Keketatan: ${p.keketatanLabel}`, p.peluangLabel && `Peluang: ${p.peluangLabel}`]
+      [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Keketatan: ${p.keketatanLabel}`, p.peluangLabel && `Peluang: ${p.peluangLabel}`]
         .filter(Boolean)
         .join(". "),
     ),

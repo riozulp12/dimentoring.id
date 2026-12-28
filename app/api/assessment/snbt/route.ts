@@ -95,6 +95,7 @@ export async function POST(request: NextRequest) {
       jalur: "snbt",
       pilihan: hasil.data.pilihan.map((p) => ({
         jurusan: p.nama_jurusan,
+        ptn: p.nama_universitas,
         keketatanLabel: keketatanSnbt(p.peminat, p.daya_tampung)?.label ?? null,
       })),
     });

@@ -456,6 +456,7 @@ export async function POST(request: NextRequest) {
       nilaiAkhirLabel,
       pilihan: pilihanResults.map(({ ptnJurusan, keketatan, peluang }) => ({
         jurusan: ptnJurusan.nama_jurusan as string,
+        ptn: ptnJurusan.nama_universitas as string,
         keketatanLabel: keketatan.label,
         peluangLabel: peluang.label,
       })),

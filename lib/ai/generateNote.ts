@@ -1,7 +1,6 @@
 import "server-only";
 import { GoogleGenAI } from "@google/genai";
-import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
-import { periksaCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
+import { periksaCatatan, perbaikiCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 
 /**
  * Generate section "Note" — PRD Bagian 7.4.3 accordion #4 (direvisi), BR-30.
@@ -31,19 +30,26 @@ const SYSTEM_PROMPT = `Kamu menulis catatan untuk siswa SMA Indonesia di Dimento
 BENTUK:
 - Bahasa Indonesia santai-sopan, sapaan "kamu", hangat, tanpa jargon, tanpa salam.
 - 120 sampai 180 kata, tepat 3 paragraf pendek yang dipisah satu baris kosong. Tanpa daftar, tanpa format tebal.
-- Jangan memakai tanda pisah atau strip sebagai jeda kalimat.
+- Sebut pilihan persis seperti di data, termasuk "di {PTN}" dan tanda di dalam namanya. Sebut paling banyak dua, digabung dengan "dan", tanpa koma di antaranya.
+
+TANDA BACA (harus terbaca seperti tulisan manusia):
+- Hanya titik, koma, dan tanda tanya. Tanda seru paling banyak satu.
+- Dilarang: titik dua, titik koma, tanda pisah atau strip sebagai jeda, elipsis, garis miring, kurung untuk keterangan, tanda kutip, tanda panah, markdown, daftar berpoin atau bernomor, dan emoji. Hanya nama pilihan dari data yang boleh memuat tanda di dalamnya.
+- Ganti titik dua dengan kata seperti "yaitu" atau "misalnya", atau susun ulang kalimatnya.
+- Contoh BENAR: Minggu ini, pertama tulis alasanmu, lalu baca mata kuliahnya, dan terakhir kerjakan satu latihan gratis.
+- Contoh SALAH: Langkah minggu ini: tulis alasanmu; baca mata kuliahnya - lalu latihan...
 
 ISI:
 - Paragraf 1: apresiasi spesifik dari data (rata-rata rapor, prestasi bila ada, pilihan prodi), tanpa dilebih-lebihkan.
 - Paragraf 2: pembacaan jujur memakai Nilai Akhir dan label peluang, dibingkai sebagai hal yang bisa digarap. Peluang Kecil: semangat yang realistis plus alternatif (prodi cadangan, jalur lain). Peluang Besar: ingatkan jangan lengah. Untuk jalur SNBT hanya bahas tingkat persaingan; jangan memakai kata "peluang" atau "lolos".
 - Bila ada Peluang Kecil atau pilihan SNBT yang ketat, pakai kata "semangat" dan sebut prodi cadangan atau jalur lain.
-- Paragraf 3: 2 sampai 3 langkah konkret minggu ini (sebut "latihan gratis"), lalu SATU ajakan lembut ke kelas bersama mentor Dimentoring sebagai pilihan. Kata "kelas" hanya muncul di satu kalimat itu.
+- Paragraf 3: 2 sampai 3 langkah konkret minggu ini dalam kalimat mengalir (sebut "latihan gratis"), lalu SATU ajakan lembut ke kelas bersama mentor Dimentoring sebagai pilihan. Kata "kelas" hanya muncul di satu kalimat itu.
 
 DILARANG:
 - Angka lain selain Nilai Akhir dan rata-rata rapor yang diberikan, ditulis persis seperti diberikan.
 - Menyebut nilai per pilihan, rentang, bonus, bobot, mapel pendukung, atau rumus.
 - Kata "pasti", "dijamin", "gagal", "saingan", "terbatas", "kuota", "diskon", atau janji hasil.
-- Menakut-nakuti, membandingkan dengan orang lain, menyebut orang tua, keluarga, ekonomi, atau fisik, kelangkaan atau batas waktu, testimoni. Emoji maksimal satu.`;
+- Menakut-nakuti, membandingkan dengan orang lain, menyebut orang tua, keluarga, ekonomi, atau fisik, kelangkaan atau batas waktu, testimoni.`;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -59,8 +65,8 @@ async function callGemini(ai: GoogleGenAI, data: DataCatatan): Promise<string | 
     },
   });
 
-  // Penyaring pasca-proses: buang sisa tanda pisah/strip, lalu periksa aturan isi.
-  const text = rapikanCatatan(response.text?.trim() ?? "");
+  // Penyaring pasca-proses: perbaiki yang sepele (markdown, tanda pisah), lalu periksa aturan isi.
+  const text = perbaikiCatatan(response.text?.trim() ?? "", data);
   if (!text) return null;
   const salah = periksaCatatan(text, data);
   if (salah.length) console.warn("[generateAssessmentNote] jawaban AI ditolak, pakai templat:", salah.join("; "));
