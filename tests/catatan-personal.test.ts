@@ -83,6 +83,60 @@ describe("templat catatan", () => {
   });
 });
 
+describe("nama prodi bersih", () => {
+  const KASUS: [string, string][] = [
+    ["FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM - FISIKA", "Fisika"],
+    ["FMIPA/SAINS/FISIKA", "Fisika"],
+    ["Fakultas Matematika dan Ilmu Pengetahuan Alam Fisika", "Fisika"],
+    ["FISIKA (KAMPUS KOTA) - Kampus Kabupaten", "Fisika"],
+    ["PENDIDIKAN BAHASA DAN SASTRA DI SEKOLAH", "Pendidikan Bahasa dan Sastra di Sekolah"],
+    ["FAKULTAS TEKNIK MESIN DAN DIRGANTARA", "Teknik Mesin dan Dirgantara"],
+    ["PGSD", "PGSD"],
+  ];
+  it("di prompt dan templat hanya nama prodi, Title Case", () => {
+    for (const [mentah, bersih] of KASUS) {
+      const d = snbt("Ketat", 1, mentah);
+      assert.ok(promptCatatan(d).includes(`Pilihan 1: ${bersih}. `), promptCatatan(d));
+      const t = templatCatatan(d);
+      assert.ok(t.includes(bersih), t);
+      assert.doesNotMatch(t, /[Ff]akultas|FMIPA|FISIKA/);
+      assert.deepEqual(periksaCatatan(t, d), [], t);
+    }
+  });
+
+  it("paling banyak dua nama, tanpa pengulangan", () => {
+    const pilih = (...n: string[]): DataCatatan => ({ jalur: "snbt", pilihan: n.map((jurusan) => ({ jurusan, keketatanLabel: "Sedang" })) });
+    const pembuka = (d: DataCatatan) => templatCatatan(d).split("\n\n")[0];
+    assert.doesNotMatch(pembuka(pilih("Fisika", "Kimia", "Biologi")), /Biologi/);
+    assert.equal(pembuka(pilih("FISIKA", "FMIPA - FISIKA")).match(/Fisika/g)?.length, 1);
+  });
+});
+
+describe("variasi templat", () => {
+  const data = Array.from({ length: 30 }, (_, i) => snbp("Peluang Sedang", { rataRataRapor: 80 + i / 4, nilaiAkhir: 81 + i / 4 }));
+  const bagian = (i: number, potong: (p: string) => string) => new Set(data.map((d) => potong(templatCatatan(d).split("\n\n")[i])));
+
+  it("minimal 3 pembuka dan 3 paragraf penutup, deterministik, semua lolos aturan", () => {
+    assert.ok(bagian(0, (p) => p.split(/(?<=\.)\s/)[0]).size >= 3);
+    assert.ok(bagian(2, (p) => p).size >= 3);
+    for (const d of data) {
+      assert.equal(templatCatatan(d), templatCatatan(structuredClone(d)));
+      assert.deepEqual(periksaCatatan(templatCatatan(d), d), []);
+    }
+  });
+
+  it("variasi SNBT juga lolos aturan dan tidak menyebut angka itu", () => {
+    for (const label of ["Sangat Ketat", "Ketat", "Sedang", "Longgar", "Sangat Longgar", null]) {
+      for (const nama of ["Fisika", "Kimia", "Biologi", "Matematika", "Statistika", "Geofisika"]) {
+        const d = snbt(label, 2, nama);
+        const t = templatCatatan(d);
+        assert.deepEqual(periksaCatatan(t, d), [], t);
+        assert.doesNotMatch(t, /\bangka|peluang|lolos/i);
+      }
+    }
+  });
+});
+
 describe("pemeriksa jawaban AI", () => {
   const data = snbp("Peluang Kecil");
   const baik = templatCatatan(data);
