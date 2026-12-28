@@ -30,11 +30,13 @@ export default async function RuangSubtesPage({
   const info = await daftarSubtes(new Set([subtesId]));
   if (info !== "gagal" && info.length === 0) notFound();
 
+  const { peran } = izin;
+
   async function isiSoal() {
     // Daftar soal dihitung sebagai pembukaan: batas laju + log dulu, baru soal dibaca.
     const buka = await catatPembukaan(sesi, "soal_daftar", subtesId, subtesId, depsRuang);
     if (buka.status !== "boleh") return <Pesan>{PESAN_TOLAKAN[buka.status]}</Pesan>;
-    const data = await daftarSoal(subtesId, halaman);
+    const data = await daftarSoal(subtesId, halaman, peran);
     if (data === "gagal") return <Pesan>{PESAN_TOLAKAN.gagal}</Pesan>;
     const jumlahHalaman = Math.max(1, Math.ceil(data.total / SOAL_PER_HALAMAN));
     const tautan = (n: number, teks: string) => (
@@ -43,7 +45,7 @@ export default async function RuangSubtesPage({
       </Link>
     );
     return data.soal.length === 0 ? (
-      <Pesan>Belum ada soal terbit di halaman ini.</Pesan>
+      <Pesan>{peran !== "admin" && data.total === 0 ? "Belum ada soal untuk subtes ini." : "Belum ada soal terbit di halaman ini."}</Pesan>
     ) : (
       <>
         <ol className="flex flex-col gap-3">

@@ -11,7 +11,7 @@ import { susunSoal, type SoalMuatan } from "@/lib/latihan/muatan";
 import { getProgresSesiPerPendaftaran } from "@/lib/shared/progresSesiData";
 import { urutkanSubtes } from "@/lib/shared/studio-soal/penugasan";
 import type { BlokStimulus } from "@/lib/shared/studio-soal/tipe";
-import { SOAL_PER_HALAMAN, type DepsBerkas, type DepsPembahasan, type KelasRingkas, type Subtes } from "@/lib/ruangMentor/inti";
+import { SOAL_PER_HALAMAN, type DepsBerkas, type DepsPembahasan, type KelasRingkas, type Peran, type Subtes } from "@/lib/ruangMentor/inti";
 
 export const BUCKET_MATERI = "materi-subtes";
 
@@ -60,10 +60,15 @@ export const depsRuang: DepsBerkas & DepsPembahasan<PembahasanSoal> = {
     const { data, error } = await supabaseServer.from("ruang_mentor_log").insert(baris).select("id").single();
     return error || !data ? galat("tulis log", error) : (data.id as string);
   },
-  async subtesSoalTerbit(soalId) {
-    const { data, error } = await supabaseServer.from("soal_bank").select("subtes_id").eq("id", soalId).eq("status", "terpublikasi").maybeSingle();
+  async soalTerbit(soalId) {
+    const { data, error } = await supabaseServer
+      .from("soal_bank")
+      .select("subtes_id, tingkat_kesulitan")
+      .eq("id", soalId)
+      .eq("status", "terpublikasi")
+      .maybeSingle();
     if (error) return galat("baca soal", error);
-    return (data?.subtes_id as string | undefined) ?? null;
+    return data ? { subtesId: data.subtes_id as string, tingkat: data.tingkat_kesulitan as string } : null;
   },
   async isiPembahasan(soalId) {
     const { data, error } = await supabaseServer
@@ -127,13 +132,16 @@ export async function daftarSubtes(boleh: Set<string> | "semua"): Promise<Subtes
 }
 
 /** Daftar soal terbit TANPA kunci dan pembahasan (kolomnya tidak pernah dipilih). Panggil SESUDAH pembukaan tercatat. */
-export async function daftarSoal(subtesId: string, halaman: number): Promise<{ soal: SoalMuatan[]; total: number } | "gagal"> {
+export async function daftarSoal(subtesId: string, halaman: number, peran: Peran): Promise<{ soal: SoalMuatan[]; total: number } | "gagal"> {
   const dari = (halaman - 1) * SOAL_PER_HALAMAN;
-  const s = await supabaseServer
+  let kueri = supabaseServer
     .from("soal_bank")
     .select("id, tipe, redaksi, konten, stimulus_id", { count: "exact" })
     .eq("subtes_id", subtesId)
-    .eq("status", "terpublikasi")
+    .eq("status", "terpublikasi");
+  // Disaring di kueri supaya total dan halaman ikut; bacaan hanya diambil dari soal yang lolos.
+  if (peran !== "admin") kueri = kueri.neq("tingkat_kesulitan", "hots");
+  const s = await kueri
     .order("created_at")
     .order("id")
     .range(dari, dari + SOAL_PER_HALAMAN - 1);

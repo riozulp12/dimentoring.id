@@ -120,18 +120,22 @@ export const json = (isi: Record<string, unknown>, status = 200) =>
   Response.json({ success: status < 400, ...isi }, { status, headers: TANPA_CACHE });
 export const jsonTolak = (t: Tolakan) => json({ error: PESAN_TOLAKAN[t.status] }, KODE_TOLAKAN[t.status]);
 
+/** Mentor tidak boleh melihat soal HOTS di Ruang Mentor (daftar maupun pembahasan); admin melihat semua. */
+export const bolehLihatTingkat = (peran: string, tingkat: string) => peran === "admin" || tingkat !== "hots";
+
 export interface DepsPembahasan<T> extends DepsBuka {
   /** Hanya soal terbit; TANPA kunci dan pembahasan. */
-  subtesSoalTerbit(soalId: string): Promise<string | null | "gagal">;
+  soalTerbit(soalId: string): Promise<{ subtesId: string; tingkat: string } | null | "gagal">;
   isiPembahasan(soalId: string): Promise<T | "gagal">;
 }
 
 export async function layaniPembahasan<T>(sesi: Sesi | null, soalId: unknown, deps: DepsPembahasan<T>): Promise<Response> {
   if (!sesi || !isUuid(soalId)) return jsonTolak(DITOLAK);
-  const subtesId = await deps.subtesSoalTerbit(soalId);
-  if (subtesId === "gagal") return jsonTolak(GAGAL);
-  if (!subtesId) return jsonTolak(DITOLAK);
-  const buka = await catatPembukaan(sesi, "pembahasan", subtesId, soalId, deps);
+  const soal = await deps.soalTerbit(soalId);
+  if (soal === "gagal") return jsonTolak(GAGAL);
+  // Soal yang tidak boleh dilihat diperlakukan sama dengan soal yang tidak ada (tanpa log).
+  if (!soal || !bolehLihatTingkat(sesi.role, soal.tingkat)) return jsonTolak(DITOLAK);
+  const buka = await catatPembukaan(sesi, "pembahasan", soal.subtesId, soalId, deps);
   if (buka.status !== "boleh") return jsonTolak(buka);
   const isi = await deps.isiPembahasan(soalId);
   return isi === "gagal" ? jsonTolak(GAGAL) : json({ pembahasan: isi });
