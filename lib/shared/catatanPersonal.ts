@@ -99,25 +99,34 @@ export function perluAlternatif(data: DataCatatan): boolean {
 }
 
 /** Ditulis kode, bukan AI, supaya penjelasan selisih nilai selalu sama dan tidak membuka rumus. */
-export const KALIMAT_PENDUKUNG =
-  "Nilai akhirmu sedikit di bawah rata-rata rapor karena nilai mata pelajaran pendukung yang kamu isi lebih rendah dari rapormu, dan itu masih bisa kamu perkuat.";
+export const KALIMAT_PENDUKUNG = {
+  sedikit:
+    "Angka ini sedikit di bawah rata-rata rapormu karena nilai mata pelajaran pendukung yang kamu isi lebih rendah dari rapormu, dan itu masih bisa kamu perkuat.",
+  jauh: "Angka ini lebih rendah dari rata-rata rapormu karena nilai mata pelajaran pendukung yang kamu isi lebih rendah dari rapormu, dan bagian itu layak kamu perkuat lebih dulu.",
+};
 
-/** Nilai pendukung diisi siswa dan Nilai Akhir di bawah rata-rata rapor 0,5 poin atau lebih. */
-function perluPenjelasan(data: DataCatatan): boolean {
+/**
+ * Kalimat yang harus disisipkan, atau null. Berlaku bila nilai pendukung diisi siswa dan Nilai
+ * Akhir di bawah rata-rata rapor 0,5 poin atau lebih; mulai 3 poin memakai varian `jauh`.
+ */
+function kalimatPenjelasan(data: DataCatatan): string | null {
   const { jalur, pSumber, rataRataRapor, nilaiAkhir } = data;
-  if (jalur !== "snbp" || !pSumber || pSumber === "asumsi_sama_dengan_rapor") return false;
-  if (rataRataRapor === undefined || nilaiAkhir === undefined) return false;
-  return Math.round((rataRataRapor - nilaiAkhir) * 100) >= 50; // dibulatkan: hindari galat desimal
+  if (jalur !== "snbp" || !pSumber || pSumber === "asumsi_sama_dengan_rapor") return null;
+  if (rataRataRapor === undefined || nilaiAkhir === undefined) return null;
+  const selisih = Math.round((rataRataRapor - nilaiAkhir) * 100); // perseratus: hindari galat desimal
+  if (selisih < 50) return null;
+  return selisih < 300 ? KALIMAT_PENDUKUNG.sedikit : KALIMAT_PENDUKUNG.jauh;
 }
 
 /** Sisipkan kalimat tetap di paragraf 2, tepat sesudah kalimat yang menyebut Nilai Akhir. */
 export function sisipkanPenjelasan(teks: string, data: DataCatatan): string {
-  if (!perluPenjelasan(data) || teks.includes(KALIMAT_PENDUKUNG)) return teks;
+  const tetap = kalimatPenjelasan(data);
+  if (!tetap || teks.includes(tetap)) return teks;
   const paragraf = teks.split(/\n\s*\n/);
   const kalimat = (paragraf[1] ?? "").split(/(?<=[.!?])\s+/);
   const posisi = kalimat.findIndex((k) => k.includes(angkaCatatan(data.nilaiAkhir ?? 0)));
   if (posisi < 0) return teks; // periksaCatatan menolaknya, lalu templat dipakai
-  kalimat.splice(posisi + 1, 0, KALIMAT_PENDUKUNG);
+  kalimat.splice(posisi + 1, 0, tetap);
   paragraf[1] = kalimat.join(" ");
   return paragraf.join("\n\n");
 }
@@ -160,15 +169,15 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   const paragraf = teks.split(/\n\s*\n/).filter((p) => p.trim());
   if (paragraf.length !== 3) salah.push("bukan 3 paragraf");
   const kata = teks.split(/\s+/).filter(Boolean).length;
-  const disisipi = perluPenjelasan(data);
-  const kataSisipan = disisipi ? KALIMAT_PENDUKUNG.split(" ").length : 0;
-  if (kata - kataSisipan < 120 || kata > (disisipi ? 195 : 180)) salah.push(`jumlah kata ${kata}`);
-  if (disisipi && !(paragraf[1] ?? "").includes(KALIMAT_PENDUKUNG)) salah.push("tanpa kalimat penjelasan nilai");
+  const tetap = kalimatPenjelasan(data);
+  const kataSisipan = tetap ? tetap.split(" ").length : 0;
+  if (kata - kataSisipan < 120 || kata > (tetap ? 195 : 180)) salah.push(`jumlah kata ${kata}`);
+  if (tetap && !(paragraf[1] ?? "").includes(tetap)) salah.push("tanpa kalimat penjelasan nilai");
   if (DAFTAR.test(teks)) salah.push("memakai daftar");
 
   // Nama prodi dikeluarkan dulu supaya "Ilmu Keluarga" atau "Bisnis dan Biaya" tidak dianggap pelanggaran.
   const tanpaProdi = namaDariData(data).reduce((t, nama) => t.split(nama).join(" "), teks);
-  const tulisan = disisipi ? tanpaProdi.replace(KALIMAT_PENDUKUNG, " ") : tanpaProdi;
+  const tulisan = tetap ? tanpaProdi.replace(tetap, " ") : tanpaProdi;
   if (/mata pelajaran pendukung/i.test(tulisan)) salah.push("menjelaskan selisih nilai sendiri");
   for (const [nama, pola] of TANDA_TERLARANG) if (pola.test(tanpaProdi)) salah.push(`tanda baca terlarang ${nama}`);
   for (const pola of FRASA_TERLARANG) if (pola.test(tanpaProdi)) salah.push(`frasa terlarang ${pola.source}`);
@@ -285,7 +294,7 @@ export function templatCatatan(data: DataCatatan): string {
   const susun = (maks: number, sebutNama: boolean) =>
     sisipkanPenjelasan([paragrafApresiasi(data, maks), paragrafPosisi(data), paragrafLangkah(data, sebutNama)].join("\n\n"), data);
   // Nama fakultas bisa sangat panjang: agar tetap dalam batas kata, pengulangan nama dipangkas dulu.
-  const pendek = (t: string) => t.split(/\s+/).length <= (perluPenjelasan(data) ? 195 : 180);
+  const pendek = (t: string) => t.split(/\s+/).length <= (kalimatPenjelasan(data) ? 195 : 180);
   return [susun(2, true), susun(2, false)].find(pendek) ?? susun(1, false);
 }
 
@@ -301,7 +310,7 @@ export function promptCatatan(data: DataCatatan): string {
         .filter(Boolean)
         .join(". "),
     ),
-    perluPenjelasan(data) &&
+    kalimatPenjelasan(data) !== null &&
       "Satu kalimat tentang Nilai Akhir yang di bawah rata-rata rapor akan disisipkan oleh sistem di paragraf 2. Jangan jelaskan selisih itu sendiri. Sebut Nilai Akhir di paragraf 2 dan tulis paling banyak 165 kata.",
   ]
     .filter(Boolean)

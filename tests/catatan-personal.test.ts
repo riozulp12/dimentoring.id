@@ -202,16 +202,20 @@ describe("variasi templat", () => {
 describe("penjelasan Nilai Akhir di bawah rapor", () => {
   const kasus = (lain: Partial<DataCatatan> = {}) =>
     snbp("Peluang Sedang", { rataRataRapor: 89.12, nilaiAkhir: 88.06, pSumber: "mapel_pendukung", ...lain });
-  const jumlah = (t: string) => t.split(KALIMAT_PENDUKUNG).length - 1;
+  const { sedikit, jauh } = KALIMAT_PENDUKUNG;
+  const jumlah = (t: string) => t.split(sedikit).length + t.split(jauh).length - 2;
 
-  it("muncul tepat sekali, sesudah kalimat Nilai Akhir di paragraf 2", () => {
-    for (const lain of [{}, { pSumber: "smk" as const }, { nilaiAkhir: 88.62 }]) {
-      const d = kasus(lain);
-      const t = templatCatatan(d);
-      assert.equal(jumlah(t), 1, t);
-      const p2 = t.split("\n\n")[1];
-      assert.ok(p2.includes(`${angkaCatatan(d.nilaiAkhir!)} dan tergolong Tinggi. ${KALIMAT_PENDUKUNG}`), p2);
-      assert.deepEqual(periksaCatatan(t, d), [], t);
+  it("varian menurut selisih, tepat sekali, sesudah kalimat Nilai Akhir di paragraf 2", () => {
+    const KASUS: [number, string][] = [[88.62, sedikit], [88.52, sedikit], [86.22, sedikit], [86.12, jauh], [81.12, jauh]];
+    for (const [nilaiAkhir, kalimat] of KASUS) {
+      for (const pSumber of ["mapel_pendukung", "smk"] as const) {
+        const d = kasus({ nilaiAkhir, pSumber });
+        const t = templatCatatan(d);
+        assert.equal(jumlah(t), 1, t);
+        const p2 = t.split("\n\n")[1];
+        assert.ok(p2.includes(`${angkaCatatan(nilaiAkhir)} dan tergolong Tinggi. ${kalimat}`), p2);
+        assert.deepEqual(periksaCatatan(t, d), [], t);
+      }
     }
   });
 
@@ -220,6 +224,7 @@ describe("penjelasan Nilai Akhir di bawah rapor", () => {
       kasus({ nilaiAkhir: 90.5 }),
       kasus({ nilaiAkhir: 89.12 }),
       kasus({ nilaiAkhir: 88.82 }),
+      kasus({ nilaiAkhir: 88.63 }),
       kasus({ pSumber: "asumsi_sama_dengan_rapor" }),
       kasus({ pSumber: undefined }),
       snbt("Ketat", 1),
@@ -232,27 +237,29 @@ describe("penjelasan Nilai Akhir di bawah rapor", () => {
   });
 
   it("jawaban AI: disisipi sistem, tetap lolos tanda baca dan frasa, batas 195 kata", () => {
-    const d = kasus();
-    const ai = templatCatatan(d).replace(`${KALIMAT_PENDUKUNG} `, "");
+    for (const [nilaiAkhir, kalimat] of [[88.06, sedikit], [81.12, jauh]] as const) {
+    const d = kasus({ nilaiAkhir });
+    const ai = templatCatatan(d).replace(`${kalimat} `, "");
     const hasil = sisipkanPenjelasan(perbaikiCatatan(ai, d), d);
     assert.equal(jumlah(hasil), 1);
     assert.equal(sisipkanPenjelasan(hasil, d), hasil);
     assert.deepEqual(periksaCatatan(hasil, d), [], hasil);
-    assert.doesNotMatch(KALIMAT_PENDUKUNG, /[:;…/()"—–]|\d|rumus|bobot|komponen|pasti|dijamin|kelas/i);
+    assert.doesNotMatch(kalimat, /[:;…/()"—–]|\d|rumus|bobot|komponen|pasti|dijamin|kelas/i);
     assert.match(promptCatatan(d), /disisipkan oleh sistem/);
 
     const isi = (n: number) => `${hasil}${" lagi".repeat(n - hasil.split(/\s+/).length)}`;
     assert.deepEqual(periksaCatatan(isi(195), d), []);
     assert.match(periksaCatatan(isi(196), d).join(), /jumlah kata 196/);
+    }
   });
 
   it("jawaban AI yang menjelaskan sendiri ditolak", () => {
     const d = kasus();
     const baik = templatCatatan(d);
-    for (const f of ["Itu karena rumus penilaian.", "Bobotnya berbeda.", "Ada komponen lain.", "Nilai mata pelajaran pendukung kamu rendah.", KALIMAT_PENDUKUNG]) {
+    for (const f of ["Itu karena rumus penilaian.", "Bobotnya berbeda.", "Ada komponen lain.", "Nilai mata pelajaran pendukung kamu rendah.", sedikit, jauh]) {
       assert.notDeepEqual(periksaCatatan(`${baik} ${f}`, d), [], f);
     }
-    const tanpaAngka = sisipkanPenjelasan(baik.replace(`${KALIMAT_PENDUKUNG} `, "").replace("88,06", "itu"), d);
+    const tanpaAngka = sisipkanPenjelasan(baik.replace(`${sedikit} `, "").replace("88,06", "itu"), d);
     assert.notDeepEqual(periksaCatatan(tanpaAngka, d), []);
   });
 });
