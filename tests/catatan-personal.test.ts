@@ -356,7 +356,7 @@ describe("cakupan pilihan", () => {
     const d = snbtCampur(["FISIKA", "Ketat"], ["KIMIA", "Ketat"], ["BIOLOGI", "Ketat"]);
     const t = lolosAturan(d).join(" ");
     assert.match(t, /tiga pilihan, salah satunya Fisika di Undip/);
-    assert.match(t, /tiga pilihanmu sama sama tergolong ketat/);
+    assert.match(t, /tiga pilihanmu sama-sama tergolong ketat/);
     assert.doesNotMatch(t + promptCatatan(d), /Kimia|Biologi/);
   });
 });

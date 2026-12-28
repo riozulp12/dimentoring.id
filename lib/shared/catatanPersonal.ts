@@ -303,7 +303,7 @@ function posisiSnbt(data: DataCatatan): string {
     return `Dilihat dari peminat dan daya tampung, pilihanmu tergolong ${distribusi[0].tingkat}. ${maknaLabel(distribusi[0].tingkat)}`;
   }
   if (distribusi.length === 1 && !tanpaData) {
-    return `Dilihat dari peminat dan daya tampung, ${bilangan(jumlah)} pilihanmu sama sama tergolong ${label}. ${maknaLabel(distribusi[0].tingkat)}`;
+    return `Dilihat dari peminat dan daya tampung, ${bilangan(jumlah)} pilihanmu sama-sama tergolong ${label}. ${maknaLabel(distribusi[0].tingkat)}`;
   }
   const butir = distribusi.map((d, i) => `${bilangan(d.jumlah)}${i === 0 ? " pilihan" : ""} ${d.tingkat.toLowerCase()}`);
   if (tanpaData) butir.push(`${bilangan(tanpaData)} belum ada datanya`);
