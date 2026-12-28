@@ -112,6 +112,13 @@ export function trackPageView(pathname: string): void {
   window.fbq("track", "PageView");
 }
 
+/** Peristiwa klik kustom, hanya nama peristiwa (tanpa parameter). */
+export function trackKlik(nama: string): void {
+  if (typeof window === "undefined" || !window.fbq) return;
+  if (!isPathTrackable(window.location.pathname)) return;
+  window.fbq("trackCustom", nama);
+}
+
 /** Lead dari klik daftar/klaim di halaman detail Beasiswa & Event. Hanya kategori umum. */
 export function trackLead(params?: { kategori?: string }): void {
   if (typeof window === "undefined" || !window.fbq) return;
