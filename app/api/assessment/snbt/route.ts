@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
         jurusan: p.nama_jurusan,
         ptn: p.nama_universitas,
         keketatanLabel: keketatanSnbt(p.peminat, p.daya_tampung)?.label ?? null,
+        keketatanSkor: keketatanSnbt(p.peminat, p.daya_tampung)?.score ?? null,
       })),
     });
     const { error } = await supabaseServer.from("assessments").update({ note_ai: noteAi }).eq("id", id);

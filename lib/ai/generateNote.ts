@@ -1,6 +1,16 @@
 import "server-only";
 import { GoogleGenAI } from "@google/genai";
-import { periksaCatatan, perbaikiCatatan, promptCatatan, sisipkanPenjelasan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
+import { ringkasGalatAi } from "@/lib/ai/logGalatAi";
+import {
+  hanyaTerlaluPendek,
+  hitungKata,
+  periksaCatatan,
+  perbaikiCatatan,
+  promptCatatan,
+  sisipkanNilai,
+  templatCatatan,
+  type DataCatatan,
+} from "@/lib/shared/catatanPersonal";
 
 /**
  * Generate section "Note" — PRD Bagian 7.4.3 accordion #4 (direvisi), BR-30.
@@ -13,15 +23,19 @@ import { periksaCatatan, perbaikiCatatan, promptCatatan, sisipkanPenjelasan, tem
  * BR-30 (WAJIB, bukan opsional): prompt yang dikirim ke Gemini hanya berisi
  * data numerik/kategorikal anonim, TIDAK PERNAH nama/email/no. WA siswa.
  *
- * Worst-case ~25 detik (12s timeout + ~1s jeda + 12s timeout retry) kalau
- * kedua percobaan sama-sama timeout — caller (app/api/assessment/snbp)
- * WAJIB pastikan UI submit tetap ada loading indicator yang jelas selama
- * itu, jangan sampai terasa nge-hang.
+ * Terburuk 25 detik (BATAS_TOTAL_MS) untuk semua percobaan, karena tiap panggilan dipotong
+ * sesuai sisa waktu. Caller WAJIB pastikan UI submit tetap punya indikator loading selama itu.
  */
 
 const MODEL = "gemini-3.5-flash-lite";
 const GENERATE_TIMEOUT_MS = 12000;
 const RETRY_DELAY_MS = 900;
+const BATAS_TOTAL_MS = 25000;
+/** Di bawah sisa ini percobaan tambahan tidak dimulai. */
+const SISA_MINIMUM_MS = 5000;
+
+const TAMBAHAN_PENDEK =
+  "Jawaban sebelumnya terlalu pendek. Tulis ulang tiga paragraf dengan panjang 140 sampai 170 kata, tetap mengikuti semua aturan.";
 
 // Aturan isi ditegakkan dua kali: lewat prompt ini, lalu periksaCatatan. Jawaban AI yang melanggar
 // dibuang dan diganti templat (lib/shared/catatanPersonal.ts) yang dijamin memenuhi aturan.
@@ -29,8 +43,10 @@ const SYSTEM_PROMPT = `Kamu menulis catatan untuk siswa SMA Indonesia di Dimento
 
 BENTUK:
 - Bahasa Indonesia santai-sopan, sapaan "kamu", hangat, tanpa jargon, tanpa salam.
-- 120 sampai 180 kata, tepat 3 paragraf pendek yang dipisah satu baris kosong. Tanpa daftar, tanpa format tebal.
-- Sebut pilihan persis seperti di data, termasuk "di {PTN}" dan tanda di dalam namanya. Sebut paling banyak dua, digabung dengan "dan", tanpa koma di antaranya.
+- Target 140 sampai 170 kata. Jawaban di bawah 120 kata akan dibuang.
+- Tepat 3 paragraf yang dipisah satu baris kosong. Paragraf 1 sekitar 3 kalimat, paragraf 2 sekitar 4 kalimat, paragraf 3 sekitar 4 kalimat. Tanpa daftar, tanpa format tebal.
+- Jangan membuka dengan "Halo" atau "Hai", jangan memakai seruan "yuk".
+- Sebut pilihan persis seperti di data, termasuk "di {PTN}" dan tanda di dalam namanya. Sebut paling banyak dua, digabung dengan "dan", tanpa koma di antaranya. Jangan menyebut nama pilihan yang tidak ada di data.
 
 TANDA BACA (harus terbaca seperti tulisan manusia):
 - Hanya titik, koma, dan tanda tanya. Tanda seru paling banyak satu.
@@ -39,16 +55,23 @@ TANDA BACA (harus terbaca seperti tulisan manusia):
 - Contoh BENAR: Minggu ini, pertama tulis alasanmu, lalu baca mata kuliahnya, dan terakhir kerjakan satu latihan gratis.
 - Contoh SALAH: Langkah minggu ini: tulis alasanmu; baca mata kuliahnya - lalu latihan...
 
-ISI:
-- Paragraf 1: apresiasi spesifik dari data (rata-rata rapor, prestasi bila ada, pilihan prodi), tanpa dilebih-lebihkan.
-- Paragraf 2: pembacaan jujur memakai Nilai Akhir dan label peluang, dibingkai sebagai hal yang bisa digarap. Peluang Kecil: semangat yang realistis plus alternatif (prodi cadangan, jalur lain). Peluang Besar: ingatkan jangan lengah. Untuk jalur SNBT hanya bahas tingkat persaingan; jangan memakai kata "peluang" atau "lolos".
+ISI JALUR SNBP:
+- Paragraf 1: apresiasi spesifik dari rata-rata rapor dan prestasi bila ada, tanpa dilebih-lebihkan, lalu sebut SEMUA pilihan (satu atau dua) dengan nama dan PTN.
+- Paragraf 2: sistem yang menulis kalimat Nilai Akhir di awal paragraf ini, jadi jangan tulis angka Nilai Akhir dan jangan menyebut Nilai Akhir. Tulis sisanya, yaitu label peluang SETIAP pilihan, apa adanya, memakai kata "peluang". Bila labelnya berbeda, jangan disimpulkan jadi satu. Peluang Kecil: semangat yang realistis plus alternatif (prodi cadangan, jalur lain). Peluang Besar: ingatkan jangan lengah.
+
+ISI JALUR SNBT (jangan memakai kata "peluang" atau "lolos", tanpa angka apa pun, jumlah ditulis dengan kata):
+- Paragraf 1: apresiasi, jumlah pilihan, dan nama paling ketat serta paling longgar dari data.
+- Paragraf 2: rangkum semua label sesuai hitungan, misalnya "dua pilihan sangat ketat, satu ketat, dan satu sedang". Jangan menyebut semuanya ketat bila tidak begitu. Bila ada yang lebih longgar, tunjuk sebagai pegangan dan sarankan prodi cadangan.
+
+KEDUA JALUR:
 - Bila ada Peluang Kecil atau pilihan SNBT yang ketat, pakai kata "semangat" dan sebut prodi cadangan atau jalur lain.
-- Paragraf 3: 2 sampai 3 langkah konkret minggu ini dalam kalimat mengalir (sebut "latihan gratis"), lalu SATU ajakan lembut ke kelas bersama mentor Dimentoring sebagai pilihan. Kata "kelas" hanya muncul di satu kalimat itu.
+- Paragraf 3: 2 sampai 3 langkah konkret minggu ini dalam kalimat mengalir (sebut "latihan gratis"), lalu SATU ajakan lembut ke kelas bersama mentor Dimentoring dengan kata "bisa jadi pilihan" atau setara, bukan ajakan langsung. Kata "kelas" hanya muncul di satu kalimat itu.
 
 DILARANG:
-- Angka lain selain Nilai Akhir dan rata-rata rapor yang diberikan, ditulis persis seperti diberikan.
+- Angka lain selain rata-rata rapor yang diberikan, ditulis persis seperti diberikan.
 - Menyebut nilai per pilihan, rentang, bonus, bobot, komponen nilai, mapel pendukung, atau rumus.
-- Menjelaskan sendiri mengapa Nilai Akhir berbeda dari rata-rata rapor. Bila perlu, sistem yang menyisipkan penjelasannya.
+- Menulis angka Nilai Akhir atau menjelaskan sendiri selisihnya dengan rata-rata rapor. Sistem yang menyisipkan keduanya.
+- Klaim yang tidak bisa dibuktikan, misalnya "materi yang sering keluar" atau "terbukti".
 - Kata "pasti", "dijamin", "gagal", "saingan", "terbatas", "kuota", "diskon", atau janji hasil.
 - Menakut-nakuti, membandingkan dengan orang lain, menyebut orang tua, keluarga, ekonomi, atau fisik, kelangkaan atau batas waktu, testimoni.`;
 
@@ -56,51 +79,73 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function callGemini(ai: GoogleGenAI, data: DataCatatan): Promise<string | null> {
-  const response = await ai.models.generateContent({
-    model: MODEL,
-    contents: promptCatatan(data),
-    config: {
-      systemInstruction: SYSTEM_PROMPT,
-      abortSignal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
-    },
-  });
-
-  // Penyaring pasca-proses: perbaiki yang sepele (markdown, tanda pisah), lalu periksa aturan isi.
-  const text = sisipkanPenjelasan(perbaikiCatatan(response.text?.trim() ?? "", data), data);
-  if (!text) return null;
-  const salah = periksaCatatan(text, data);
-  if (salah.length) console.warn("[generateAssessmentNote] jawaban AI ditolak, pakai templat:", salah.join("; "));
-  return salah.length ? null : text;
+export interface OpsiCatatan {
+  /** Pengganti panggilan Gemini (tes). */
+  panggil?: (isi: string, batasMs: number) => Promise<string>;
+  sekarang?: () => number;
+  jeda?: (ms: number) => Promise<void>;
 }
 
-export async function generateAssessmentNote(data: DataCatatan): Promise<string> {
+function pemanggilGemini(apiKey: string): NonNullable<OpsiCatatan["panggil"]> {
+  const ai = new GoogleGenAI({ apiKey });
+  return async (isi, batasMs) => {
+    const response = await ai.models.generateContent({
+      model: MODEL,
+      contents: isi,
+      config: { systemInstruction: SYSTEM_PROMPT, abortSignal: AbortSignal.timeout(batasMs) },
+    });
+    return response.text?.trim() ?? "";
+  };
+}
+
+export async function generateAssessmentNote(data: DataCatatan, opsi: OpsiCatatan = {}): Promise<string> {
+  const { sekarang = Date.now, jeda = sleep } = opsi;
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  let percobaan = 0;
+
+  // Satu baris per catatan, tanpa isi catatan dan tanpa data siswa.
+  const selesai = (hasil: "ai" | "templat", teks: string, alasan?: string) => {
+    console.info(
+      `[generateAssessmentNote] hasil=${hasil} jalur=${data.jalur} pilihan=${data.pilihan.length} kata=${hitungKata(teks)} percobaan=${percobaan}${alasan ? ` alasan=${alasan}` : ""}`,
+    );
+    return teks;
+  };
+  const templat = (alasan: string) => selesai("templat", templatCatatan(data), alasan);
+
+  const panggil = opsi.panggil ?? (apiKey ? pemanggilGemini(apiKey) : null);
+  if (!panggil) {
     console.error("[generateAssessmentNote] GEMINI_API_KEY belum diset di .env.local.");
-    return templatCatatan(data);
+    return templat("tanpa kunci");
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const tenggat = sekarang() + BATAS_TOTAL_MS;
+  let tambahan = "";
+  let galatDiulang = false;
+  let pendekDiulang = false;
+  let alasan = "waktu habis";
 
-  // Ditemukan lewat testing (Agustus 2026): kegagalan didominasi AbortError
-  // (timeout kena batas sebelum Gemini sempat jawab) dan ApiError 503
-  // UNAVAILABLE (model lagi overload di sisi Google) — bukan rate limit/quota.
-  // SATU retry setelah jeda singkat cukup buat model yang overload sempat
-  // pulih, tanpa bikin percobaan berkali-kali yang justru menambah beban.
-  try {
-    const text = await callGemini(ai, data);
-    if (text) return text;
-  } catch (error) {
-    console.error("[generateAssessmentNote] Percobaan pertama gagal, retry sekali setelah jeda:", error);
-    await sleep(RETRY_DELAY_MS);
+  while (percobaan === 0 || tenggat - sekarang() >= SISA_MINIMUM_MS) {
+    percobaan++;
     try {
-      const text = await callGemini(ai, data);
-      if (text) return text;
-    } catch (retryError) {
-      console.error("[generateAssessmentNote] Percobaan retry juga gagal:", retryError);
+      const jawaban = await panggil(promptCatatan(data) + tambahan, Math.min(GENERATE_TIMEOUT_MS, tenggat - sekarang()));
+      // Penyaring pasca-proses: perbaiki yang sepele (markdown, tanda pisah), lalu periksa aturan isi.
+      const teks = sisipkanNilai(perbaikiCatatan(jawaban, data), data);
+      const salah = teks ? periksaCatatan(teks, data) : ["jawaban kosong"];
+      if (!salah.length) return selesai("ai", teks);
+      alasan = salah.join("; ");
+      console.warn(`[generateAssessmentNote] jawaban AI ditolak percobaan=${percobaan} alasan=${alasan}`);
+      if (pendekDiulang || !hanyaTerlaluPendek(salah)) break;
+      pendekDiulang = true;
+      tambahan = `\n\n${TAMBAHAN_PENDEK}`;
+    } catch (error) {
+      // Kegagalan didominasi AbortError (timeout) dan ApiError 503: satu kali ulang setelah jeda.
+      alasan = "galat AI";
+      console.error(`[generateAssessmentNote] panggilan AI gagal percobaan=${percobaan} ${ringkasGalatAi(error, apiKey)}`);
+      if (galatDiulang) break;
+      galatDiulang = true;
+      await jeda(RETRY_DELAY_MS);
     }
   }
 
-  return templatCatatan(data);
+  return templat(alasan);
 }
