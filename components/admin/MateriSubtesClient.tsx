@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Button from "@/components/ui/Button";
 import type { Subtes } from "@/lib/ruangMentor/inti";
 
 export interface MateriAdmin {
@@ -31,6 +32,8 @@ export default function MateriSubtesClient({ subtes, materi }: { subtes: Subtes[
   const [subtesId, setSubtesId] = useState(subtes[0]?.id ?? "");
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<string | null>(null);
+  const [adaBerkas, setAdaBerkas] = useState(false);
+  const [mengunggah, setMengunggah] = useState(false);
 
   async function jalankan(kerja: () => Promise<string | null>) {
     setSibuk(true);
@@ -47,6 +50,7 @@ export default function MateriSubtesClient({ subtes, materi }: { subtes: Subtes[
     const isi = new FormData(form);
     const berkas = isi.get("berkas");
     if (!(berkas instanceof File) || !berkas.size) return setPesan("Pilih berkas PDF.");
+    setMengunggah(true);
     void jalankan(async () => {
       const siap = await kirim("POST", { aksi: "siapkan", subtesId, namaBerkas: berkas.name, ukuran: berkas.size });
       if (!siap.success) return siap.error;
@@ -66,8 +70,9 @@ export default function MateriSubtesClient({ subtes, materi }: { subtes: Subtes[
       });
       if (!simpan.success) return simpan.error;
       form.reset();
+      setAdaBerkas(false);
       return null;
-    });
+    }).finally(() => setMengunggah(false));
   }
 
   const ubah = (id: string, perubahan: Record<string, unknown>) =>
@@ -90,13 +95,34 @@ export default function MateriSubtesClient({ subtes, materi }: { subtes: Subtes[
 
       <form onSubmit={unggah} className="flex flex-col gap-3 rounded-[16px] border border-line bg-white p-4">
         <p className="text-sm font-semibold">Unggah materi (PDF, maks. 10 MB). Tersimpan sebagai draf.</p>
-        <input type="file" name="berkas" accept="application/pdf,.pdf" required className="text-sm" />
-        <input name="judul" maxLength={150} placeholder="Judul (kosong = nama berkas)" className={ISIAN} />
-        <input name="deskripsi" maxLength={1000} placeholder="Deskripsi (opsional)" className={ISIAN} />
-        <input name="urutan" type="number" min={0} defaultValue={0} aria-label="Urutan" className={ISIAN} />
-        <button type="submit" disabled={sibuk || !subtesId} className={`${TOMBOL} self-start`}>
-          {sibuk ? "Memproses..." : "Unggah"}
-        </button>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Berkas
+          <input
+            type="file"
+            name="berkas"
+            accept="application/pdf,.pdf"
+            required
+            onChange={(e) => setAdaBerkas(Boolean(e.target.files?.length))}
+            className="text-sm font-normal"
+          />
+          <span className="font-normal text-muted">Hanya berkas PDF, maksimal 10 MB.</span>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Judul
+          <input name="judul" maxLength={150} placeholder="Judul (kosong = nama berkas)" className={`${ISIAN} font-normal`} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Deskripsi
+          <input name="deskripsi" maxLength={1000} placeholder="Deskripsi (opsional)" className={`${ISIAN} font-normal`} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Urutan tampil
+          <input name="urutan" type="number" min={0} defaultValue={0} className={`${ISIAN} font-normal`} />
+          <span className="font-normal text-muted">Angka lebih kecil tampil lebih dulu di daftar materi yang dilihat mentor.</span>
+        </label>
+        <Button type="submit" variant="primary" size="md" className="self-start" disabled={!adaBerkas || sibuk || !subtesId}>
+          {mengunggah ? "Mengunggah..." : "Unggah"}
+        </Button>
       </form>
 
       {pesan ? <p className="text-sm text-danger">{pesan}</p> : null}
