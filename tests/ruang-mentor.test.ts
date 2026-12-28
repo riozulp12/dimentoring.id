@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
   BATAS_LAJU,
@@ -175,4 +176,25 @@ test("migrasi: idempoten di atas skema proyek, DRYRUN lulus, RLS aktif", { skip:
   const rls = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM pg_class WHERE relname IN ('materi_subtes','ruang_mentor_log') AND relrowsecurity");
   assert.equal(rls.rows[0].n, 2);
   await db.close();
+});
+
+test("form unggah Admin: label di atas kolom, teks bantu, tombol nonaktif sebelum ada berkas", () => {
+    const kode = `
+      const React = await import("react");
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const R = await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
+      const mod = await import("@/components/admin/MateriSubtesClient");
+      const K = typeof mod.default === "function" ? mod.default : mod.default.default;
+      const Ctx = R.AppRouterContext ?? R.default.AppRouterContext;
+      process.stdout.write(renderToStaticMarkup(React.createElement(Ctx.Provider, { value: {} },
+        React.createElement(K, { subtes: [{ id: "s1", nama: "Subtes", kategori: "tps" }], materi: [] }))));
+    `;
+    const html = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", kode], {
+      encoding: "utf8",
+      env: { ...process.env, NODE_OPTIONS: "" },
+    });
+    for (const label of ["Berkas", "Judul", "Deskripsi", "Urutan tampil"]) assert.match(html, new RegExp(`<label[^>]*>${label}<input`));
+    assert.match(html, /Hanya berkas PDF, maksimal 10 MB\./);
+    assert.match(html, /Judul \(kosong = nama berkas\)/);
+    assert.match(html, /<button type="submit" class="[^"]*bg-\[#081EEA\][^"]*" disabled="">Unggah<\/button>/);
 });
