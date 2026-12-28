@@ -5,12 +5,15 @@
  */
 
 import type { SumberNilaiPendukung } from "@/lib/assessment/calculatePeluang";
+import { URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
 import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
 
 export interface PilihanCatatan {
   jurusan: string;
   ptn: string;
   keketatanLabel: string | null;
+  /** Skor keketatan (kecil = lebih ketat); hanya untuk memilih di antara label yang sama. */
+  keketatanSkor?: number | null;
   peluangLabel?: string;
 }
 
@@ -91,11 +94,11 @@ const namaDariData = (data: DataCatatan) =>
 
 const tingkatTeks = (t: string) => (t === "kabupaten_kota" ? "kabupaten atau kota" : t);
 
-/** Butuh nada semangat dan alternatif: ada Peluang Kecil (SNBP) atau pilihan pertama ketat (SNBT). */
+/** Butuh nada semangat dan alternatif: ada Peluang Kecil (SNBP) atau pilihan ketat (SNBT). */
 export function perluAlternatif(data: DataCatatan): boolean {
   return data.jalur === "snbp"
     ? data.pilihan.some((p) => p.peluangLabel === "Peluang Kecil")
-    : (data.pilihan[0]?.keketatanLabel?.endsWith("Ketat") ?? false);
+    : data.pilihan.some((p) => p.keketatanLabel?.endsWith("Ketat"));
 }
 
 /** Ditulis kode, bukan AI, supaya penjelasan selisih nilai selalu sama dan tidak membuka rumus. */
@@ -135,7 +138,7 @@ export const FRASA_TERLARANG: RegExp[] = [
   /\bpasti\b/i, /dijamin|jaminan/i, /aman banget/i, /\bgagal\b/i, /\bsaingan|pesaing/i,
   /(tidak|nggak|gak) ikut/i, /buruan|segera daftar|terlambat|terbatas|hari terakhir|sisa (kursi|tempat)/i,
   /kuota|diskon|promo|testimoni|alumni|terbukti|ribuan/i, /orang ?tua|keluarga|miskin|biaya|mahal/i,
-  /siswa lain|orang lain|teman(-teman)?mu/i, /rentang|bonus|rumus|bobot|komponen|mapel pendukung/i,
+  /siswa lain|orang lain|teman(-teman)?mu/i, /\b(halo|hai|yuk)\b/i, /sering (keluar|muncul)/i, /rentang|bonus|rumus|bobot|komponen|mapel pendukung/i,
 ];
 const TERLARANG_SNBT = /peluang|lolos|passing\s*grade|skor\s+(aman|minimum)/i;
 
@@ -163,15 +166,23 @@ export function perbaikiCatatan(teks: string, data: DataCatatan): string {
   return rapikanCatatan(tanpaMarkdown, namaDariData(data));
 }
 
+export const BATAS_BAWAH_KATA = 105;
+export const hitungKata = (teks: string) => teks.split(/\s+/).filter(Boolean).length;
+const ALASAN_PENDEK = "terlalu pendek";
+
+/** Satu-satunya pelanggaran adalah jumlah kata di bawah batas: layak dicoba ulang. */
+export const hanyaTerlaluPendek = (salah: string[]) => salah.length === 1 && salah[0].startsWith(ALASAN_PENDEK);
+
 /** Daftar pelanggaran aturan isi; kosong = layak disimpan. */
 export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   const salah: string[] = [];
   const paragraf = teks.split(/\n\s*\n/).filter((p) => p.trim());
   if (paragraf.length !== 3) salah.push("bukan 3 paragraf");
-  const kata = teks.split(/\s+/).filter(Boolean).length;
+  const kata = hitungKata(teks);
   const tetap = kalimatPenjelasan(data);
   const kataSisipan = tetap ? tetap.split(" ").length : 0;
-  if (kata - kataSisipan < 120 || kata > (tetap ? 195 : 180)) salah.push(`jumlah kata ${kata}`);
+  if (kata - kataSisipan < BATAS_BAWAH_KATA) salah.push(`${ALASAN_PENDEK}, jumlah kata ${kata}`);
+  if (kata > (tetap ? 195 : 180)) salah.push(`jumlah kata ${kata}`);
   if (tetap && !(paragraf[1] ?? "").includes(tetap)) salah.push("tanpa kalimat penjelasan nilai");
   if (DAFTAR.test(teks)) salah.push("memakai daftar");
 
@@ -185,7 +196,7 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
 
   const boleh = [data.nilaiAkhir, data.rataRataRapor].flatMap((n) => (n === undefined ? [] : [angkaCatatan(n)]));
   for (const angka of tanpaProdi.match(/\d+(?:[.,]\d+)*/g) ?? []) {
-    if (!boleh.includes(angka)) salah.push(`angka ${angka}`);
+    if (!boleh.includes(angka)) salah.push("angka tidak diizinkan"); // angkanya tidak ikut ke log
   }
   if (data.nilaiAkhir !== undefined && !teks.includes(angkaCatatan(data.nilaiAkhir))) salah.push("tanpa Nilai Akhir");
 
@@ -208,24 +219,55 @@ function pilihVariasi<T>(data: DataCatatan, variasi: T[], geser: number): T {
   return variasi[Math.floor(h / geser) % variasi.length];
 }
 
-/** Pilihan berbeda (paling banyak `maks`), digabung dengan "dan". */
-function sebutProdi(data: DataCatatan, maks: number): string {
-  return [...new Set(data.pilihan.map((p) => namaPilihan(p.jurusan, p.ptn)))].slice(0, maks).join(" dan ");
+const KATA_BILANGAN = ["nol", "satu", "dua", "tiga", "empat"];
+const bilangan = (n: number) => KATA_BILANGAN[n] ?? "beberapa";
+
+/** Pilihan berbeda (paling banyak dua), digabung dengan "dan". Untuk SNBP. */
+function sebutProdi(data: DataCatatan): string {
+  return [...new Set(data.pilihan.map((p) => namaPilihan(p.jurusan, p.ptn)))].slice(0, 2).join(" dan ");
 }
 
-function paragrafApresiasi(data: DataCatatan, maks: number): string {
-  const prodi = sebutProdi(data, maks);
+const peringkat = (label: string | null) => (URUTAN_TINGKAT as readonly string[]).indexOf(label ?? "");
+
+/** Gambaran semua pilihan SNBT: paling ketat dan paling longgar dipilih dari data keketatan, bukan urutan. */
+function ringkasSnbt(data: DataCatatan) {
+  const berlabel = data.pilihan
+    .filter((p) => peringkat(p.keketatanLabel) >= 0)
+    .sort((a, b) => peringkat(a.keketatanLabel) - peringkat(b.keketatanLabel) || (a.keketatanSkor ?? 0) - (b.keketatanSkor ?? 0));
+  const ketat = berlabel[0] ?? data.pilihan[0];
+  const akhir = berlabel.at(-1);
+  const longgar = akhir && akhir.keketatanLabel !== ketat.keketatanLabel ? akhir : null;
+  const distribusi = URUTAN_TINGKAT.map((tingkat) => ({
+    tingkat,
+    jumlah: data.pilihan.filter((p) => p.keketatanLabel === tingkat).length,
+  })).filter((d) => d.jumlah > 0);
+  return { jumlah: data.pilihan.length, ketat, longgar, distribusi, tanpaData: data.pilihan.length - berlabel.length };
+}
+
+const gabungKalimat = (butir: string[]) =>
+  butir.length < 3 ? butir.join(" dan ") : `${butir.slice(0, -1).join(", ")}, dan ${butir.at(-1)}`;
+
+function paragrafApresiasi(data: DataCatatan): string {
   if (data.jalur === "snbt") {
-    return pilihVariasi(
+    const { jumlah, ketat, longgar } = ringkasSnbt(data);
+    const nama = namaPilihan(ketat.jurusan, ketat.ptn);
+    const pilihan = longgar
+      ? `Kamu menuliskan ${bilangan(jumlah)} pilihan, dengan ${nama} sebagai yang paling ketat dan ${namaPilihan(longgar.jurusan, longgar.ptn)} sebagai yang paling longgar.`
+      : jumlah === 1
+        ? `Kamu menuliskan satu pilihan, yaitu ${nama}.`
+        : `Kamu menuliskan ${bilangan(jumlah)} pilihan, salah satunya ${nama}.`;
+    const [awal, akhir] = pilihVariasi(
       data,
       [
-        `Kamu sudah mengambil langkah yang penting, yaitu melihat seberapa ramai prodi incaranmu sebelum benar-benar mendaftar. Banyak keputusan jadi lebih tenang kalau dimulai dari gambaran yang jujur seperti ini. Pilihanmu di ${prodi} memberi arah yang jelas untuk persiapanmu, jadi belajarmu bisa lebih terarah mulai sekarang.`,
-        `Bagus sekali kamu mau mengecek tingkat persaingan lebih dulu, bukan sekadar menebak. Kebiasaan mencari tahu seperti ini akan banyak membantumu saat menyusun pilihan nanti. Dengan memilih ${prodi}, kamu sudah punya tujuan yang jelas, dan persiapanmu bisa disusun dari sana sedikit demi sedikit.`,
-        `Kamu sudah mulai memikirkan pilihanmu dengan serius, dan itu awal yang baik. Melihat gambaran persaingan sejak sekarang memberimu ruang untuk bersiap dengan lebih tenang. Ketertarikanmu pada ${prodi} bisa jadi pegangan saat menentukan materi mana yang perlu kamu dahulukan dalam belajar.`,
+        ["Kamu sudah mengambil langkah yang penting, yaitu melihat seberapa ramai prodi incaranmu sebelum benar-benar mendaftar.", "Gambaran yang jujur seperti ini membuat persiapanmu bisa lebih terarah mulai sekarang."],
+        ["Bagus sekali kamu mau mengecek tingkat persaingan lebih dulu, bukan sekadar menebak.", "Dengan bekal itu, persiapanmu bisa disusun sedikit demi sedikit dari sekarang."],
+        ["Kamu sudah mulai memikirkan pilihanmu dengan serius, dan itu awal yang baik.", "Dari sini kamu bisa menentukan materi mana yang perlu didahulukan dalam belajar."],
       ],
       1,
     );
+    return `${awal} ${pilihan} ${akhir}`;
   }
+  const prodi = sebutProdi(data);
   const rapor = data.rataRataRapor === undefined ? "" : ` Rata-rata rapor ${angkaCatatan(data.rataRataRapor)} adalah bekal nyata yang sudah kamu kumpulkan dari semester ke semester.`;
   const prestasi = !data.prestasi
     ? ""
@@ -251,32 +293,50 @@ function maknaLabel(label: string | null | undefined): string {
   return "Label itu menandakan persaingannya ada di tengah, jadi persiapan yang rapi bisa sangat membantu.";
 }
 
+function posisiSnbt(data: DataCatatan): string {
+  const { jumlah, ketat, longgar, distribusi, tanpaData } = ringkasSnbt(data);
+  if (!distribusi.length) {
+    return `Data persaingan untuk pilihanmu belum tersedia, jadi belum bisa dibandingkan. ${maknaLabel(null)}`;
+  }
+  const label = distribusi[0].tingkat.toLowerCase();
+  if (jumlah === 1) {
+    return `Dilihat dari peminat dan daya tampung, pilihanmu tergolong ${distribusi[0].tingkat}. ${maknaLabel(distribusi[0].tingkat)}`;
+  }
+  if (distribusi.length === 1 && !tanpaData) {
+    return `Dilihat dari peminat dan daya tampung, ${bilangan(jumlah)} pilihanmu sama sama tergolong ${label}. ${maknaLabel(distribusi[0].tingkat)}`;
+  }
+  const butir = distribusi.map((d, i) => `${bilangan(d.jumlah)}${i === 0 ? " pilihan" : ""} ${d.tingkat.toLowerCase()}`);
+  if (tanpaData) butir.push(`${bilangan(tanpaData)} belum ada datanya`);
+  const pegangan = longgar
+    ? `Pilihan yang paling longgar tadi bisa kamu jadikan pegangan${perluAlternatif(data) ? "" : ", sambil tetap menyiapkan prodi cadangan"}.`
+    : maknaLabel(ketat.keketatanLabel);
+  return `Dilihat dari peminat dan daya tampung, ada ${gabungKalimat(butir)}. ${pegangan}`;
+}
+
 function paragrafPosisi(data: DataCatatan): string {
   const [utama, kedua] = data.pilihan;
   const alternatif =
     "Tetap semangat, karena ini bukan vonis. Yang bisa kamu garap sekarang adalah menyiapkan prodi cadangan yang persaingannya lebih longgar dan mengenali jalur lain yang terbuka untukmu.";
   if (data.jalur === "snbt") {
-    const posisi = utama?.keketatanLabel
-      ? `Dilihat dari peminat dan daya tampung, pilihan pertamamu tergolong ${utama.keketatanLabel}.`
-      : "Data persaingan untuk pilihan pertamamu belum tersedia, jadi belum bisa dibandingkan.";
     const saran = perluAlternatif(data)
       ? alternatif
       : "Meski begitu, jangan lengah, sebab persiapan ujianmu tetap yang menentukan. Sisihkan waktu rutin untuk materi yang paling sering kamu lewati.";
-    return `${posisi} ${maknaLabel(utama?.keketatanLabel)} ${saran}`;
+    return `${posisiSnbt(data)} ${saran}`;
   }
   const golongan = data.nilaiAkhirLabel ? ` dan tergolong ${data.nilaiAkhirLabel}` : "";
   const posisi = `Nilai Akhir kamu ${angkaCatatan(data.nilaiAkhir ?? 0)}${golongan}. Untuk saat ini, pilihan pertama masuk ${utama?.peluangLabel}.${kedua ? ` Pilihan kedua masuk ${kedua.peluangLabel}.` : ""}`;
   const saran = perluAlternatif(data)
     ? alternatif
     : utama?.peluangLabel === "Peluang Besar"
-      ? "Modalmu sedang bagus, tapi ini masih perkiraan, jadi jangan kendur dulu. Yang bisa kamu garap adalah mengenal prodinya lebih dalam dan tetap menyiapkan rencana cadangan."
+      ? "Untuk pilihan pertama, modalmu sedang bagus, tapi ini masih perkiraan, jadi jangan kendur dulu. Yang bisa kamu garap adalah mengenal prodinya lebih dalam dan tetap menyiapkan rencana cadangan."
       : "Jalannya masih terbuka. Yang bisa kamu garap adalah mengenal prodinya lebih dalam, menyiapkan satu prodi cadangan, dan mulai menyicil persiapan ujian supaya kamu punya lebih dari satu jalan.";
   return `${posisi} ${saran}`;
 }
 
 /** Belum ada data subtes atau masalah umum per prodi, jadi ajakan dikaitkan ke pilihan pertama dan kondisinya. */
 function paragrafLangkah(data: DataCatatan, sebutNama: boolean): string {
-  const prodi = sebutNama && data.pilihan[0] ? namaPilihan(data.pilihan[0].jurusan, data.pilihan[0].ptn) : "pilihan pertamamu";
+  const utama = data.jalur === "snbt" ? ringkasSnbt(data).ketat : data.pilihan[0];
+  const prodi = sebutNama && utama ? namaPilihan(utama.jurusan, utama.ptn) : "prodi incaranmu";
   const bingung = perluAlternatif(data);
   const mentor = "kelas bersama mentor Dimentoring bisa jadi pilihan untuk menemanimu.";
   return pilihVariasi(
@@ -291,11 +351,33 @@ function paragrafLangkah(data: DataCatatan, sebutNama: boolean): string {
 }
 
 export function templatCatatan(data: DataCatatan): string {
-  const susun = (maks: number, sebutNama: boolean) =>
-    sisipkanPenjelasan([paragrafApresiasi(data, maks), paragrafPosisi(data), paragrafLangkah(data, sebutNama)].join("\n\n"), data);
-  // Nama fakultas bisa sangat panjang: agar tetap dalam batas kata, pengulangan nama dipangkas dulu.
-  const pendek = (t: string) => t.split(/\s+/).length <= (kalimatPenjelasan(data) ? 195 : 180);
-  return [susun(2, true), susun(2, false)].find(pendek) ?? susun(1, false);
+  const susun = (sebutNama: boolean) =>
+    sisipkanPenjelasan([paragrafApresiasi(data), paragrafPosisi(data), paragrafLangkah(data, sebutNama)].join("\n\n"), data);
+  // Nama fakultas bisa sangat panjang: agar tetap dalam batas kata, nama tidak diulang di paragraf 3.
+  const lengkap = susun(true);
+  return hitungKata(lengkap) <= (kalimatPenjelasan(data) ? 195 : 180) ? lengkap : susun(false);
+}
+
+function dataSnbp(data: DataCatatan): string[] {
+  return data.pilihan.map((p, i) =>
+    [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Keketatan: ${p.keketatanLabel}`, p.peluangLabel && `Peluang: ${p.peluangLabel}`]
+      .filter(Boolean)
+      .join(". "),
+  );
+}
+
+/** Jumlah ditulis dengan kata (catatan SNBT tanpa angka); hanya dua nama yang dikirim. */
+function dataSnbt(data: DataCatatan): string[] {
+  const { jumlah, ketat, longgar, distribusi, tanpaData } = ringkasSnbt(data);
+  const hitungan = distribusi.map((d) => `${bilangan(d.jumlah)} ${d.tingkat}`);
+  if (tanpaData) hitungan.push(`${bilangan(tanpaData)} belum ada data`);
+  const sebut = (p: PilihanCatatan) => `${namaPilihan(p.jurusan, p.ptn)} (${p.keketatanLabel ?? "belum ada data"})`;
+  return [
+    `Jumlah pilihan: ${bilangan(jumlah)}`,
+    `Hitungan label keketatan: ${hitungan.join(", ")}`,
+    longgar ? `Paling ketat: ${sebut(ketat)}` : `Sebut satu nama saja: ${sebut(ketat)}`,
+    ...(longgar ? [`Paling longgar: ${sebut(longgar)}`] : []),
+  ];
 }
 
 /** BR-30: hanya angka dan kategori anonim, tidak pernah nama/email/WA. */
@@ -305,13 +387,9 @@ export function promptCatatan(data: DataCatatan): string {
     data.rataRataRapor !== undefined && `Rata-rata rapor: ${angkaCatatan(data.rataRataRapor)}`,
     data.prestasi && `Prestasi: tingkat ${tingkatTeks(data.prestasi.tingkat)}, ${data.prestasi.juara.replace("_", " ke ")}`,
     data.nilaiAkhir !== undefined && `Nilai Akhir (pilihan pertama): ${angkaCatatan(data.nilaiAkhir)} (${data.nilaiAkhirLabel})`,
-    ...data.pilihan.map((p, i) =>
-      [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Keketatan: ${p.keketatanLabel}`, p.peluangLabel && `Peluang: ${p.peluangLabel}`]
-        .filter(Boolean)
-        .join(". "),
-    ),
+    ...(data.jalur === "snbt" ? dataSnbt(data) : dataSnbp(data)),
     kalimatPenjelasan(data) !== null &&
-      "Satu kalimat tentang Nilai Akhir yang di bawah rata-rata rapor akan disisipkan oleh sistem di paragraf 2. Jangan jelaskan selisih itu sendiri. Sebut Nilai Akhir di paragraf 2 dan tulis paling banyak 165 kata.",
+      "Satu kalimat tentang Nilai Akhir yang di bawah rata-rata rapor akan disisipkan oleh sistem di paragraf 2. Jangan jelaskan selisih itu sendiri. Sebut Nilai Akhir di paragraf 2 dan tulis 140 sampai 165 kata.",
   ]
     .filter(Boolean)
     .join("\n");

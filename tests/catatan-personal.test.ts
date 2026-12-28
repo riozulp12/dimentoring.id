@@ -94,10 +94,11 @@ const duaPtn = (a: [string, string], b: [string, string]): DataCatatan => ({
 describe("format nama pilihan", () => {
   it("fakultas dengan kelompok dan prodi, masing-masing dengan PTN, digabung dengan dan", () => {
     const d = duaPtn(["FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM, IPA", "ITB"], ["FISIKA", "Undip"]);
+    d.pilihan[1].keketatanLabel = "Sedang";
     const t = templatCatatan(d);
-    assert.ok(t.includes(`${FAKULTAS} dan Fisika di Undip`), t);
+    assert.ok(t.includes(`dengan ${FAKULTAS} sebagai yang paling ketat dan Fisika di Undip sebagai yang paling longgar`), t);
     assert.doesNotMatch(t, /ITB,? *, *Fisika|,\s*,/);
-    assert.ok(promptCatatan(d).includes(`Pilihan 1: ${FAKULTAS}. `));
+    assert.ok(promptCatatan(d).includes(`Paling ketat: ${FAKULTAS} (Ketat)`), promptCatatan(d));
     assert.deepEqual(periksaCatatan(t, d), [], t);
   });
 
@@ -118,7 +119,7 @@ describe("format nama pilihan", () => {
   it("paling banyak dua pilihan, tanpa pengulangan", () => {
     const d = duaPtn(["FISIKA", "ITB"], ["KIMIA", "ITB"]);
     d.pilihan.push({ jurusan: "BIOLOGI", ptn: "ITB", keketatanLabel: "Sedang" });
-    assert.doesNotMatch(templatCatatan(d).split("\n\n")[0], /Biologi|pilihan lainnya/);
+    assert.doesNotMatch(templatCatatan(d).split("\n\n")[0], /Kimia|pilihan lainnya/);
     const sama = templatCatatan(duaPtn(["FISIKA", "ITB"], ["Fisika", "ITB"])).split("\n\n")[0];
     assert.equal(sama.match(/Fisika di ITB/g)?.length, 1);
   });
@@ -303,5 +304,155 @@ describe("generateAssessmentNote tanpa AI", () => {
     } finally {
       if (simpan) process.env.GEMINI_API_KEY = simpan;
     }
+  });
+});
+
+describe("cakupan pilihan", () => {
+  const snbtCampur = (...isi: [string, string | null, number?][]): DataCatatan => ({
+    jalur: "snbt",
+    pilihan: isi.map(([jurusan, keketatanLabel, keketatanSkor]) => ({ jurusan, ptn: "Undip", keketatanLabel, keketatanSkor })),
+  });
+  const lolosAturan = (d: DataCatatan) => {
+    const t = templatCatatan(d);
+    assert.deepEqual(periksaCatatan(t, d), [], `${periksaCatatan(t, d).join("; ")}\n${t}`);
+    assert.ok(t.split(/\s+/).length >= 120, t);
+    return t.split("\n\n");
+  };
+
+  it("SNBP dua pilihan menyebut kedua nama dan kedua label peluang; satu pilihan bekerja", () => {
+    for (const [a, b] of [["Peluang Besar", "Peluang Sedang"], ["Peluang Sedang", "Peluang Kecil"]]) {
+      const d = snbp(a, { pilihan: [
+        { jurusan: "FISIKA", ptn: "Undip", keketatanLabel: "Ketat", peluangLabel: a },
+        { jurusan: "KIMIA", ptn: "ITB", keketatanLabel: "Sedang", peluangLabel: b },
+      ] });
+      const [p1, p2] = lolosAturan(d);
+      assert.ok(p1.includes("Fisika di Undip dan Kimia di ITB"), p1);
+      assert.ok(p2.includes(a) && p2.includes(b), p2);
+    }
+    const [p1, p2] = lolosAturan(snbp("Peluang Sedang", {}, "FISIKA"));
+    assert.ok(p1.includes("Fisika di ITB"));
+    assert.doesNotMatch(p2, /Pilihan kedua/);
+  });
+
+  it("SNBT empat pilihan: jumlah, paling ketat dan longgar dari data, distribusi", () => {
+    const d = snbtCampur(["KIMIA", "Sedang"], ["BIOLOGI", "Ketat"], ["FISIKA", "Sangat Ketat", 9], ["STATISTIKA", "Sangat Ketat", 3]);
+    const [p1, p2, p3] = lolosAturan(d);
+    assert.ok(p1.includes("empat pilihan, dengan Statistika di Undip sebagai yang paling ketat dan Kimia di Undip sebagai yang paling longgar"), p1);
+    assert.ok(p2.includes("ada dua pilihan sangat ketat, satu ketat, dan satu sedang."), p2);
+    assert.match(p2, /pegangan.*cadangan/);
+    assert.doesNotMatch([p1, p2, p3].join(" "), /peluang|lolos|\d/i);
+    const prompt = promptCatatan(d);
+    assert.match(prompt, /Jumlah pilihan: empat/);
+    assert.match(prompt, /dua Sangat Ketat, satu Ketat, satu Sedang/);
+    assert.match(prompt, /Paling ketat: Statistika di Undip.*\nPaling longgar: Kimia di Undip/);
+    assert.doesNotMatch(prompt, /Biologi|Fisika/);
+  });
+
+  it("SNBT satu sampai tiga pilihan; label sama menyebut satu nama", () => {
+    lolosAturan(snbtCampur(["FISIKA", "Ketat"]));
+    lolosAturan(snbtCampur(["FISIKA", "Sedang"], ["KIMIA", "Longgar"]));
+    lolosAturan(snbtCampur(["FISIKA", "Ketat"], ["KIMIA", null], ["BIOLOGI", "Sangat Longgar"]));
+    lolosAturan(snbtCampur(["FISIKA", null], ["KIMIA", null]));
+    const d = snbtCampur(["FISIKA", "Ketat"], ["KIMIA", "Ketat"], ["BIOLOGI", "Ketat"]);
+    const t = lolosAturan(d).join(" ");
+    assert.match(t, /tiga pilihan, salah satunya Fisika di Undip/);
+    assert.match(t, /tiga pilihanmu sama sama tergolong ketat/);
+    assert.doesNotMatch(t + promptCatatan(d), /Kimia|Biologi/);
+  });
+});
+
+describe("percobaan ulang, gaya, dan log", () => {
+  const data = snbt("Ketat", 2, "FISIKA");
+  const baik = templatCatatan(data);
+  /** Jawaban yang memenuhi semua aturan selain (mungkin) panjang, tepat n kata. */
+  const panjang = (n: number, d = data) => {
+    const dasar = [
+      "Kamu sudah mulai bersiap dan itu awal yang baik.",
+      "Tetap semangat, siapkan prodi cadangan dan jalur lain.",
+      "Kerjakan latihan gratis dulu. Kelas bersama mentor bisa jadi pilihan.",
+    ];
+    if (d.nilaiAkhir !== undefined) dasar[1] = `Nilai Akhir kamu ${angkaCatatan(d.nilaiAkhir)}. ${dasar[1]}`;
+    const kurang = n - dasar.join(" ").split(" ").length;
+    dasar[0] += " Terus belajar ya.".repeat(Math.floor(kurang / 3)) + " Semoga.".repeat(kurang % 3);
+    return dasar.join("\n\n");
+  };
+
+  async function jalankan(jawaban: (string | Error)[], opsi: { d?: DataCatatan; lama?: number } = {}) {
+    const { generateAssessmentNote } = await import("@/lib/ai/generateNote");
+    const log: string[] = [];
+    const asli = { info: console.info, warn: console.warn, error: console.error };
+    console.info = console.warn = console.error = (...a: unknown[]) => void log.push(a.join(" "));
+    let waktu = 0;
+    const isi: string[] = [];
+    try {
+      const teks = await generateAssessmentNote(opsi.d ?? data, {
+        sekarang: () => waktu,
+        jeda: async (ms) => void (waktu += ms),
+        panggil: async (p) => {
+          isi.push(p);
+          waktu += opsi.lama ?? 1000;
+          const j = jawaban[isi.length - 1];
+          if (j instanceof Error) throw j;
+          return j;
+        },
+      });
+      return { teks, isi, log };
+    } finally {
+      Object.assign(console, asli);
+    }
+  }
+
+  it("93 kata diulang tepat sekali; 150 kata diterima", async () => {
+    const h = await jalankan([panjang(93), panjang(150)]);
+    assert.equal(h.isi.length, 2);
+    assert.match(h.isi[1], /terlalu pendek[\s\S]*140 sampai 170/);
+    assert.equal(h.teks, panjang(150));
+    assert.ok(h.log.some((l) => /ditolak percobaan=1 alasan=terlalu pendek, jumlah kata 93/.test(l)), h.log.join("\n"));
+    assert.ok(h.log.includes("[generateAssessmentNote] hasil=ai jalur=snbt pilihan=2 kata=150 percobaan=2"), h.log.join("\n"));
+  });
+
+  it("tetap pendek memakai templat tanpa percobaan ketiga", async () => {
+    const h = await jalankan([panjang(93), panjang(100), panjang(150)]);
+    assert.equal(h.isi.length, 2);
+    assert.equal(h.teks, baik);
+    assert.match(h.log.at(-1)!, /hasil=templat jalur=snbt pilihan=2 kata=\d+ percobaan=2 alasan=terlalu pendek/);
+  });
+
+  it("110 kata diterima langsung; pelanggaran lain tidak diulang", async () => {
+    assert.equal((await jalankan([panjang(110)])).isi.length, 1);
+    assert.equal((await jalankan([panjang(110)])).teks, panjang(110));
+    for (const rusak of [
+      panjang(150).replace("Tetap semangat,", "Tetap semangat:"),
+      panjang(93).replace("Kerjakan", "- Kerjakan"),
+      `Halo kamu. ${panjang(93)}`,
+      panjang(150).replace("dulu.", "dulu, yuk."),
+      panjang(150).replace("dulu.", "soal yang sering keluar."),
+      panjang(150).replace("dulu.", "yang terbukti."),
+      "",
+    ]) {
+      const h = await jalankan([rusak, panjang(150)]);
+      assert.equal(h.isi.length, 1, rusak);
+      assert.equal(h.teks, baik);
+      assert.match(h.log.at(-1)!, /hasil=templat .* percobaan=1 alasan=/);
+    }
+  });
+
+  it("waktu tidak cukup: langsung templat; galat diulang sekali", async () => {
+    const lambat = await jalankan([panjang(93), panjang(150)], { lama: 21000 });
+    assert.equal(lambat.isi.length, 1);
+    assert.equal(lambat.teks, baik);
+    const pulih = await jalankan([new Error("503"), panjang(150)]);
+    assert.equal(pulih.teks, panjang(150));
+    const mati = await jalankan([new Error("503"), new Error("503"), panjang(150)]);
+    assert.equal(mati.isi.length, 2);
+    assert.match(mati.log.at(-1)!, /percobaan=2 alasan=galat AI/);
+  });
+
+  it("log SNBP untuk ai dan templat", async () => {
+    const d = snbp("Peluang Kecil");
+    const ai = await jalankan([panjang(150, d)], { d });
+    assert.match(ai.log.at(-1)!, /hasil=ai jalur=snbp pilihan=1 kata=150 percobaan=1$/);
+    const templat = await jalankan(["pendek sekali: ya"], { d });
+    assert.match(templat.log.at(-1)!, /hasil=templat jalur=snbp pilihan=1 kata=\d+ percobaan=1 alasan=/);
   });
 });
