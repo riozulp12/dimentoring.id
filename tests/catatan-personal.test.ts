@@ -1,7 +1,7 @@
 /** Catatan personal hasil Assessment: aturan isi (templat dan pemeriksa jawaban AI). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { angkaCatatan, namaPilihan, periksaCatatan, perbaikiCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
+import { angkaCatatan, KALIMAT_PENDUKUNG, sisipkanPenjelasan, namaPilihan, periksaCatatan, perbaikiCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
 
 const PELUANG = ["Peluang Besar", "Peluang Sedang", "Peluang Kecil"] as const;
@@ -196,6 +196,64 @@ describe("variasi templat", () => {
         assert.doesNotMatch(t, /\bangka|peluang|lolos/i);
       }
     }
+  });
+});
+
+describe("penjelasan Nilai Akhir di bawah rapor", () => {
+  const kasus = (lain: Partial<DataCatatan> = {}) =>
+    snbp("Peluang Sedang", { rataRataRapor: 89.12, nilaiAkhir: 88.06, pSumber: "mapel_pendukung", ...lain });
+  const jumlah = (t: string) => t.split(KALIMAT_PENDUKUNG).length - 1;
+
+  it("muncul tepat sekali, sesudah kalimat Nilai Akhir di paragraf 2", () => {
+    for (const lain of [{}, { pSumber: "smk" as const }, { nilaiAkhir: 88.62 }]) {
+      const d = kasus(lain);
+      const t = templatCatatan(d);
+      assert.equal(jumlah(t), 1, t);
+      const p2 = t.split("\n\n")[1];
+      assert.ok(p2.includes(`${angkaCatatan(d.nilaiAkhir!)} dan tergolong Tinggi. ${KALIMAT_PENDUKUNG}`), p2);
+      assert.deepEqual(periksaCatatan(t, d), [], t);
+    }
+  });
+
+  it("tidak muncul bila lebih tinggi, selisih kecil, asumsi rapor, atau SNBT", () => {
+    for (const d of [
+      kasus({ nilaiAkhir: 90.5 }),
+      kasus({ nilaiAkhir: 89.12 }),
+      kasus({ nilaiAkhir: 88.82 }),
+      kasus({ pSumber: "asumsi_sama_dengan_rapor" }),
+      kasus({ pSumber: undefined }),
+      snbt("Ketat", 1),
+    ]) {
+      const t = templatCatatan(d);
+      assert.equal(jumlah(t), 0, t);
+      assert.equal(sisipkanPenjelasan(t, d), t);
+      assert.doesNotMatch(promptCatatan(d), /disisipkan/);
+    }
+  });
+
+  it("jawaban AI: disisipi sistem, tetap lolos tanda baca dan frasa, batas 195 kata", () => {
+    const d = kasus();
+    const ai = templatCatatan(d).replace(`${KALIMAT_PENDUKUNG} `, "");
+    const hasil = sisipkanPenjelasan(perbaikiCatatan(ai, d), d);
+    assert.equal(jumlah(hasil), 1);
+    assert.equal(sisipkanPenjelasan(hasil, d), hasil);
+    assert.deepEqual(periksaCatatan(hasil, d), [], hasil);
+    assert.doesNotMatch(KALIMAT_PENDUKUNG, /[:;…/()"—–]|\d|rumus|bobot|komponen|pasti|dijamin|kelas/i);
+    assert.match(promptCatatan(d), /disisipkan oleh sistem/);
+
+    const isi = (n: number) => `${hasil}${" lagi".repeat(n - hasil.split(/\s+/).length)}`;
+    assert.deepEqual(periksaCatatan(isi(195), d), []);
+    assert.match(periksaCatatan(isi(196), d).join(), /jumlah kata 196/);
+  });
+
+  it("jawaban AI yang menjelaskan sendiri ditolak", () => {
+    const d = kasus();
+    const baik = templatCatatan(d);
+    for (const f of ["Itu karena rumus penilaian.", "Bobotnya berbeda.", "Ada komponen lain.", "Nilai mata pelajaran pendukung kamu rendah.", KALIMAT_PENDUKUNG]) {
+      assert.notDeepEqual(periksaCatatan(`${baik} ${f}`, d), [], f);
+    }
+    const tanpaAngka = sisipkanPenjelasan(baik.replace(`${KALIMAT_PENDUKUNG} `, "").replace("88,06", "itu"), d);
+    assert.notDeepEqual(periksaCatatan(tanpaAngka, d), []);
   });
 });
 

@@ -1,6 +1,6 @@
 import "server-only";
 import { GoogleGenAI } from "@google/genai";
-import { periksaCatatan, perbaikiCatatan, promptCatatan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
+import { periksaCatatan, perbaikiCatatan, promptCatatan, sisipkanPenjelasan, templatCatatan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 
 /**
  * Generate section "Note" — PRD Bagian 7.4.3 accordion #4 (direvisi), BR-30.
@@ -47,7 +47,8 @@ ISI:
 
 DILARANG:
 - Angka lain selain Nilai Akhir dan rata-rata rapor yang diberikan, ditulis persis seperti diberikan.
-- Menyebut nilai per pilihan, rentang, bonus, bobot, mapel pendukung, atau rumus.
+- Menyebut nilai per pilihan, rentang, bonus, bobot, komponen nilai, mapel pendukung, atau rumus.
+- Menjelaskan sendiri mengapa Nilai Akhir berbeda dari rata-rata rapor. Bila perlu, sistem yang menyisipkan penjelasannya.
 - Kata "pasti", "dijamin", "gagal", "saingan", "terbatas", "kuota", "diskon", atau janji hasil.
 - Menakut-nakuti, membandingkan dengan orang lain, menyebut orang tua, keluarga, ekonomi, atau fisik, kelangkaan atau batas waktu, testimoni.`;
 
@@ -66,7 +67,7 @@ async function callGemini(ai: GoogleGenAI, data: DataCatatan): Promise<string | 
   });
 
   // Penyaring pasca-proses: perbaiki yang sepele (markdown, tanda pisah), lalu periksa aturan isi.
-  const text = perbaikiCatatan(response.text?.trim() ?? "", data);
+  const text = sisipkanPenjelasan(perbaikiCatatan(response.text?.trim() ?? "", data), data);
   if (!text) return null;
   const salah = periksaCatatan(text, data);
   if (salah.length) console.warn("[generateAssessmentNote] jawaban AI ditolak, pakai templat:", salah.join("; "));

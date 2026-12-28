@@ -454,6 +454,7 @@ export async function POST(request: NextRequest) {
       prestasi: tingkatKejuaraan && juaraBerapa ? { tingkat: tingkatKejuaraan, juara: juaraBerapa } : null,
       nilaiAkhir,
       nilaiAkhirLabel,
+      pSumber,
       pilihan: pilihanResults.map(({ ptnJurusan, keketatan, peluang }) => ({
         jurusan: ptnJurusan.nama_jurusan as string,
         ptn: ptnJurusan.nama_universitas as string,
