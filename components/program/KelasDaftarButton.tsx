@@ -60,14 +60,14 @@ export default function KelasDaftarButton({
 
   const isDetail = variant === "detail";
   const size = isDetail ? "lg" : "sm";
-  // Berdampingan 2:1; bila teksnya tidak muat, turun baris dan tetap selebar penuh (min-w-max).
+  // Ponsel: atas-bawah selebar penuh. Mulai md: berdampingan 2:1.
   const bersandingan = isDetail && judulTanyaAdmin !== undefined;
-  const widthClass = bersandingan ? "min-w-max flex-[2_1_0%] max-sm:px-3" : isDetail ? "w-full" : compact ? "w-full px-3 sm:px-5" : "w-full";
+  const widthClass = bersandingan ? "w-full md:flex-[2_1_0%]" : isDetail ? "w-full" : compact ? "w-full px-3 sm:px-5" : "w-full";
   const sebaris = (utama: React.ReactNode) =>
     bersandingan ? (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-2 md:flex-row">
         {utama}
-        <TombolTanyaAdmin kelasId={kelasId} judul={judulTanyaAdmin} className="min-w-max flex-[1_1_0%] max-sm:px-3" />
+        <TombolTanyaAdmin kelasId={kelasId} judul={judulTanyaAdmin} className="w-full md:flex-[1_1_0%]" />
       </div>
     ) : (
       utama

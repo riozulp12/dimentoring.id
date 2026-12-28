@@ -58,6 +58,16 @@ describe("tombol di halaman detail (render sungguhan)", () => {
     }
   });
 
+  it("atas-bawah di ponsel, berdampingan 2:1 mulai tablet", () => {
+    const html = render({ ...dasar, judulTanyaAdmin: "Fisika" });
+    assert.match(html, /^<div class="flex flex-col gap-2 md:flex-row"><a /);
+    assert.ok(html.indexOf("Daftar Sekarang") < html.indexOf("Tanya Admin"), html);
+    const [utama, wa] = [...html.matchAll(/<a [^>]*class="([^"]*)"/g)].map((m) => m[1].split(" "));
+    assert.ok(utama.includes("w-full") && utama.includes("md:flex-[2_1_0%]"));
+    assert.ok(wa.includes("w-full") && wa.includes("md:flex-[1_1_0%]"));
+    assert.doesNotMatch(html, /flex-wrap|min-w-max/);
+  });
+
   it("tanpa judulTanyaAdmin (kartu daftar) tidak ada tombol WA", () => {
     assert.doesNotMatch(render({ ...dasar, variant: "card" }), /wa\.me|Tanya Admin/);
     const halaman = readFileSync("app/program/kelas/[kelasId]/page.tsx", "utf8");
