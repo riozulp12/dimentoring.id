@@ -1,4 +1,5 @@
 import Link from "next/link";
+import TombolTanyaAdmin from "@/components/program/TombolTanyaAdmin";
 import Button from "@/components/ui/Button";
 import { buttonClassName } from "@/components/ui/buttonClassName";
 import type { SessionRole } from "@/lib/auth/session";
@@ -34,6 +35,8 @@ export interface KelasDaftarButtonProps {
    * teks `whitespace-nowrap` tidak keluar dari card. Mulai `sm:` kembali
    * normal, jadi tablet/desktop tidak berubah. */
   compact?: boolean;
+  /** Hanya halaman detail: judul kelas untuk tombol WhatsApp "Tanya Admin" di sampingnya. */
+  judulTanyaAdmin?: string;
 }
 
 export default function KelasDaftarButton({
@@ -44,6 +47,7 @@ export default function KelasDaftarButton({
   linkLynkid,
   variant = "card",
   compact = false,
+  judulTanyaAdmin,
 }: KelasDaftarButtonProps) {
   const action = resolveKelasDaftarAction({
     kelasId,
@@ -56,7 +60,18 @@ export default function KelasDaftarButton({
 
   const isDetail = variant === "detail";
   const size = isDetail ? "lg" : "sm";
-  const widthClass = isDetail ? "w-full" : compact ? "w-full px-3 sm:px-5" : "w-full";
+  // Ponsel: atas-bawah selebar penuh. Mulai md: berdampingan 2:1.
+  const bersandingan = isDetail && judulTanyaAdmin !== undefined;
+  const widthClass = bersandingan ? "w-full md:flex-[2_1_0%]" : isDetail ? "w-full" : compact ? "w-full px-3 sm:px-5" : "w-full";
+  const sebaris = (utama: React.ReactNode) =>
+    bersandingan ? (
+      <div className="flex flex-col gap-2 md:flex-row">
+        {utama}
+        <TombolTanyaAdmin kelasId={kelasId} judul={judulTanyaAdmin} className="w-full md:flex-[1_1_0%]" />
+      </div>
+    ) : (
+      utama
+    );
 
   if (action.kind === "disabled") {
     const label =
@@ -78,7 +93,7 @@ export default function KelasDaftarButton({
     if (!isDetail) return button;
     return (
       <>
-        {button}
+        {sebaris(button)}
         <p className="text-center text-sm text-[#7E7C7C]">{action.keterangan}</p>
       </>
     );
@@ -87,16 +102,16 @@ export default function KelasDaftarButton({
   const className = buttonClassName({ variant: "primary", size, className: widthClass });
 
   if (action.kind === "external") {
-    return (
+    return sebaris(
       <a href={action.href} target="_blank" rel="noopener noreferrer" className={className}>
         Daftar Sekarang
-      </a>
+      </a>,
     );
   }
 
-  return (
+  return sebaris(
     <Link href={action.href} className={className}>
       Daftar Sekarang
-    </Link>
+    </Link>,
   );
 }
