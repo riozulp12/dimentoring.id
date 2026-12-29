@@ -2,11 +2,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type {
   AdminStats,
-  KontenAiPreviewItem,
   MentorPengajuan,
   SiswaTerbaru,
 } from "@/lib/admin/dashboardData";
+import type { PembeliKelas } from "@/lib/admin/getRiwayatTransaksiData";
 import ApprovalMentorList from "@/components/admin/ApprovalMentorList";
+import { PAYMENT_STATUS_BADGE_CLASS, PAYMENT_STATUS_LABEL } from "@/lib/shared/paymentLabels";
 
 /** Dashboard Admin — PRD Bagian 5, Bagian 8 BR-2 & BR-31. */
 
@@ -15,7 +16,7 @@ export interface AdminDashboardOverviewProps {
   stats: AdminStats;
   mentorPengajuan: MentorPengajuan[];
   siswaTerbaru: SiswaTerbaru[];
-  kontenAiPreview: KontenAiPreviewItem[];
+  pembeliKelas: PembeliKelas[];
 }
 
 function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -75,12 +76,24 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 }
 
+function formatWaktuBayar(iso: string) {
+  const teks = new Date(iso).toLocaleString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  });
+  return `${teks} WIB`;
+}
+
 export default function AdminDashboardOverview({
   adminName,
   stats,
   mentorPengajuan,
   siswaTerbaru,
-  kontenAiPreview,
+  pembeliKelas,
 }: AdminDashboardOverviewProps) {
   return (
     <div
@@ -144,36 +157,52 @@ export default function AdminDashboardOverview({
               </div>
             )}
           </Card>
-
-          <Card className="gap-4 sm:gap-5">
-            <h3 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">
-              Konten AI Menunggu Review
-            </h3>
-            {kontenAiPreview.length === 0 ? (
-              <EmptyState text="Tidak ada konten yang perlu direview saat ini." />
-            ) : (
-              <>
-                <div className="flex flex-col">
-                  {kontenAiPreview.map((item, index) => (
-                    <div key={`${item.jenis}-${item.id}`}>
-                      {index > 0 ? <div className="h-px w-full bg-[#E3E3E3]" /> : null}
-                      <div className="flex flex-col gap-0.5 py-2.5 sm:py-3">
-                        <p className="min-w-0 truncate text-base text-black">{item.judul}</p>
-                        <p className="text-sm text-[#7E7C7C]">
-                          {item.jenis === "materi" ? "Materi" : "Soal"} · {item.subtesNama}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <Link href="/kelola-konten?tab=review" className="text-sm font-medium text-[#081EEA]">
-                  Lihat Semua
-                </Link>
-              </>
-            )}
-          </Card>
         </div>
       </div>
+
+      <Card className="gap-4 sm:gap-5">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-semibold tracking-[-0.02em] text-black sm:text-xl">Pembeli kelas terbaru</h3>
+          <Link href="/riwayat-transaksi" className="shrink-0 text-sm font-medium text-[#081EEA]">
+            Lihat semua
+          </Link>
+        </div>
+        {pembeliKelas.length === 0 ? (
+          <EmptyState text="Belum ada pembelian kelas yang lunas." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#E3E3E3] text-[#7E7C7C]">
+                  {["Nama siswa", "Nama kelas", "Waktu bayar", "Status"].map((judul) => (
+                    <th key={judul} className="py-2 pr-4 font-medium">
+                      {judul}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {pembeliKelas.map((p) => (
+                  <tr key={p.id} className="border-b border-[#E3E3E3] text-black last:border-0">
+                    <td className="py-2.5 pr-4">
+                      <Link href={`/riwayat-transaksi?id=${p.id}`} className="font-medium text-[#081EEA]">
+                        {p.namaSiswa}
+                      </Link>
+                    </td>
+                    <td className="py-2.5 pr-4">{p.kelasNama ?? "(kelas terhapus)"}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-4">{p.waktuBayar ? formatWaktuBayar(p.waktuBayar) : "-"}</td>
+                    <td className="py-2.5">
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PAYMENT_STATUS_BADGE_CLASS[p.status]}`}>
+                        {PAYMENT_STATUS_LABEL[p.status]}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
