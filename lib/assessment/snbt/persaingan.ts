@@ -3,7 +3,7 @@
  * dengan fungsi yang sama dengan Assessment SNBP. Bukan perkiraan hasil seleksi. Modul murni.
  */
 import { calculateKeketatan } from "@/lib/assessment/calculatePeluang";
-import { URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
+import { URUTAN_PITA } from "@/lib/assessment/posisiBersaing";
 
 /** Peminat per 1 kursi; null bila datanya belum ada (0 diperlakukan belum ada: tidak ditebak). */
 export function hitungRasio(peminat: number | null, dayaTampung: number | null): number | null {
@@ -46,7 +46,7 @@ export interface RingkasanPortofolio {
 }
 
 export function ringkasanPortofolio(pilihan: ButirPortofolio[]): RingkasanPortofolio {
-  const campuran = URUTAN_TINGKAT.map((tingkat) => ({ tingkat, jumlah: pilihan.filter((p) => p.tingkat === tingkat).length })).filter(
+  const campuran = URUTAN_PITA.map((tingkat) => ({ tingkat, jumlah: pilihan.filter((p) => p.tingkat === tingkat).length })).filter(
     (c) => c.jumlah > 0,
   );
 
@@ -60,9 +60,9 @@ export function ringkasanPortofolio(pilihan: ButirPortofolio[]): RingkasanPortof
     catatan.push("Baru ada satu pilihan. Kamu masih bisa menambah pilihan lain dengan tingkat persaingan berbeda.");
   }
   if (berlabel.length > 1) {
-    if (berlabel.every((t) => t.endsWith("Ketat"))) {
+    if (berlabel.every((t) => /ketat$/i.test(t))) {
       catatan.push("Semua pilihanmu ketat. Pertimbangkan satu pilihan yang lebih longgar sebagai cadangan.");
-    } else if (berlabel.every((t) => t.endsWith("Longgar"))) {
+    } else if (berlabel.every((t) => /longgar$/i.test(t))) {
       catatan.push("Semua pilihanmu longgar. Kalau ada prodi yang lebih kamu inginkan, masih ada ruang untuk pilihan ambisius.");
     }
   }

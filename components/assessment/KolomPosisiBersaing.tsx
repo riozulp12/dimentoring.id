@@ -5,7 +5,7 @@ import {
   KALIMAT_TANPA_KEKETATAN,
   KETERANGAN_POSISI,
   LABEL_POSISI,
-  persaingan,
+  pitaKeketatan,
   type Posisi,
 } from "@/lib/assessment/posisiBersaing";
 
@@ -19,10 +19,10 @@ const WARNA: Record<Posisi, string> = {
 
 /** Baris fakta persaingan; dipakai juga di tampilan staf. */
 export function faktaPersaingan(keketatanScore: number): string | null {
-  const pita = persaingan(keketatanScore);
+  const pita = pitaKeketatan(keketatanScore);
   if (!pita) return null;
   const dari100 = Math.min(100, keketatanScore).toLocaleString("id-ID", { maximumFractionDigits: 1 });
-  return `Persaingan: ${pita}, kuota sekitar ${dari100} dari 100 peminat tahun lalu.`;
+  return `Persaingan: ${pita.toLowerCase()}, kuota sekitar ${dari100} dari 100 peminat tahun lalu.`;
 }
 
 export default function KolomPosisiBersaing({
@@ -45,7 +45,7 @@ export default function KolomPosisiBersaing({
         <>
           <span className={`rounded-full px-4 py-1 text-base font-semibold sm:text-lg ${WARNA[posisi]}`}>{LABEL_POSISI[posisi]}</span>
           <p className="text-xs text-[#7E7C7C] sm:text-sm">{fakta}</p>
-          {urutanPilihan > 1 && persaingan(keketatanScore) === "sangat ketat" ? (
+          {urutanPilihan > 1 && pitaKeketatan(keketatanScore) === "Sangat ketat" ? (
             <p className="text-xs text-[#7E7C7C]">{KALIMAT_PILIHAN_DUA_SANGAT_KETAT}</p>
           ) : null}
         </>

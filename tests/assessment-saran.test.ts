@@ -36,15 +36,10 @@ function prodi(
   };
 }
 
-// Tingkat (ambang dari getKeketatanLabel): <=9 SK(0), <=17 K(1), <=25 S(2), <=30 L(3), >30 SL(4).
+// Tingkat (pita dari pitaKeketatan): <5 SK(0), <10 K(1), <20 S(2), >=20 L(3).
 describe("tingkatKeketatan", () => {
-  it("mengikuti ambang yang sudah ada", () => {
-    assert.equal(tingkatKeketatan(2.32), 0);
-    assert.equal(tingkatKeketatan(9), 0);
-    assert.equal(tingkatKeketatan(9.01), 1);
-    assert.equal(tingkatKeketatan(17.01), 2);
-    assert.equal(tingkatKeketatan(25.01), 3);
-    assert.equal(tingkatKeketatan(30.01), 4);
+  it("mengikuti pita keketatan", () => {
+    assert.deepEqual([0, 2.32, 4.99, 5, 9.99, 10, 19.99, 20, 80].map(tingkatKeketatan), [0, 0, 0, 1, 1, 2, 2, 3, 3]);
   });
 });
 
@@ -82,15 +77,15 @@ describe("filterKandidat", () => {
 
 describe("hitungSaranJurusan aturan (a): universitas sama", () => {
   const p1 = prodi("UI", "Kedokteran", 2.32);
-  const p2 = prodi("UI", "Farmasi", 12);
+  const p2 = prodi("UI", "Farmasi", 7);
   const kandidat = [
-    prodi("UI", "Kedokteran", 15, { jenjang: "D3" }), // jurusan input (jenjang lain): dilarang
-    prodi("UI", "Farmasi", 20), // jurusan input: dilarang
-    prodi("UGM", "Biologi", 12), // universitas lain: bukan mode (a)
-    prodi("UI", "Fisika", 13), // K, serumpun
-    prodi("UI", "Kimia", 21), // S, serumpun
-    prodi("UI", "Statistika", 35), // SL, terlalu longgar untuk p1
-    prodi("UI", "Sastra Jawa", 28, { rumpun: "soshum" }), // L, rumpun lain
+    prodi("UI", "Kedokteran", 7, { jenjang: "D3" }), // jurusan input (jenjang lain): dilarang
+    prodi("UI", "Farmasi", 15), // jurusan input: dilarang
+    prodi("UGM", "Biologi", 7), // universitas lain: bukan mode (a)
+    prodi("UI", "Fisika", 7), // K, serumpun
+    prodi("UI", "Kimia", 15), // S, serumpun
+    prodi("UI", "Statistika", 40), // L, terlalu longgar untuk p1
+    prodi("UI", "Sastra Jawa", 25, { rumpun: "soshum" }), // L, rumpun lain
   ];
   const hasil = hitungSaranJurusan([p1, p2], kandidat);
 
@@ -109,8 +104,8 @@ describe("hitungSaranJurusan aturan (a): universitas sama", () => {
   });
   it("boleh rumpun lain bila serumpun tidak ada dalam batas", () => {
     const h = hitungSaranJurusan(
-      [prodi("UI", "Kedokteran", 20), prodi("UI", "Farmasi", 21)],
-      [prodi("UI", "Fisika", 18), prodi("UI", "Sastra Jawa", 28, { rumpun: "soshum" })], // Fisika: tingkat sama, tidak lolos,
+      [prodi("UI", "Kedokteran", 15), prodi("UI", "Farmasi", 16)],
+      [prodi("UI", "Fisika", 12), prodi("UI", "Sastra Jawa", 25, { rumpun: "soshum" })], // Fisika: tingkat sama, tidak lolos,
     );
     assert.equal(h[0].saran?.namaJurusan, "Sastra Jawa");
   });
@@ -124,10 +119,10 @@ describe("hitungSaranJurusan aturan (b): jurusan sama", () => {
       [p1, p2],
       [
         prodi("UI", "Kedokteran", 3), // sama dengan input (id lain, tahun lain): dilarang
-        prodi("UNDIP", "Kedokteran", 8), // SK, belum lebih longgar
-        prodi("UNAIR", "Kedokteran", 14), // K
-        prodi("UNS", "Kedokteran", 22), // S
-        prodi("UNPAD", "Farmasi", 14), // jurusan lain: bukan mode (b)
+        prodi("UNDIP", "Kedokteran", 4), // SK, belum lebih longgar
+        prodi("UNAIR", "Kedokteran", 7), // K
+        prodi("UNS", "Kedokteran", 15), // S
+        prodi("UNPAD", "Farmasi", 7), // jurusan lain: bukan mode (b)
       ],
     );
     assert.equal(hasil[0].saran?.namaUniversitas, "UNAIR");
@@ -143,8 +138,8 @@ describe("hitungSaranJurusan aturan (c): beda jurusan & universitas", () => {
     const hasil = hitungSaranJurusan(
       [p1, p2],
       [
-        prodi("ITB", "Fisika", 13, { rumpun: "saintek" }),
-        prodi("UNPAD", "Ekonomi", 12, { rumpun: "soshum" }),
+        prodi("ITB", "Fisika", 7, { rumpun: "saintek" }),
+        prodi("UNPAD", "Ekonomi", 8, { rumpun: "soshum" }),
       ],
     );
     assert.equal(hasil[0].saran?.rumpun, "saintek");
@@ -155,9 +150,9 @@ describe("hitungSaranJurusan aturan (c): beda jurusan & universitas", () => {
 describe("aturan (c): prioritas kedekatan", () => {
   it("jurusan sama di kampus lain, lalu kampus sama, baru lainnya", () => {
     const p = prodi("ITS", "Informatika", 4);
-    const lain = prodi("UM", "Biologi", 13);
-    const kampusSama = prodi("ITS", "Fisika", 13);
-    const jurusanSama = prodi("UB", "Informatika", 14);
+    const lain = prodi("UM", "Biologi", 7);
+    const kampusSama = prodi("ITS", "Fisika", 7);
+    const jurusanSama = prodi("UB", "Informatika", 8);
     assert.equal(hitungSaranJurusan([p], [lain, kampusSama, jurusanSama])[0].saran?.id, jurusanSama.id);
     assert.equal(hitungSaranJurusan([p], [lain, kampusSama])[0].saran?.id, kampusSama.id);
     assert.equal(hitungSaranJurusan([p], [lain])[0].saran?.id, lain.id);
@@ -167,7 +162,7 @@ describe("aturan (c): prioritas kedekatan", () => {
 describe("hitungSaranJurusan aturan (d): pilihan identik", () => {
   it("diperlakukan seperti (a): kampus sama, jurusan lain", () => {
     const p = prodi("UI", "Kedokteran", 3);
-    const hasil = hitungSaranJurusan([p, { ...p }], [prodi("UI", "Fisika", 13), prodi("ITB", "Fisika", 13)]);
+    const hasil = hitungSaranJurusan([p, { ...p }], [prodi("UI", "Fisika", 7), prodi("ITB", "Fisika", 7)]);
     assert.equal(hasil[0].mode, "universitas_sama");
     assert.equal(hasil[0].saran?.namaUniversitas, "UI");
   });
@@ -175,22 +170,22 @@ describe("hitungSaranJurusan aturan (d): pilihan identik", () => {
 
 describe("batas jarak keketatan", () => {
   const pool = [
-    prodi("A", "J1", 5), // SK
-    prodi("A", "J2", 13), // K
-    prodi("A", "J3", 21), // S
-    prodi("A", "J4", 27), // L
-    prodi("A", "J5", 40), // SL
+    prodi("A", "J1", 3), // SK
+    prodi("A", "J2", 7), // K
+    prodi("A", "J3", 15), // S
+    prodi("A", "J4", 25), // L
+    prodi("A", "J5", 40), // L
   ];
 
   it("input sangat ketat tidak pernah dapat longgar atau sangat longgar", () => {
-    const hanyaLonggar = [prodi("A", "J4", 27), prodi("A", "J5", 40), prodi("A", "J6", 80)];
+    const hanyaLonggar = [prodi("A", "J4", 25), prodi("A", "J5", 40), prodi("A", "J6", 80)];
     const hasil = hitungSaranJurusan([prodi("X", "Kedokteran", 2.32)], hanyaLonggar);
     assert.equal(hasil[0].saran, null);
     assert.equal(hasil[0].alasanKosong, "tidak_ada_kandidat");
   });
 
   it("maksimal 2 tingkat lebih longgar untuk tiap tingkat input", () => {
-    for (const score of [2.32, 13, 21, 27]) {
+    for (const score of [2.32, 7, 15]) {
       const hasil = hitungSaranJurusan([prodi("X", "Kedokteran", score)], pool);
       const saran = hasil[0].saran;
       assert.ok(saran, `harus ada saran untuk ${score}`);
@@ -200,12 +195,12 @@ describe("batas jarak keketatan", () => {
   });
 
   it("tingkat yang sama (walau persentase lebih besar) bukan saran", () => {
-    const hasil = hitungSaranJurusan([prodi("X", "Kedokteran", 2)], [prodi("A", "J1", 8.9)]);
+    const hasil = hitungSaranJurusan([prodi("X", "Kedokteran", 2)], [prodi("A", "J1", 4.9)]);
     assert.equal(hasil[0].saran, null);
   });
 
   it("memakai kandidat 2 tingkat bila yang 1 tingkat tidak ada", () => {
-    const hasil = hitungSaranJurusan([prodi("X", "Kedokteran", 2)], [prodi("A", "J3", 21), prodi("A", "J5", 40)]);
+    const hasil = hitungSaranJurusan([prodi("X", "Kedokteran", 2)], [prodi("A", "J3", 15), prodi("A", "J5", 40)]);
     assert.equal(hasil[0].saran?.namaJurusan, "J3");
   });
 
@@ -226,7 +221,7 @@ describe("tidak menyarankan pilihan yang sudah diinput", () => {
   it("menolak id input dan prodi yang sama (beda id)", () => {
     const p1 = prodi("UI", "Kedokteran", 3);
     const p2 = prodi("UI", "Farmasi", 4);
-    const hasil = hitungSaranJurusan([p1, p2], [p1, p2, prodi("UI", "Farmasi", 14, { id: "lain" })]);
+    const hasil = hitungSaranJurusan([p1, p2], [p1, p2, prodi("UI", "Farmasi", 7, { id: "lain" })]);
     for (const h of hasil) assert.equal(h.saran, null);
   });
 });
@@ -235,14 +230,14 @@ describe("preferensi kandidat", () => {
   it("jenjang sama diutamakan", () => {
     const hasil = hitungSaranJurusan(
       [prodi("X", "Kedokteran", 3)],
-      [prodi("A", "Fisika", 13, { jenjang: "D3" }), prodi("B", "Kimia", 21)],
+      [prodi("A", "Fisika", 7, { jenjang: "D3" }), prodi("B", "Kimia", 15)],
     );
     assert.equal(hasil[0].saran?.namaJurusan, "Kimia");
   });
   it("dalam satu tingkat, yang paling khas diutamakan, bukan yang paling longgar", () => {
     const hasil = hitungSaranJurusan(
       [prodi("X", "Kedokteran", 3)],
-      [prodi("A", "J1", 16.9), prodi("A", "J2", 13.2), prodi("A", "J3", 9.1)],
+      [prodi("A", "J1", 9.9), prodi("A", "J2", 7.6), prodi("A", "J3", 5.1)],
     );
     assert.equal(hasil[0].saran?.namaJurusan, "J2");
   });

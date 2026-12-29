@@ -1,18 +1,22 @@
 /** Posisi bersaing SNBP: fungsi murni, kartu hasil, dan hitung ulang hasil lama. */
 import "./helpers/envSupabaseUji";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { buatFakeSupabase } from "./_fakeSupabase";
 import {
   KALIMAT_PILIHAN_DUA_SANGAT_KETAT,
   KALIMAT_TANPA_KEKETATAN,
   PERINGKAT_POSISI,
-  persaingan,
+  pitaKeketatan,
   posisiBersaing,
   posisiPilihan,
   type Posisi,
+  URUTAN_PITA,
 } from "@/lib/assessment/posisiBersaing";
+import { calculateKeketatan } from "@/lib/assessment/calculatePeluang";
+import { keketatanSnbt } from "@/lib/assessment/snbt/persaingan";
+import { tingkatKeketatan } from "@/lib/shared/saranJurusan";
 
 const NILAI = [60, 75.99, 76, 85.99, 86, 100];
 const K = [0.5, 4.99, 5, 9.99, 10, 19.99, 20, 150];
@@ -29,7 +33,7 @@ describe("posisiBersaing", () => {
   });
 
   test("batas tepat masuk pita yang lebih longgar / kelompok nilai lebih tinggi", () => {
-    assert.deepEqual([4.99, 5, 9.99, 10, 19.99, 20].map(persaingan), ["sangat ketat", "ketat", "ketat", "sedang", "sedang", "longgar"]);
+    assert.deepEqual([4.99, 5, 9.99, 10, 19.99, 20].map(pitaKeketatan), ["Sangat ketat", "Ketat", "Ketat", "Sedang", "Sedang", "Longgar"]);
     assert.deepEqual([posisiBersaing(75.99, 15, 1), posisiBersaing(76, 15, 1)], ["KECIL", "SEDANG"]);
     assert.deepEqual([posisiBersaing(85.99, 2, 1), posisiBersaing(86, 2, 1)], ["KECIL", "TANTANGAN"]);
     assert.equal(posisiBersaing(100, 0.5, 1), "TANTANGAN");
@@ -93,6 +97,24 @@ function render(props: object): string {
     env: { ...process.env, NODE_OPTIONS: "" },
   });
 }
+
+describe("satu skala keketatan", () => {
+  test("SNBP, SNBT, dan saran jurusan memakai pitaKeketatan", () => {
+    for (const k of [2, 5, 9.99, 10, 19.99, 20, 45]) {
+      const pita = pitaKeketatan(k)!;
+      assert.equal(calculateKeketatan(k, 100).label, pita);
+      assert.equal(keketatanSnbt(10000, k * 100)!.label, pita);
+      assert.equal(URUTAN_PITA[tingkatKeketatan(k)], pita);
+    }
+    assert.equal(calculateKeketatan(10, 0).label, "Belum tersedia");
+  });
+
+  test("tidak ada skala kedua di kode", () => {
+    const hasil = spawnSync("git", ["grep", "-nE", "getKeketatanLabel|Sangat (Longgar|Ketat)|keketatan_label as", "--", "app", "components", "lib"], { encoding: "utf8" });
+    // git grep keluar 1 bila tidak ada yang cocok.
+    assert.deepEqual([hasil.status, hasil.stdout], [1, ""]);
+  });
+});
 
 describe("kolom kartu", () => {
   test("judul, ikon (i), badge, dan fakta", () => {

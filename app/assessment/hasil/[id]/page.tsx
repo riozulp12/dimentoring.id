@@ -1,4 +1,4 @@
-import { persaingan, posisiPilihan } from "@/lib/assessment/posisiBersaing";
+import { pitaKeketatan, posisiPilihan, URUTAN_PITA } from "@/lib/assessment/posisiBersaing";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -12,7 +12,7 @@ import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import HasilSnbt from "./HasilSnbt";
 import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil";
 import { harusTampilLeadCapture, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
-import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan, URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
+import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan } from "@/lib/shared/saranJurusan";
 import { CATATAN_CADANGAN, rapikanCatatan } from "@/lib/shared/catatanAssessment";
 import { catatanTampil, namaPilihan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 import { aksiTryout, HREF_TRYOUT } from "@/lib/shared/saranProdukAssessment";
@@ -104,7 +104,7 @@ function dataCatatanSnbp(
     pilihan: pilihan.map((p) => ({
       jurusan: p.namaJurusan,
       ptn: p.namaUniversitas,
-      keketatanLabel: persaingan(p.keketatanScore),
+      keketatanLabel: pitaKeketatan(p.keketatanScore),
       posisi: p.posisi,
     })),
   };
@@ -313,7 +313,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     const rekomendasi = rekomendasiByAsal.get(pilihan.urutanPilihan) ?? null;
     // Alasan kosong diturunkan dari tingkat keketatan pilihan itu sendiri
     // (lib/shared/saranJurusan.ts): paling longgar = memang tidak dicarikan.
-    const sudahPalingLonggar = tingkatKeketatan(pilihan.keketatanScore) >= URUTAN_TINGKAT.length - 1;
+    const sudahPalingLonggar = tingkatKeketatan(pilihan.keketatanScore) >= URUTAN_PITA.length - 1;
     return {
       pilihanAsalUrutan: pilihan.urutanPilihan,
       rekomendasi,

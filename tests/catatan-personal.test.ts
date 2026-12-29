@@ -35,7 +35,7 @@ const SEMUA: DataCatatan[] = [
     snbp(p, dua(p, "KECIL")),
     snbp(p, dua(p, p, "Hukum")),
   ]),
-  ...["Sangat Ketat", "Ketat", "Sedang", "Sangat Longgar", null].flatMap((l) => [snbt(l, 1), snbt(l, 4, PANJANG)]),
+  ...["Sangat ketat", "Ketat", "Sedang", "Longgar", null].flatMap((l) => [snbt(l, 1), snbt(l, 4, PANJANG)]),
 ];
 
 // Daftar terpisah dari kode: kalau pemeriksa melonggar, tes ini tetap menangkap.
@@ -91,7 +91,7 @@ describe("templat catatan", () => {
       assert.match(t, /jangan kendur/);
       assert.doesNotMatch(t, /cadangan/);
     }
-    assert.match(templatCatatan(snbt("Sangat Ketat", 2)), /cadangan[\s\S]*jalur lain/);
+    assert.match(templatCatatan(snbt("Sangat ketat", 2)), /cadangan[\s\S]*jalur lain/);
   });
 
   it("label catatan harus sama dengan label kartu, urut pilihan; kata terlarang ditolak", () => {
@@ -173,7 +173,7 @@ describe("tanda baca", () => {
             semua.push(snbp(p, lain, nama), snbp(p, { ...lain, ...dua(p, p, nama) }));
           }
         }
-        for (const l of ["Sangat Ketat", "Sedang", "Sangat Longgar", null]) semua.push(snbt(l, 1, nama), snbt(l, 2, nama));
+        for (const l of ["Sangat ketat", "Sedang", "Longgar", null]) semua.push(snbt(l, 1, nama), snbt(l, 2, nama));
       }
     }
     for (const d of semua) {
@@ -222,7 +222,7 @@ describe("variasi templat", () => {
   });
 
   it("variasi SNBT juga lolos aturan dan tidak menyebut angka itu", () => {
-    for (const label of ["Sangat Ketat", "Ketat", "Sedang", "Longgar", "Sangat Longgar", null]) {
+    for (const label of ["Sangat ketat", "Ketat", "Sedang", "Longgar", "Longgar", null]) {
       for (const nama of ["Fisika", "Kimia", "Biologi", "Matematika", "Statistika", "Geofisika"]) {
         const d = snbt(label, 2, nama);
         const t = templatCatatan(d);
@@ -366,7 +366,7 @@ describe("cakupan pilihan", () => {
   });
 
   it("SNBT empat pilihan: jumlah, paling ketat dan longgar dari data, distribusi", () => {
-    const d = snbtCampur(["KIMIA", "Sedang"], ["BIOLOGI", "Ketat"], ["FISIKA", "Sangat Ketat", 9], ["STATISTIKA", "Sangat Ketat", 3]);
+    const d = snbtCampur(["KIMIA", "Sedang"], ["BIOLOGI", "Ketat"], ["FISIKA", "Sangat ketat", 9], ["STATISTIKA", "Sangat ketat", 3]);
     const [p1, p2, p3] = lolosAturan(d);
     assert.ok(p1.includes("empat pilihan, dengan Statistika di Undip sebagai yang paling ketat dan Kimia di Undip sebagai yang paling longgar"), p1);
     assert.ok(p2.includes("ada dua pilihan sangat ketat, satu ketat, dan satu sedang."), p2);
@@ -374,7 +374,7 @@ describe("cakupan pilihan", () => {
     assert.doesNotMatch([p1, p2, p3].join(" "), /peluang|lolos|\d/i);
     const prompt = promptCatatan(d);
     assert.match(prompt, /Jumlah pilihan: empat/);
-    assert.match(prompt, /dua Sangat Ketat, satu Ketat, satu Sedang/);
+    assert.match(prompt, /dua Sangat ketat, satu Ketat, satu Sedang/);
     assert.match(prompt, /Paling ketat: Statistika di Undip.*\nPaling longgar: Kimia di Undip/);
     assert.doesNotMatch(prompt, /Biologi|Fisika/);
   });
@@ -382,7 +382,7 @@ describe("cakupan pilihan", () => {
   it("SNBT satu sampai tiga pilihan; label sama menyebut satu nama", () => {
     lolosAturan(snbtCampur(["FISIKA", "Ketat"]));
     lolosAturan(snbtCampur(["FISIKA", "Sedang"], ["KIMIA", "Longgar"]));
-    lolosAturan(snbtCampur(["FISIKA", "Ketat"], ["KIMIA", null], ["BIOLOGI", "Sangat Longgar"]));
+    lolosAturan(snbtCampur(["FISIKA", "Ketat"], ["KIMIA", null], ["BIOLOGI", "Longgar"]));
     lolosAturan(snbtCampur(["FISIKA", null], ["KIMIA", null]));
     const d = snbtCampur(["FISIKA", "Ketat"], ["KIMIA", "Ketat"], ["BIOLOGI", "Ketat"]);
     const t = lolosAturan(d).join(" ");

@@ -6,6 +6,8 @@
  * `calculatePeluang` hanya mengisi kolom lama di database; tidak pernah ditampilkan.
  */
 
+import { pitaKeketatan } from "./posisiBersaing";
+
 export type TingkatKejuaraan = "internasional" | "nasional" | "provinsi" | "kabupaten_kota";
 export type JuaraBerapa = "juara_1" | "juara_2" | "juara_3" | "partisipasi";
 
@@ -177,19 +179,6 @@ export function bacaNilaiPilihan(
   };
 }
 
-/** Skala label Keketatan — resmi (FR-3.2b, ditulis pertama kali di PRD Bagian
- * 7.4.4, REVISI dari skala lama yang tidak pernah tercatat di PRD). SATU-
- * SATUNYA tempat skala ini boleh didefinisikan — Assessment SNBP, Rekomendasi
- * Jurusan, dan Widget Cek Keketatan landing page semuanya lewat
- * calculateKeketatan (yang memanggil fungsi ini), jangan hardcode ulang. */
-export function getKeketatanLabel(keketatanScore: number): string {
-  if (keketatanScore > 30) return "Sangat Longgar";
-  if (keketatanScore > 25) return "Longgar";
-  if (keketatanScore > 17) return "Sedang";
-  if (keketatanScore > 9) return "Ketat";
-  return "Sangat Ketat";
-}
-
 /** Formula publik (FR-3.2) — sama untuk semua siswa pada PTN+jurusan+jenjang yang sama. */
 export function calculateKeketatan(
   kuotaTahunBerjalan: number,
@@ -198,7 +187,7 @@ export function calculateKeketatan(
   // Peminat 0 tidak seharusnya terjadi (data historis nyata), tapi dijaga di sini
   // supaya tidak menghasilkan Infinity/NaN kalau data sumber (snpmb.id) belum lengkap.
   const score = jumlahPeminatTahunLalu > 0 ? round2((kuotaTahunBerjalan / jumlahPeminatTahunLalu) * 100) : 0;
-  return { score, label: getKeketatanLabel(score) };
+  return { score, label: pitaKeketatan(score) ?? "Belum tersedia" };
 }
 
 /**

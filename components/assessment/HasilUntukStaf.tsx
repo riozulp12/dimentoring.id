@@ -7,7 +7,7 @@ import { JALUR_LABEL } from "@/lib/shared/ptnJurusanLabels";
 import IkonInfo from "@/components/assessment/IkonInfo";
 import { KALIMAT_ASUMSI_NILAI } from "@/lib/assessment/calculatePeluang";
 import { faktaPersaingan } from "@/components/assessment/KolomPosisiBersaing";
-import { KALIMAT_TANPA_KEKETATAN, LABEL_POSISI } from "@/lib/assessment/posisiBersaing";
+import { KALIMAT_TANPA_KEKETATAN, LABEL_POSISI, pitaKeketatan } from "@/lib/assessment/posisiBersaing";
 import type { HasilAksesStaf } from "@/lib/assessment/aksesStaf";
 import type { HasilSnbpStaf, IsiAssessmentStaf } from "@/lib/assessment/aksesStafData";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
@@ -63,7 +63,9 @@ function Snbp({ data }: { data: HasilSnbpStaf }) {
       {data.pilihan.map((p) => (
         <Bagian key={p.urutan} judul={`Pilihan ${p.urutan}`}>
           <p>{p.prodi ? `${p.prodi.jenjang} ${p.prodi.nama_jurusan}, ${p.prodi.nama_universitas}` : "-"}</p>
-          <p>Keketatan {angka(p.keketatanScore)}%</p>
+          <p className={labelColorClass(pitaKeketatan(p.keketatanScore) ?? "")}>
+            Keketatan {angka(p.keketatanScore)}%{pitaKeketatan(p.keketatanScore) ? ` - ${pitaKeketatan(p.keketatanScore)}` : ""}
+          </p>
           <p>Posisi bersaing (perkiraan): {p.posisi ? LABEL_POSISI[p.posisi] : KALIMAT_TANPA_KEKETATAN}</p>
           {p.posisi ? <p className={redup}>{faktaPersaingan(p.keketatanScore)}</p> : null}
         </Bagian>

@@ -440,7 +440,7 @@ CREATE TABLE assessment_pilihan (
     urutan_pilihan SMALLINT NOT NULL CHECK (urutan_pilihan BETWEEN 1 AND 4),
     ptn_jurusan_id UUID NOT NULL REFERENCES ptn_jurusan(id),
     keketatan_score DECIMAL(5,2) NOT NULL,   -- formula publik: (kuota/peminat)*100
-    keketatan_label VARCHAR(30) NOT NULL,    -- 'Sangat Ketat'/'Sedang'/'Sangat Longgar'
+    keketatan_label VARCHAR(30) NOT NULL,    -- diisi pitaKeketatan; tampilan dihitung ulang dari score
     peluang_score DECIMAL(5,2) NOT NULL,     -- personal, terpisah dari keketatan
     peluang_label VARCHAR(30) NOT NULL,      -- 'Peluang Kecil'/'Sedang'/'Peluang Besar'
     is_rekomendasi BOOLEAN NOT NULL DEFAULT false, -- true jika masuk "Rekomendasi Jurusan"

@@ -7,9 +7,9 @@ export const KELAS_MAIN_HASIL =
 
 /** Warna label kualitatif Keketatan — PRD Bagian 7.4.3: merah=ketat/kecil, hijau=sedang, biru=longgar/besar. */
 export function labelColorClass(label: string): string {
-  if (label.includes("Ketat") || label.includes("Kecil")) return "text-[#E70A0A]";
+  if (/ketat|kecil/i.test(label)) return "text-[#E70A0A]";
   if (label.includes("Sedang")) return "text-[#0CBA00]";
-  if (label.includes("Longgar") || label.includes("Besar")) return "text-[#006ABD]";
+  if (/longgar|besar/i.test(label)) return "text-[#006ABD]";
   return "text-black";
 }
 

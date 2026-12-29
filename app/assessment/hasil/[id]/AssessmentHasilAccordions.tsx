@@ -10,11 +10,11 @@ import LatihanLebihLengkap from "@/components/latihan/LatihanLebihLengkap";
 import { TautanLihatSemua } from "@/components/program/KepalaRekomendasi";
 import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
-import { BingkaiHasil, BingkaiPilihan } from "./KartuHasil";
+import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 import IkonInfo from "@/components/assessment/IkonInfo";
 import KolomPosisiBersaing from "@/components/assessment/KolomPosisiBersaing";
-import type { Posisi } from "@/lib/assessment/posisiBersaing";
+import { pitaKeketatan, type Posisi } from "@/lib/assessment/posisiBersaing";
 
 export interface PilihanCardData {
   urutanPilihan: number;
@@ -70,6 +70,12 @@ const KEKETATAN_KETERANGAN = "Seberapa ramai peminat prodi ini, sama untuk semua
 function formatNilai(value: number | null): string {
   if (value === null) return "-";
   return value.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Persen beserta label pita (sama dengan baris "Persaingan"). */
+function teksKeketatan(score: number): string {
+  const pita = pitaKeketatan(score);
+  return `${formatNilai(score)}%${pita ? ` - ${pita}` : ""}`;
 }
 
 function formatCount(value: number): string {
@@ -177,8 +183,8 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
               <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
               <IkonInfo label="Keterangan keketatan" teks={[KEKETATAN_KETERANGAN]} rata="tengah" />
             </div>
-            <p className="text-center text-base font-semibold tracking-[-0.02em] sm:text-lg text-black">
-              {formatNilai(pilihan.keketatanScore)}%
+            <p className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pitaKeketatan(pilihan.keketatanScore) ?? "")}`}>
+              {teksKeketatan(pilihan.keketatanScore)}
             </p>
           </div>
           <KolomPosisiBersaing posisi={pilihan.posisi} keketatanScore={pilihan.keketatanScore} urutanPilihan={pilihan.urutanPilihan} />
@@ -206,9 +212,9 @@ function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: 
             <IkonInfo label="Keterangan keketatan" teks={[KEKETATAN_KETERANGAN]} rata="tengah" />
           </div>
           <p
-            className="text-center text-base font-semibold tracking-[-0.02em] sm:text-lg text-black"
+            className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pitaKeketatan(pilihan.keketatanScore) ?? "")}`}
           >
-            {formatNilai(pilihan.keketatanScore)}%
+            {teksKeketatan(pilihan.keketatanScore)}
           </p>
         </div>
         <KolomPosisiBersaing posisi={pilihan.posisi} keketatanScore={pilihan.keketatanScore} urutanPilihan={pilihan.urutanPilihan} />

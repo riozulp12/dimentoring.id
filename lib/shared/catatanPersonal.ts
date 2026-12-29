@@ -5,8 +5,7 @@
  */
 
 import type { SumberNilaiPendukung } from "@/lib/assessment/calculatePeluang";
-import { LABEL_POSISI, type Posisi } from "@/lib/assessment/posisiBersaing";
-import { URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
+import { LABEL_POSISI, URUTAN_PITA, type Posisi } from "@/lib/assessment/posisiBersaing";
 import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
 
 export interface PilihanCatatan {
@@ -104,7 +103,7 @@ const adaPosisi = (data: DataCatatan, posisi: Posisi) => data.pilihan.some((p) =
 export function perluAlternatif(data: DataCatatan): boolean {
   return data.jalur === "snbp"
     ? adaPosisi(data, "KECIL") || adaPosisi(data, "TANTANGAN")
-    : data.pilihan.some((p) => p.keketatanLabel?.endsWith("Ketat"));
+    : data.pilihan.some((p) => /ketat$/i.test(p.keketatanLabel ?? ""));
 }
 
 /** Ditulis kode, bukan AI, supaya penjelasan selisih nilai selalu sama dan tidak membuka rumus. */
@@ -283,7 +282,7 @@ function sebutProdi(data: DataCatatan): string {
   return [...new Set(data.pilihan.map((p) => namaPilihan(p.jurusan, p.ptn)))].slice(0, 2).join(" dan ");
 }
 
-const peringkat = (label: string | null) => (URUTAN_TINGKAT as readonly string[]).indexOf(label ?? "");
+const peringkat = (label: string | null) => (URUTAN_PITA as readonly string[]).indexOf(label ?? "");
 
 /** Gambaran semua pilihan SNBT: paling ketat dan paling longgar dipilih dari data keketatan, bukan urutan. */
 function ringkasSnbt(data: DataCatatan) {
@@ -293,7 +292,7 @@ function ringkasSnbt(data: DataCatatan) {
   const ketat = berlabel[0] ?? data.pilihan[0];
   const akhir = berlabel.at(-1);
   const longgar = akhir && akhir.keketatanLabel !== ketat.keketatanLabel ? akhir : null;
-  const distribusi = URUTAN_TINGKAT.map((tingkat) => ({
+  const distribusi = URUTAN_PITA.map((tingkat) => ({
     tingkat,
     jumlah: data.pilihan.filter((p) => p.keketatanLabel === tingkat).length,
   })).filter((d) => d.jumlah > 0);
@@ -344,8 +343,8 @@ function paragrafApresiasi(data: DataCatatan): string {
 
 function maknaLabel(label: string | null | undefined): string {
   if (!label) return "Jadi, pakai dulu hasil ini sebagai titik awal untuk mencari tahu lebih banyak.";
-  if (label.endsWith("Ketat")) return "Label itu menandakan peminatnya ramai dibanding daya tampung, bukan ukuran kemampuanmu.";
-  if (label.endsWith("Longgar")) return "Label itu menandakan persaingannya relatif lebih lapang, tetapi persiapanmu tetap berarti.";
+  if (/ketat$/i.test(label)) return "Label itu menandakan peminatnya ramai dibanding daya tampung, bukan ukuran kemampuanmu.";
+  if (/longgar$/i.test(label)) return "Label itu menandakan persaingannya relatif lebih lapang, tetapi persiapanmu tetap berarti.";
   return "Label itu menandakan persaingannya ada di tengah, jadi persiapan yang rapi bisa sangat membantu.";
 }
 
@@ -433,7 +432,7 @@ export function templatCatatan(data: DataCatatan): string {
 
 function dataSnbp(data: DataCatatan): string[] {
   return data.pilihan.map((p, i) =>
-    [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Persaingan: ${p.keketatanLabel}`, `Posisi bersaing: ${p.posisi ? LABEL_POSISI[p.posisi] : "belum tersedia"}`]
+    [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Persaingan: ${p.keketatanLabel.toLowerCase()}`, `Posisi bersaing: ${p.posisi ? LABEL_POSISI[p.posisi] : "belum tersedia"}`]
       .filter(Boolean)
       .join(". "),
   );
