@@ -1,7 +1,7 @@
 # Kebijakan Privasi dimentoring.id
 
-Berlaku sejak: 25 Desember 2026
-Versi: v3
+Berlaku sejak: 30 Desember 2026
+Versi: v4
 
 Kebijakan ini menjelaskan data apa yang kami kumpulkan di dimentoring.id, untuk apa, dan hak kamu atas data itu. Kami menyusunnya mengacu pada Undang-Undang Pelindungan Data Pribadi (UU No. 27 Tahun 2022).
 

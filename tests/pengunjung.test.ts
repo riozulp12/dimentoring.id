@@ -168,8 +168,8 @@ describe("tampilan admin", () => {
 });
 
 describe("kebijakan privasi", () => {
-  it("halaman dan dokumen sumber memuat hal yang sama; versi tidak berubah", () => {
-    assert.equal(KEBIJAKAN_PRIVASI_VERSI, "v3");
+  it("halaman dan dokumen sumber memuat hal yang sama; versi naik bersama isinya", () => {
+    assert.equal(KEBIJAKAN_PRIVASI_VERSI, "v4");
     for (const kalimat of ["Do Not Track", "Sidik itu berganti tiap hari", "tanpa identitas", "(Gemini)"]) {
       for (const f of ["app/kebijakan/page.tsx", "docs/legal/kebijakan-privasi-v1.md"]) assert.ok(baca(f).includes(kalimat), `${f}: ${kalimat}`);
     }
