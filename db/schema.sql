@@ -9327,3 +9327,30 @@ INSERT INTO templat_wa (kode, nama, isi, urutan) VALUES
  E'Halo {nama}, ini tim Dimentoring. Profil kamu di Dimentoring belum lengkap. Kalau berkenan, kamu bisa melengkapinya di {tautan}\n\nKalau kamu tidak ingin dihubungi, balas BERHENTI.', 3)
 ON CONFLICT (kode) DO NOTHING;
 
+
+-- Pop-up campaign: brosur gambar + tautan tujuan (PRD 7.5.7; db/campaign_brosur.sql).
+-- Aditif dan idempoten: database Preview dan Production SATU, aman dijalankan sebelum kode baru.
+-- link_tujuan sudah ada (NOT NULL); "tanpa tautan" disimpan sebagai string kosong, jadi tidak diubah.
+ALTER TABLE landing_campaign ADD COLUMN IF NOT EXISTS link_tujuan TEXT;
+ALTER TABLE landing_campaign ADD COLUMN IF NOT EXISTS brosur_path TEXT;  -- nama berkas di bucket campaign-brosur
+ALTER TABLE landing_campaign ADD COLUMN IF NOT EXISTS brosur_alt TEXT;   -- NULL = teks bawaan aplikasi
+
+-- Bucket PUBLIK: isinya materi promosi yang dilihat pengunjung tanpa login, tanpa data pribadi; gambar
+-- diambil lewat URL publik. SENGAJA tanpa policy apa pun di storage.objects (termasuk SELECT), supaya isi
+-- bucket tidak bisa didaftar lewat API dan brosur yang belum tayang tidak ketahuan.
+-- TULIS hanya lewat rute server (service_role).
+-- Dilewati bila skema storage tidak ada atau hanya tiruan (PGlite).
+DO $$
+BEGIN
+    IF to_regclass('storage.buckets') IS NOT NULL THEN
+        BEGIN
+            EXECUTE $q$
+                INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+                VALUES ('campaign-brosur', 'campaign-brosur', true, 2097152, ARRAY['image/jpeg', 'image/png', 'image/webp'])
+                ON CONFLICT (id) DO NOTHING
+            $q$;
+        EXCEPTION WHEN undefined_column THEN
+            INSERT INTO storage.buckets (id, name, public) VALUES ('campaign-brosur', 'campaign-brosur', true) ON CONFLICT (id) DO NOTHING;
+        END;
+    END IF;
+END $$;

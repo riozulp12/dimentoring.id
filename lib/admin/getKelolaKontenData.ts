@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
+import { BUCKET_BROSUR } from "@/lib/shared/campaignBrosur";
 import { extractSubtesNama, type ReviewKontenItem } from "@/lib/mentor/reviewKonten";
 
 /**
@@ -46,6 +47,8 @@ export interface LandingCampaignAdminItem {
   id: string;
   judul: string;
   linkTujuan: string;
+  brosurUrl: string | null;
+  brosurAlt: string | null;
   tanggalMulai: string | null;
   tanggalSelesai: string | null;
   status: string;
@@ -56,7 +59,7 @@ export interface LandingCampaignAdminItem {
 export async function getLandingCampaignAdminList(): Promise<LandingCampaignAdminItem[]> {
   const { data, error } = await supabaseServer
     .from("landing_campaign")
-    .select("id, judul, link_tujuan, tanggal_mulai, tanggal_selesai, status, created_at")
+    .select("id, judul, link_tujuan, brosur_path, brosur_alt, tanggal_mulai, tanggal_selesai, status, created_at")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -68,6 +71,10 @@ export async function getLandingCampaignAdminList(): Promise<LandingCampaignAdmi
     id: row.id as string,
     judul: row.judul as string,
     linkTujuan: row.link_tujuan as string,
+    brosurUrl: row.brosur_path
+      ? supabaseServer.storage.from(BUCKET_BROSUR).getPublicUrl(row.brosur_path as string).data.publicUrl
+      : null,
+    brosurAlt: row.brosur_alt as string | null,
     tanggalMulai: row.tanggal_mulai as string | null,
     tanggalSelesai: row.tanggal_selesai as string | null,
     status: row.status as string,

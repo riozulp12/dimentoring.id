@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import InputField from "@/components/ui/InputField";
 import Button from "@/components/ui/Button";
 import Toggle from "@/components/ui/Toggle";
+import { ALT_BAWAAN, MAKS_BYTE_BROSUR, MIME_BROSUR, tautanAman } from "@/lib/shared/campaignBrosur";
 import type { LandingCampaignAdminItem } from "@/lib/admin/getKelolaKontenData";
 
 /**
@@ -11,15 +12,6 @@ import type { LandingCampaignAdminItem } from "@/lib/admin/getKelolaKontenData";
  * (initialItem ada = edit, tidak ada = tambah), pola sama dengan
  * KontenInfoAdminForm.tsx. PRD Bagian 13 (landing_campaign — BARU).
  */
-
-function isValidUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 export default function LandingCampaignAdminForm({
   initialItem,
@@ -33,11 +25,39 @@ export default function LandingCampaignAdminForm({
   const [judul, setJudul] = useState(initialItem?.judul ?? "");
   const [linkTujuan, setLinkTujuan] = useState(initialItem?.linkTujuan ?? "");
   const [linkError, setLinkError] = useState<string | null>(null);
+  // Terisi sesudah campaign baru tersimpan, supaya gagal unggah lalu coba lagi tidak membuat campaign ganda.
+  const [idTersimpan, setIdTersimpan] = useState(initialItem?.id);
+  const [brosurUrl, setBrosurUrl] = useState(initialItem?.brosurUrl ?? null);
+  const [brosurAlt, setBrosurAlt] = useState(initialItem?.brosurAlt ?? "");
+  const [berkas, setBerkas] = useState<{ file: File; url: string } | null>(null);
+  const [hapusBrosur, setHapusBrosur] = useState(false);
+  const [brosurError, setBrosurError] = useState<string | null>(null);
   const [tanggalMulai, setTanggalMulai] = useState(initialItem?.tanggalMulai ?? "");
   const [tanggalSelesai, setTanggalSelesai] = useState(initialItem?.tanggalSelesai ?? "");
   const [statusAktif, setStatusAktif] = useState(initialItem ? initialItem.status === "aktif" : true);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => () => void (berkas && URL.revokeObjectURL(berkas.url)), [berkas]);
+  const pratinjau = berkas?.url ?? (hapusBrosur ? null : brosurUrl);
+
+  function pilihBerkas(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    // Pemeriksaan awal saja; server memeriksa ulang isi berkasnya.
+    if (!MIME_BROSUR.includes(file.type)) return setBrosurError("Brosur harus berupa gambar JPG, PNG, atau WebP.");
+    if (file.size > MAKS_BYTE_BROSUR) return setBrosurError("Ukuran brosur maksimal 2 MB. Perkecil gambar lalu pilih lagi.");
+    setBrosurError(null);
+    setHapusBrosur(false);
+    setBerkas({ file, url: URL.createObjectURL(file) });
+  }
+
+  function buangBrosur() {
+    setBerkas(null);
+    setHapusBrosur(true);
+    setBrosurError(null);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,8 +65,8 @@ export default function LandingCampaignAdminForm({
     setLinkError(null);
 
     const trimmedLink = linkTujuan.trim();
-    if (!isValidUrl(trimmedLink)) {
-      setLinkError("Isi dengan link yang valid (harus diawali http:// atau https://).");
+    if (trimmedLink && !tautanAman(trimmedLink)) {
+      setLinkError("Pakai jalur internal (/...) atau https ke dimentoring.id, WhatsApp resmi, atau Instagram resmi Dimentoring.");
       return;
     }
     if (tanggalMulai && tanggalSelesai && tanggalSelesai < tanggalMulai) {
@@ -59,14 +79,15 @@ export default function LandingCampaignAdminForm({
     const payload = {
       judul: judul.trim(),
       linkTujuan: trimmedLink,
+      brosurAlt: brosurAlt.trim(),
       tanggalMulai: tanggalMulai || undefined,
       tanggalSelesai: tanggalSelesai || undefined,
       status,
     };
 
     try {
-      const url = initialItem ? `/api/kelola-konten/campaign/${initialItem.id}` : "/api/kelola-konten/campaign";
-      const method = initialItem ? "PATCH" : "POST";
+      const url = idTersimpan ? `/api/kelola-konten/campaign/${idTersimpan}` : "/api/kelola-konten/campaign";
+      const method = idTersimpan ? "PATCH" : "POST";
       const response = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -79,10 +100,30 @@ export default function LandingCampaignAdminForm({
         return;
       }
 
+      const id = idTersimpan ?? (json.id as string);
+      setIdTersimpan(id);
+
+      let urlBaru = hapusBrosur ? null : brosurUrl;
+      if (berkas || (hapusBrosur && brosurUrl)) {
+        const isian = new FormData();
+        if (berkas) isian.set("file", berkas.file);
+        const res = await fetch(`/api/kelola-konten/campaign/${id}/brosur`, berkas ? { method: "POST", body: isian } : { method: "DELETE" });
+        const hasil = await res.json();
+        if (!res.ok || !hasil.success) {
+          setSubmitError(`Campaign tersimpan, tetapi brosur gagal: ${hasil.error ?? "coba lagi nanti."}`);
+          setIsSubmitting(false);
+          return;
+        }
+        urlBaru = hasil.brosurUrl ?? null;
+        setBrosurUrl(urlBaru);
+      }
+
       onSuccess({
-        id: initialItem?.id ?? (json.id as string),
+        id,
         judul: judul.trim(),
         linkTujuan: trimmedLink,
+        brosurUrl: urlBaru,
+        brosurAlt: brosurAlt.trim() || null,
         tanggalMulai: tanggalMulai || null,
         tanggalSelesai: tanggalSelesai || null,
         status,
@@ -111,7 +152,35 @@ export default function LandingCampaignAdminForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-black">Link Tujuan</label>
+        <label className="text-sm font-medium text-black">Brosur pop-up (JPG, PNG, atau WebP, maks. 2 MB)</label>
+        <input type="file" accept={MIME_BROSUR.join(",")} onChange={pilihBerkas} className="text-sm text-black" />
+        {brosurError ? <p className="text-sm text-[#E70A0A]">{brosurError}</p> : null}
+        {pratinjau ? (
+          <div className="flex flex-col items-center gap-2 rounded-[16px] bg-black/60 p-3">
+            <p className="text-xs text-white">Pratinjau pop-up</p>
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={pratinjau} alt={brosurAlt.trim() || ALT_BAWAAN} className="block max-h-64 w-auto max-w-full rounded-[12px]" />
+              <span aria-hidden="true" className="absolute right-1 top-1 flex size-8 items-center justify-center rounded-full bg-black/70 text-white">
+                ✕
+              </span>
+            </div>
+            <button type="button" onClick={buangBrosur} className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-[#E70A0A]">
+              Hapus brosur
+            </button>
+          </div>
+        ) : (
+          <p className="text-xs text-[#7E7C7C]">Tanpa brosur, pop-up tidak tampil.</p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-black">Teks alternatif gambar (opsional)</label>
+        <InputField type="text" size="md" value={brosurAlt} onChange={(e) => setBrosurAlt(e.target.value)} placeholder={ALT_BAWAAN} />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-black">Tautan tujuan (opsional)</label>
         <InputField
           type="text"
           size="md"
@@ -121,7 +190,7 @@ export default function LandingCampaignAdminForm({
             setLinkTujuan(e.target.value);
             setLinkError(null);
           }}
-          placeholder="https://..."
+          placeholder="/program atau https://..."
         />
         {linkError ? <p className="text-sm text-[#E70A0A]">{linkError}</p> : null}
       </div>

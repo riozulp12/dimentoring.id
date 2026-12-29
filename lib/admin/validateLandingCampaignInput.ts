@@ -6,21 +6,15 @@
  * murni (tidak ada query DB).
  */
 
+import { tautanAman } from "@/lib/shared/campaignBrosur";
+
 const VALID_STATUS = ["aktif", "nonaktif"];
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-
-function isValidUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 export interface LandingCampaignInputBody {
   judul?: string;
   linkTujuan?: string;
+  brosurAlt?: string;
   tanggalMulai?: string;
   tanggalSelesai?: string;
   status?: string;
@@ -28,7 +22,9 @@ export interface LandingCampaignInputBody {
 
 export interface ValidatedLandingCampaignInput {
   judul: string;
+  /** "" = pop-up tanpa tautan (kolomnya NOT NULL). */
   link_tujuan: string;
+  brosur_alt: string | null;
   tanggal_mulai: string | null;
   tanggal_selesai: string | null;
   status: string;
@@ -43,10 +39,13 @@ export function validateLandingCampaignInput(body: LandingCampaignInputBody): Va
   if (!judul) return { ok: false, error: "Judul wajib diisi." };
 
   const linkTujuan = typeof body.linkTujuan === "string" ? body.linkTujuan.trim() : "";
-  if (!linkTujuan) return { ok: false, error: "Link Tujuan wajib diisi." };
-  if (!isValidUrl(linkTujuan)) {
-    return { ok: false, error: "Link Tujuan harus berupa URL yang valid (diawali http:// atau https://)." };
+  if (linkTujuan && !tautanAman(linkTujuan)) {
+    return {
+      ok: false,
+      error: "Tautan tujuan ditolak. Pakai jalur internal (/...) atau https ke dimentoring.id, WhatsApp resmi, atau Instagram resmi Dimentoring.",
+    };
   }
+  const brosurAlt = typeof body.brosurAlt === "string" ? body.brosurAlt.trim().slice(0, 200) : "";
 
   if (!body.status || !VALID_STATUS.includes(body.status)) {
     return { ok: false, error: "Status tidak valid." };
@@ -79,6 +78,7 @@ export function validateLandingCampaignInput(body: LandingCampaignInputBody): Va
     data: {
       judul,
       link_tujuan: linkTujuan,
+      brosur_alt: brosurAlt || null,
       tanggal_mulai: tanggalMulai,
       tanggal_selesai: tanggalSelesai,
       status: body.status,

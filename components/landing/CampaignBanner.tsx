@@ -30,7 +30,8 @@ function CloseIcon() {
 
 export interface CampaignBannerProps {
   judul: string;
-  linkTujuan: string;
+  /** null = banner tanpa tautan. */
+  linkTujuan: string | null;
   onClose: () => void;
   onHeightChange: (height: number) => void;
 }
@@ -48,13 +49,19 @@ export default function CampaignBanner({ judul, linkTujuan, onClose, onHeightCha
 
   return (
     <div ref={rootRef} className="fixed inset-x-0 top-0 z-[60] bg-[#081EEA] text-white">
-      <a
-        href={linkTujuan}
-        className="flex w-full items-center justify-center gap-2 px-10 py-2.5 text-center transition-colors hover:bg-[#0a24ff] sm:px-12"
-      >
-        <p className="line-clamp-1 text-xs font-medium sm:text-sm">{judul}</p>
-        <ArrowIcon />
-      </a>
+      {linkTujuan ? (
+        <a
+          href={linkTujuan}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-full items-center justify-center gap-2 px-10 py-2.5 text-center transition-colors hover:bg-[#0a24ff] sm:px-12"
+        >
+          <p className="line-clamp-1 text-xs font-medium sm:text-sm">{judul}</p>
+          <ArrowIcon />
+        </a>
+      ) : (
+        <p className="line-clamp-1 px-10 py-2.5 text-center text-xs font-medium sm:px-12 sm:text-sm">{judul}</p>
+      )}
       <button
         type="button"
         onClick={onClose}

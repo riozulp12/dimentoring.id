@@ -14,6 +14,7 @@ import {
   type MateriPublicItem,
 } from "@/lib/dashboard/getProgramData";
 import { PROGRAM_KATEGORI_SLUG } from "@/lib/shared/kelasLabels";
+import PopupCampaign from "@/components/landing/PopupCampaign";
 import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/sections/Footer";
 import KelasDaftarButton from "@/components/program/KelasDaftarButton";
@@ -153,6 +154,7 @@ export default async function KelasDetailPublicPage({ params }: { params: Promis
   return (
     <div className="flex w-full flex-col">
       <Navbar {...navbarProps} activeItem="program" />
+      <PopupCampaign />
       <main className="mx-auto w-full max-w-[1040px] flex-1 px-5 py-10 sm:px-8 sm:py-12 md:px-12 lg:px-0 lg:py-16">
         <BackLink href={`/program/${PROGRAM_KATEGORI_SLUG[kelas.programKategori]}`}>{kelas.programKategoriLabel}</BackLink>
 

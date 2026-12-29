@@ -8,48 +8,12 @@ import CampaignBanner from "./CampaignBanner";
 import type { ActiveLandingCampaign } from "@/lib/landing/getActiveLandingCampaign";
 
 /**
- * Orkestrator alur bertahap popup-lalu-banner landing page (PRD Bagian 13
- * landing_campaign — BARU). Menggantikan <Navbar/> langsung di app/page.tsx
- * SUPAYA CampaignBanner (kalau step-nya "banner") bisa menggeser Navbar turun
- * lewat topOffsetPx — satu-satunya tempat popup & banner campaign dirender,
- * jangan ditempel manual di komponen lain.
- *
- * STATE MACHINE (sessionStorage, PER TAB/SESI — reset begitu tab/incognito
- * baru dibuka):
- * - "loading": render awal SSR/sebelum useEffect jalan — TIDAK render popup
- *   maupun banner (mencegah flash salah & hydration mismatch, sessionStorage
- *   cuma bisa dibaca di client).
- * - "popup": campaign_popup_closed BELUM ada → popup tampil, banner TIDAK.
- * - "banner": campaign_popup_closed SUDAH true DAN campaign_banner_closed
- *   BELUM ada → banner tampil, popup TIDAK (mereka TIDAK PERNAH bersamaan).
- * - "hidden": campaign_banner_closed SUDAH true (atau tidak ada campaign
- *   valid sama sekali) → keduanya tidak tampil, sisa sesi ini.
+ * Alur pop-up lalu banner di beranda (PRD 7.5.7). Menggantikan <Navbar/> di
+ * app/page.tsx supaya CampaignBanner bisa menggeser Navbar lewat topOffsetPx.
+ * Banner muncul sesudah pop-up ditutup (atau tidak perlu tampil) dan tidak
+ * pernah bersamaan dengannya. Keadaan tertutup disimpan di sessionStorage per
+ * versi brosur, jadi brosur baru tampil lagi.
  */
-
-const POPUP_CLOSED_KEY = "campaign_popup_closed";
-const BANNER_CLOSED_KEY = "campaign_banner_closed";
-
-type Step = "loading" | "popup" | "banner" | "hidden";
-
-function readSessionFlag(key: string): boolean {
-  try {
-    return sessionStorage.getItem(key) === "true";
-  } catch {
-    // sessionStorage tidak bisa diakses (mis. private mode ketat) — anggap
-    // belum pernah ditutup, popup tetap tampil tiap load (fallback aman,
-    // bukan nge-block popup selamanya).
-    return false;
-  }
-}
-
-function writeSessionFlag(key: string) {
-  try {
-    sessionStorage.setItem(key, "true");
-  } catch {
-    // Diamkan — kalau gagal ditulis, popup/banner cuma akan muncul lagi di
-    // load berikutnya, bukan error yang perlu diblokir ke user.
-  }
-}
 
 export default function CampaignChrome({
   campaign,
@@ -60,50 +24,46 @@ export default function CampaignChrome({
   activeItem: NavItemKey;
   navbarProps: NavbarSessionProps;
 }) {
-  const [step, setStep] = useState<Step>("loading");
+  const [popupSelesai, setPopupSelesai] = useState(false);
+  const [bannerDitutup, setBannerDitutup] = useState(false);
   const [bannerHeight, setBannerHeight] = useState(0);
+  const kunciBanner = campaign ? `campaign_banner_ditutup:${campaign.id}:${campaign.versi}` : "";
 
   useEffect(() => {
-    if (!campaign) {
-      setStep("hidden");
-      return;
+    try {
+      // sessionStorage hanya ada di browser, dibaca sesudah hidrasi.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (kunciBanner && sessionStorage.getItem(kunciBanner) === "true") setBannerDitutup(true);
+    } catch {
+      // Tidak bisa dibaca: anggap belum ditutup.
     }
-    if (readSessionFlag(BANNER_CLOSED_KEY)) {
-      setStep("hidden");
-      return;
-    }
-    setStep(readSessionFlag(POPUP_CLOSED_KEY) ? "banner" : "popup");
-  }, [campaign]);
+  }, [kunciBanner]);
 
-  const closePopup = useCallback(() => {
-    writeSessionFlag(POPUP_CLOSED_KEY);
-    setStep("banner");
-  }, []);
-
+  const selesaikanPopup = useCallback(() => setPopupSelesai(true), []);
   const closeBanner = useCallback(() => {
-    writeSessionFlag(BANNER_CLOSED_KEY);
+    try {
+      sessionStorage.setItem(kunciBanner, "true");
+    } catch {
+      // Gagal disimpan: banner muncul lagi di muatan berikutnya.
+    }
     setBannerHeight(0);
-    setStep("hidden");
-  }, []);
+    setBannerDitutup(true);
+  }, [kunciBanner]);
 
-  if (!campaign) {
-    return <Navbar activeItem={activeItem} {...navbarProps} />;
-  }
+  const banner = !!campaign && popupSelesai && !bannerDitutup;
 
   return (
     <>
-      {step === "banner" ? (
+      {banner ? (
         <CampaignBanner
           judul={campaign.judul}
-          linkTujuan={campaign.linkTujuan}
+          linkTujuan={campaign.tautan}
           onClose={closeBanner}
           onHeightChange={setBannerHeight}
         />
       ) : null}
-      <Navbar activeItem={activeItem} {...navbarProps} topOffsetPx={step === "banner" ? bannerHeight : 0} />
-      {step === "popup" ? (
-        <CampaignPopup judul={campaign.judul} linkTujuan={campaign.linkTujuan} onClose={closePopup} />
-      ) : null}
+      <Navbar activeItem={activeItem} {...navbarProps} topOffsetPx={banner ? bannerHeight : 0} />
+      {campaign && !bannerDitutup ? <CampaignPopup campaign={campaign} onSelesai={selesaikanPopup} /> : null}
     </>
   );
 }

@@ -1,62 +1,110 @@
 "use client";
 
-import Mascot from "@/components/ui/Mascot";
-import Button from "@/components/ui/Button";
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { kunciPopup, perluPopup } from "@/lib/shared/campaignBrosur";
+import type { ActiveLandingCampaign } from "@/lib/landing/getActiveLandingCampaign";
 
 /**
- * STEP 1 dari alur bertahap popup-lalu-banner (PRD Bagian 13 landing_campaign
- * — BARU). Muncul otomatis begitu CampaignChrome memutuskan step="popup".
- * Overlay + stopPropagation pola sama dengan components/ui/Modal.tsx, tapi
- * dibuat komponen terpisah (bukan reuse Modal) karena kontennya spesifik:
- * judul font besar + maskot dekoratif + SATU CTA besar ke link_tujuan, beda
- * dari isi form-form Modal generik lainnya.
+ * Pop-up brosur campaign (PRD 7.5.7), sekali per sesi per versi brosur.
+ * Gambar baru dimuat kalau pop-up memang akan tampil; gagal dimuat = tidak tampil.
  */
 
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className="size-5" xmlns="http://www.w3.org/2000/svg">
-      <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-    </svg>
-  );
+function sudahDitutup(kunci: string): boolean {
+  try {
+    return sessionStorage.getItem(kunci) === "true";
+  } catch {
+    return false;
+  }
 }
 
-export interface CampaignPopupProps {
-  judul: string;
-  linkTujuan: string;
-  onClose: () => void;
-}
+export default function CampaignPopup({
+  campaign,
+  onSelesai,
+}: {
+  campaign: ActiveLandingCampaign;
+  /** Dipanggil saat pop-up ditutup atau tidak akan tampil. */
+  onSelesai?: () => void;
+}) {
+  const pathname = usePathname();
+  const [tampil, setTampil] = useState(false);
+  const tombolTutup = useRef<HTMLButtonElement>(null);
+  const selesai = useRef(onSelesai);
+  useEffect(() => {
+    selesai.current = onSelesai;
+  }, [onSelesai]);
 
-export default function CampaignPopup({ judul, linkTujuan, onClose }: CampaignPopupProps) {
+  const { id, versi, brosurUrl } = campaign;
+  useEffect(() => {
+    if (!brosurUrl || !perluPopup({ id, versi, brosurUrl }, pathname, sudahDitutup)) {
+      selesai.current?.();
+      return;
+    }
+    let batal = false;
+    const gambar = new window.Image();
+    gambar.onload = () => !batal && setTampil(true);
+    gambar.onerror = () => !batal && selesai.current?.();
+    gambar.src = brosurUrl;
+    return () => {
+      batal = true;
+    };
+  }, [id, versi, brosurUrl, pathname]);
+
+  function tutup() {
+    try {
+      sessionStorage.setItem(kunciPopup(id, versi), "true");
+    } catch {
+      // Gagal disimpan: pop-up muncul lagi di muatan berikutnya.
+    }
+    setTampil(false);
+    selesai.current?.();
+  }
+  const tutupRef = useRef(tutup);
+  useEffect(() => {
+    tutupRef.current = tutup;
+  });
+
+  useEffect(() => {
+    if (!tampil) return;
+    const sebelumnya = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    tombolTutup.current?.focus({ preventScroll: true });
+    const tekan = (e: KeyboardEvent) => {
+      if (e.key === "Escape") tutupRef.current();
+    };
+    document.addEventListener("keydown", tekan);
+    return () => {
+      document.removeEventListener("keydown", tekan);
+      if (sebelumnya?.isConnected) sebelumnya.focus({ preventScroll: true });
+    };
+  }, [tampil]);
+
+  if (!tampil || !brosurUrl) return null;
+
+  // eslint-disable-next-line @next/next/no-img-element
+  const gambar = <img src={brosurUrl} alt={campaign.alt} className="block max-h-[80dvh] w-auto max-w-full rounded-[16px]" />;
+
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
-      aria-hidden="true"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        onClick={(event) => event.stopPropagation()}
-        className="modal-content-scrollable relative flex max-h-[85vh] w-full max-w-md flex-col items-center gap-5 overflow-y-auto rounded-[24px] bg-white p-6 text-center shadow-[0_8px_32px_rgba(0,0,0,0.25)] sm:p-8"
-      >
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/60" onClick={tutup} aria-hidden="true" />
+      <div role="dialog" aria-modal="true" aria-label={campaign.judul} className="relative flex max-w-md justify-center">
+        {campaign.tautan ? (
+          <a href={campaign.tautan} target="_blank" rel="noopener noreferrer" onClick={tutup}>
+            {gambar}
+          </a>
+        ) : (
+          gambar
+        )}
         <button
+          ref={tombolTutup}
           type="button"
-          onClick={onClose}
+          onClick={tutup}
           aria-label="Tutup"
-          className="absolute right-4 top-4 flex size-8 items-center justify-center rounded-lg text-[#7E7C7C] hover:bg-gray-100"
+          className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black"
         >
-          <CloseIcon />
+          <svg viewBox="0 0 24 24" fill="none" className="size-6" aria-hidden="true">
+            <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
         </button>
-
-        <Mascot variant="Happy" alt="" loading="eager" className="h-28 w-auto select-none sm:h-32" />
-
-        <h2 className="text-xl leading-[1.3] font-extrabold tracking-[-0.4px] text-black sm:text-2xl">{judul}</h2>
-
-        <a href={linkTujuan} className="w-full">
-          <Button type="button" variant="primary" size="lg" className="w-full">
-            Lihat Sekarang
-          </Button>
-        </a>
       </div>
     </div>
   );

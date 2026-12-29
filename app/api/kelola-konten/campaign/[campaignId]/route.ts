@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
+import { hapusBrosur } from "@/lib/admin/brosurCampaign";
 import { validateLandingCampaignInput, type LandingCampaignInputBody } from "@/lib/admin/validateLandingCampaignInput";
 
 /** Edit/Hapus Banner Campaign — PRD Bagian 13 (landing_campaign — BARU). */
@@ -71,7 +72,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
   const { data: existing, error: existingError } = await supabaseServer
     .from("landing_campaign")
-    .select("id")
+    .select("id, brosur_path")
     .eq("id", campaignId)
     .maybeSingle();
   if (existingError) {
@@ -88,6 +89,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     console.error("[kelola-konten/campaign DELETE] delete failed:", JSON.stringify(deleteError, null, 2));
     return errorResponse("Gagal menghapus campaign. Coba lagi nanti.", 500);
   }
+
+  await hapusBrosur(existing.brosur_path as string | null);
 
   return NextResponse.json({ success: true });
 }
