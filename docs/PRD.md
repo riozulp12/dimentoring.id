@@ -994,6 +994,8 @@ Dipicu oleh fitur Upgrade Role (Bagian 7.0.6) — komponen ini **hanya muncul ji
 
 # BAGIAN 13 — DATA MODEL (Diperluas & Direvisi)
 
+**Harga coret kelas:** `kelas.harga_coret` (integer, opsional, > 0) adalah harga paket penuh normal sebelum potongan. Hanya tampilan pemasaran; tidak dipakai pembayaran, honor, diskon, kupon, atau laporan. Lihat `db/harga_coret_kelas.sql`.
+
 **Klik menu (Analytics):** `klik_menu_harian(tanggal, menu_key, peran, jumlah)` adalah penghitung harian agregat klik menu siswa, navbar publik, dan tombol aksi utama. Peran hanya `siswa` atau `pengunjung` (ditentukan server; Admin/Mentor tidak dihitung). Tanpa identitas, IP, atau user agent. Disimpan permanen (`klik_menu_bersihkan()` tidak menghapus apa pun). Lihat `db/klik_menu.sql`.
 
 **Pengunjung harian (Analytics):** `pengunjung_harian(tanggal, peran, pengunjung_unik, total_kunjungan, sebaran 1/2/3/4+)` permanen; `pengunjung_sidik_sementara` menyimpan sidik harian anonim (HMAC IP + user agent, kunci berganti tiap hari WIB) paling lama 1-2 hari. Menghormati GPC/DNT; Admin/Mentor/bot tidak dihitung. Lihat `db/pengunjung_harian.sql`.
