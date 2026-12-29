@@ -7,6 +7,7 @@ import { getProgramPreviewSections, type ProgramSection } from "@/lib/dashboard/
 import { getKontenInfoTerbuka } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { susunSectionProgram } from "@/lib/shared/programOverview";
 import { PROGRAM_KATEGORI_TAGLINE } from "@/lib/shared/kelasLabels";
+import PopupCampaign from "@/components/landing/PopupCampaign";
 import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/sections/Footer";
 import KelasCardFrame from "@/components/program/KelasCardFrame";
@@ -71,6 +72,7 @@ export default async function ProgramPage() {
   return (
     <div className="flex w-full flex-col">
       <Navbar {...navbarProps} activeItem="program" />
+      <PopupCampaign />
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-5 py-10 sm:px-8 sm:py-12 md:px-12 lg:px-20 lg:py-16">
         <div className="mb-8 flex flex-col gap-2 sm:mb-10">
           <h1 className="text-2xl font-bold tracking-[-0.02em] text-black sm:text-3xl">Program Dimentoring</h1>

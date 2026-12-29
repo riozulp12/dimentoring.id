@@ -5,6 +5,7 @@ import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
 import LandingCampaignAdminForm from "./LandingCampaignAdminForm";
 import { formatDeadline } from "@/lib/shared/formatDeadline";
+import { tautanAman } from "@/lib/shared/campaignBrosur";
 import type { LandingCampaignAdminItem } from "@/lib/admin/getKelolaKontenData";
 
 /**
@@ -84,7 +85,7 @@ export default function LandingCampaignAdminList({ initialItems }: { initialItem
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-[#7E7C7C]">
-          Cuma 1 campaign aktif (paling baru dibuat) yang tampil di landing page — popup dulu, baru banner.
+          Cuma 1 campaign aktif (paling baru dibuat) yang tampil: pop-up brosur di beranda dan halaman program, lalu banner di beranda.
         </p>
         <Button type="button" variant="primary" size="md" onClick={openAddForm}>
           + Buat Campaign
@@ -112,14 +113,21 @@ export default function LandingCampaignAdminList({ initialItems }: { initialItem
                 <tr key={item.id} className="border-b border-[#E3E3E3] last:border-0">
                   <td className="px-4 py-3 text-black">{item.judul}</td>
                   <td className="max-w-[220px] px-4 py-3">
-                    <a
-                      href={item.linkTujuan}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block truncate text-[#081EEA] hover:underline"
-                    >
-                      {item.linkTujuan}
-                    </a>
+                    {tautanAman(item.linkTujuan) ? (
+                      <a
+                        href={item.linkTujuan}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block truncate text-[#081EEA] hover:underline"
+                      >
+                        {item.linkTujuan}
+                      </a>
+                    ) : (
+                      <span className="block truncate text-[#7E7C7C]">
+                        {item.linkTujuan ? `Tidak diizinkan: ${item.linkTujuan}` : "-"}
+                      </span>
+                    )}
+                    <span className="text-xs text-[#7E7C7C]">{item.brosurUrl ? "Ada brosur" : "Belum ada brosur"}</span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-[#7E7C7C]">
                     {formatPeriode(item.tanggalMulai, item.tanggalSelesai)}
