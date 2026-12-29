@@ -33,8 +33,8 @@ export const SEGMEN_LABEL: Record<Segmen, string> = {
 };
 
 export const CATATAN_KONTAK_MAX = 300;
-export const TEMPLAT_NAMA_MAX = 80;
-export const TEMPLAT_ISI_MAX = 1000;
+export const TEMPLAT_NAMA_MAX = 60;
+export const TEMPLAT_ISI_MAX = 600;
 export const TEMPLAT_KODE_RE = /^[a-z0-9_]{2,40}$/;
 
 export interface TemplatWa {
@@ -81,4 +81,45 @@ export function isiTemplat(isi: string, nilai: { nama: string; kelas: string; ta
 /** noWa wajib sudah 62xx (lib/shared/noWa.ts). */
 export function urlWa(noWa: string, pesan: string): string {
   return `https://wa.me/${noWa}?text=${encodeURIComponent(pesan)}`;
+}
+
+export const PENAMPUNG = ["{nama}", "{kelas}", "{tautan}"] as const;
+
+/** Data fiktif untuk pratinjau templat; jangan diganti data siswa asli. */
+export const CONTOH_PRATINJAU = { nama: "Rani", kelas: "Kelas SNBT Intensif", tautan: "https://dimentoring.id" };
+
+/** Alasan templat ditolak; null = sah. Dipakai server (penentu) dan form. */
+export function validasiTemplat(nama: string, isi: string): string | null {
+  if (!nama.trim() || [...nama.trim()].length > TEMPLAT_NAMA_MAX) return `Nama wajib, maksimal ${TEMPLAT_NAMA_MAX} karakter.`;
+  if (!isi.trim() || [...isi.trim()].length > TEMPLAT_ISI_MAX) return `Isi wajib, maksimal ${TEMPLAT_ISI_MAX} karakter.`;
+  // Kurawal yang tersisa sesudah penampung sah dibuang = penampung asing atau salah ketik.
+  if (/[{}]/.test(isi.replace(/\{(nama|kelas|tautan)\}/g, ""))) return `Penampung yang diizinkan hanya ${PENAMPUNG.join(" ")}.`;
+  return null;
+}
+
+/** Hanya untuk peringatan; templat tanpa kalimat ini tetap boleh disimpan. */
+export const adaKalimatBerhenti = (isi: string) => /balas\s+\W*berhenti/i.test(isi);
+
+export const urutkanTemplat = (daftar: TemplatWa[]) => [...daftar].sort((a, b) => a.urutan - b.urutan || a.kode.localeCompare(b.kode));
+
+/** Isi dropdown "Templat pesan". */
+export const templatAktif = (daftar: TemplatWa[]) => urutkanTemplat(daftar).filter((t) => t.aktif);
+
+/** Geser satu templat; hasilnya hanya baris yang nomor urutnya berubah. */
+export function geserTemplat(daftar: TemplatWa[], kode: string, arah: -1 | 1): TemplatWa[] {
+  const urut = urutkanTemplat(daftar);
+  const i = urut.findIndex((t) => t.kode === kode);
+  const j = i + arah;
+  if (i < 0 || j < 0 || j >= urut.length) return [];
+  [urut[i], urut[j]] = [urut[j], urut[i]];
+  return urut.flatMap((t, n) => (t.urutan === n + 1 ? [] : [{ ...t, urutan: n + 1 }]));
+}
+
+/** Kode internal templat baru, diturunkan dari nama dan tidak menimpa yang ada. */
+export function kodeTemplatBaru(nama: string, dipakai: string[]): string {
+  const dasar = nama.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36);
+  const awal = dasar.length >= 2 ? dasar : "templat";
+  let kode = awal;
+  for (let n = 2; dipakai.includes(kode); n += 1) kode = `${awal}_${n}`;
+  return kode;
 }

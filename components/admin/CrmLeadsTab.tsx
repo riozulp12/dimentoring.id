@@ -1,18 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
-import SelectField from "@/components/ui/SelectField";
+import AturTemplatWa from "@/components/admin/AturTemplatWa";
+import { ISIAN } from "@/components/admin/PemetaanProdiClient";
 import {
   CATATAN_KONTAK_MAX,
   SEGMEN,
   SEGMEN_LABEL,
   STATUS_KONTAK,
   STATUS_KONTAK_LABEL,
-  TEMPLAT_ISI_MAX,
-  TEMPLAT_NAMA_MAX,
   alasanTakBisaHubungi,
+  templatAktif,
   type BarisCrm,
   type Segmen,
   type StatusKontak,
@@ -22,8 +22,6 @@ import {
 /** Tab "Leads" di Analytics (PRD 7.4.6): hubungi satu per satu lewat wa.me. Tanpa kirim otomatis, tanpa ekspor. */
 
 const OPSI_STATUS = STATUS_KONTAK.map((s) => ({ value: s, label: STATUS_KONTAK_LABEL[s] }));
-const KOTAK = "rounded-lg border border-[#E3E3E3] px-3 py-2.5 font-normal disabled:bg-gray-50";
-const TEMPLAT_BARU: TemplatWa = { kode: "", nama: "", isi: "", aktif: true, urutan: 0 };
 
 async function panggil(url: string, body?: unknown) {
   const res = await fetch(url, {
@@ -43,8 +41,7 @@ export default function CrmLeadsTab() {
   const [error, setError] = useState<string | null>(null);
   const [sibuk, setSibuk] = useState<string | null>(null);
   const [catatan, setCatatan] = useState<{ baris: BarisCrm; teks: string } | null>(null);
-  const [kelolaTemplat, setKelolaTemplat] = useState(false);
-  const [draf, setDraf] = useState<(TemplatWa & { baru: boolean }) | null>(null);
+  const [aturTemplat, setAturTemplat] = useState(false);
 
   const muat = useCallback(async () => {
     const p = new URLSearchParams({ segmen: filter.segmen, status: filter.status, q: filter.q, halaman: String(filter.halaman) });
@@ -73,7 +70,7 @@ export default function CrmLeadsTab() {
     return () => clearTimeout(t);
   }, [muatTemplat]);
 
-  const aktif = templat.filter((t) => t.aktif);
+  const aktif = templatAktif(templat);
   const kode = aktif.some((t) => t.kode === kodeTerpilih) ? kodeTerpilih : (aktif[0]?.kode ?? "");
 
   async function kirim(kunci: string, body: Record<string, unknown>) {
@@ -101,74 +98,7 @@ export default function CrmLeadsTab() {
     else setError("Browser memblokir tab baru. Izinkan pop-up lalu klik Hubungi lagi.");
   }
 
-  async function simpanTemplat(e: FormEvent) {
-    e.preventDefault();
-    if (!draf) return;
-    if (draf.baru && templat.some((t) => t.kode === draf.kode)) {
-      setError("Kode templat sudah dipakai.");
-      return;
-    }
-    try {
-      await panggil("/api/admin/crm/templat", draf);
-      setDraf(null);
-      setError(null);
-      await muatTemplat();
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
-
   const galat = error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>;
-
-  if (kelolaTemplat) {
-    return (
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => { setKelolaTemplat(false); setDraf(null); }}>Kembali ke daftar</Button>
-          <Button variant="secondary" size="sm" onClick={() => setDraf({ ...TEMPLAT_BARU, baru: true })}>Templat baru</Button>
-        </div>
-        {galat}
-        {draf && (
-          <form onSubmit={simpanTemplat} className="flex flex-col gap-3 rounded-xl border border-[#E3E3E3] p-4">
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Kode (huruf kecil, angka, _)
-              <input value={draf.kode} disabled={!draf.baru} required onChange={(e) => setDraf({ ...draf, kode: e.target.value })} className={KOTAK} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Nama
-              <input value={draf.nama} maxLength={TEMPLAT_NAMA_MAX} required onChange={(e) => setDraf({ ...draf, nama: e.target.value })} className={KOTAK} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Isi (penampung: {"{nama} {kelas} {tautan}"})
-              <textarea rows={6} required maxLength={TEMPLAT_ISI_MAX} value={draf.isi} onChange={(e) => setDraf({ ...draf, isi: e.target.value })} className="rounded-lg border border-[#E3E3E3] p-3 font-normal" />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Urutan
-              <input type="number" min={0} max={999} value={String(draf.urutan)} onChange={(e) => setDraf({ ...draf, urutan: Number(e.target.value) })} className={KOTAK} />
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={draf.aktif} onChange={(e) => setDraf({ ...draf, aktif: e.target.checked })} /> Aktif
-            </label>
-            <div className="flex gap-2">
-              <Button type="submit">Simpan</Button>
-              <Button variant="secondary" size="sm" onClick={() => setDraf(null)}>Batal</Button>
-            </div>
-          </form>
-        )}
-        <ul className="flex flex-col gap-3">
-          {templat.map((t) => (
-            <li key={t.kode} className="flex flex-col gap-2 rounded-xl border border-[#E3E3E3] p-4">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-semibold">{t.nama}{!t.aktif && <span className="ml-2 text-sm text-[#7E7C7C]">(nonaktif)</span>}</p>
-                <button type="button" className="text-sm font-medium text-[#081EEA]" onClick={() => setDraf({ ...t, baru: false })}>Ubah</button>
-              </div>
-              <p className="text-sm whitespace-pre-wrap text-[#7E7C7C]">{t.isi}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -180,21 +110,30 @@ export default function CrmLeadsTab() {
           </button>
         ))}
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <label className="flex flex-col gap-1 text-sm font-medium">
+      <div className="flex flex-col gap-2 md:flex-row md:items-end">
+        <label className="flex flex-col gap-1 text-sm md:flex-[2]">
           Cari nama
-          <input value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value, halaman: 1 })} className={KOTAK} />
+          <input type="search" maxLength={100} value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value, halaman: 1 })} className={ISIAN} />
         </label>
-        <div className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-1 text-sm md:flex-1">
           Status kontak
-          <SelectField aria-label="Status kontak" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value, halaman: 1 })} options={[{ value: "", label: "Semua status" }, ...OPSI_STATUS]} />
-        </div>
-        <div className="flex flex-col gap-1 text-sm font-medium">
+          <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value, halaman: 1 })} className={ISIAN}>
+            <option value="">Semua status</option>
+            {OPSI_STATUS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm md:flex-1">
           Templat pesan
-          <SelectField aria-label="Templat pesan" value={kode} onChange={(e) => setKodeTerpilih(e.target.value)} options={aktif.map((t) => ({ value: t.kode, label: t.nama }))} />
-        </div>
+          <select value={kode} onChange={(e) => setKodeTerpilih(e.target.value)} className={ISIAN}>
+            {aktif.length === 0 && <option value="">Belum ada templat aktif</option>}
+            {aktif.map((t) => <option key={t.kode} value={t.kode}>{t.nama}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={() => setAturTemplat(true)} className="h-9 shrink-0 rounded-md border border-[#AFAFAF] bg-white px-3 text-sm font-medium transition-colors hover:border-[#081EEA]">
+          Atur templat
+        </button>
       </div>
-      <button type="button" className="self-start text-sm font-medium text-[#081EEA]" onClick={() => setKelolaTemplat(true)}>Pengaturan templat</button>
+      <AturTemplatWa open={aturTemplat} onClose={() => setAturTemplat(false)} templat={templat} muatUlang={muatTemplat} />
       {galat}
       {!data ? (
         !error && <p className="text-sm text-[#7E7C7C]">Memuat…</p>

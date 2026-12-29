@@ -5,7 +5,7 @@ import Button from "@/components/ui/Button";
 import type { BarisPemetaan, StatusPemetaan } from "@/lib/admin/kelompokProdi";
 
 const PER_HALAMAN = 50;
-const ISIAN =
+export const ISIAN =
   "h-9 w-full rounded-md border border-[#AFAFAF] bg-white px-3 text-sm text-black outline-none transition-colors hover:border-[#081EEA] focus:border-black";
 const BUNGKUS = "rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white";
 const LABEL: Record<StatusPemetaan, string> = {

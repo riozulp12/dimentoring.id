@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, requireAdminAktif } from "@/lib/admin/enrollmentManual";
 import { daftarTemplat } from "@/lib/admin/crmLead";
 import { supabaseServer } from "@/lib/supabase/server";
-import { TEMPLAT_ISI_MAX, TEMPLAT_KODE_RE, TEMPLAT_NAMA_MAX } from "@/lib/shared/crmLead";
+import { TEMPLAT_KODE_RE, validasiTemplat } from "@/lib/shared/crmLead";
 
 /** Templat WhatsApp: GET daftar, POST buat/ubah/nonaktifkan. Khusus Admin aktif. */
 
@@ -29,8 +29,8 @@ export async function POST(request: NextRequest) {
   const kode = typeof b?.kode === "string" ? b.kode : "";
   const urutan = Number(b?.urutan ?? 0);
   if (!TEMPLAT_KODE_RE.test(kode)) return galat("Kode: 2-40 huruf kecil, angka, atau garis bawah.", 400);
-  if (!nama || [...nama].length > TEMPLAT_NAMA_MAX) return galat(`Nama wajib, maksimal ${TEMPLAT_NAMA_MAX} karakter.`, 400);
-  if (!isi || [...isi].length > TEMPLAT_ISI_MAX) return galat(`Isi wajib, maksimal ${TEMPLAT_ISI_MAX} karakter.`, 400);
+  const tidakSah = validasiTemplat(nama, isi);
+  if (tidakSah) return galat(tidakSah, 400);
   if (!Number.isInteger(urutan) || urutan < 0 || urutan > 999) return galat("Urutan 0-999.", 400);
 
   const { error } = await supabaseServer.rpc("templat_wa_simpan", {

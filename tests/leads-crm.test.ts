@@ -6,7 +6,17 @@ import assert from "node:assert/strict";
 import { before, beforeEach, describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { ADA_PGLITE, buatDbSkema, jalankanPatch, type Pg } from "./helpers/pgliteSkema";
-import { alasanTakBisaHubungi, isiTemplat, samarkanNoWa, urlWa } from "@/lib/shared/crmLead";
+import {
+  adaKalimatBerhenti,
+  alasanTakBisaHubungi,
+  geserTemplat,
+  isiTemplat,
+  kodeTemplatBaru,
+  samarkanNoWa,
+  templatAktif,
+  urlWa,
+  validasiTemplat,
+} from "@/lib/shared/crmLead";
 import { normalisasiNoWa } from "@/lib/shared/noWa";
 
 const ADMIN = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -38,6 +48,31 @@ describe("logika CRM", () => {
     assert.match(alasanTakBisaHubungi({ ...b, status: "minta_berhenti" })!, /berhenti/);
     assert.match(alasanTakBisaHubungi({ ...b, notifWaMati: true })!, /notifikasi/);
     assert.match(alasanTakBisaHubungi({ ...b, noWaSamar: null })!, /Nomor/);
+  });
+});
+
+describe("aturan templat", () => {
+  it("hanya {nama} {kelas} {tautan}; isi kosong atau kepanjangan ditolak", () => {
+    assert.equal(validasiTemplat("A", "Halo {nama} {kelas} {tautan}"), null);
+    for (const isi of ["Halo {email}", "Halo {Nama}", "Halo {nama", "Halo nama}", "{{nama}}"]) assert.match(validasiTemplat("A", isi)!, /Penampung/, isi);
+    for (const isi of ["", "   ", "x".repeat(601)]) assert.match(validasiTemplat("A", isi)!, /Isi/);
+    assert.equal(validasiTemplat("A", "x".repeat(600)), null);
+    for (const nama of ["", "x".repeat(61)]) assert.match(validasiTemplat(nama, "isi")!, /Nama/);
+  });
+  it("kalimat berhenti hanya peringatan", () => {
+    assert.equal(adaKalimatBerhenti("Kalau tidak mau, balas BERHENTI."), true);
+    assert.equal(adaKalimatBerhenti('balas "berhenti"'), true);
+    assert.equal(adaKalimatBerhenti("Halo"), false);
+    assert.equal(validasiTemplat("A", "Halo"), null);
+  });
+  it("dropdown: nonaktif tidak muncul, urut menurut urutan; geser menomori ulang; kode tidak bentrok", () => {
+    const t = (kode: string, urutan: number, aktif = true) => ({ kode, nama: kode, isi: "x", aktif, urutan });
+    const daftar = [t("c", 3), t("a", 1), t("b", 2, false)];
+    assert.deepEqual(templatAktif(daftar).map((x) => x.kode), ["a", "c"]);
+    assert.deepEqual(geserTemplat(daftar, "c", -1).map((x) => [x.kode, x.urutan]), [["c", 2], ["b", 3]]);
+    assert.deepEqual(geserTemplat(daftar, "a", -1), []);
+    assert.equal(kodeTemplatBaru("Belum Bayar!", ["belum_bayar"]), "belum_bayar_2");
+    assert.equal(kodeTemplatBaru("?", []), "templat");
   });
 });
 
@@ -136,6 +171,17 @@ describe("rute Admin CRM", () => {
     const tolak = await leadsRoute.POST(minta("/api/admin/crm/leads", "admin", ADMIN, { kunci: `u:${BERHENTI}`, aksi: "hubungi", templat: "belum_lengkap" }));
     assert.equal(tolak.status, 409);
     assert.equal(panggilanRpc.length, 1);
+  });
+
+  it("templat: server menolak yang tidak sah, menyimpan yang sah atas nama admin", async () => {
+    const kirim = (isi: string, nama = "Baru") =>
+      templatRoute.POST(minta("/api/admin/crm/templat", "admin", ADMIN, { kode: "baru", nama, isi, aktif: false, urutan: 4 }));
+    for (const res of [await kirim("Halo {email}"), await kirim(""), await kirim("x".repeat(601)), await kirim("ok", "x".repeat(61))]) {
+      assert.equal(res.status, 400);
+    }
+    assert.equal(panggilanRpc.length, 0);
+    assert.equal((await kirim("Halo {nama}")).status, 200); // tanpa kalimat berhenti tetap diterima
+    assert.deepEqual([panggilanRpc[0].arg.p_admin, panggilanRpc[0].arg.p_aktif, panggilanRpc[0].arg.p_urutan], [ADMIN, false, 4]);
   });
 
   it("status dan catatan tidak sah ditolak sebelum menyentuh database", async () => {
