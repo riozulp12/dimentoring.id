@@ -16,10 +16,15 @@ import PageTitle from "@/components/dashboard/PageTitle";
 import AnalyticsClient from "@/components/admin/AnalyticsClient";
 import CrmLeadsTab from "@/components/admin/CrmLeadsTab";
 import KlikMenuTab from "@/components/admin/KlikMenuTab";
-import { bacaRentang, getKlikMenu } from "@/lib/admin/klikMenu";
+import PengunjungTab from "@/components/admin/PengunjungTab";
+import { bacaPeran, pilihBulan } from "@/lib/admin/bulanAnalytics";
+import { bacaRentang, getBulanKlik, getKlikHarian, getKlikMenu } from "@/lib/admin/klikMenu";
+import { getBulanPengunjung, getPengunjungBulan, susunPengunjung } from "@/lib/admin/pengunjung";
+import { DAFTAR_KUNCI } from "@/lib/analytics/kunciMenu";
+import { tanggalWib } from "@/lib/shared/hariWib";
 
 /** "Analytics" (Admin) — PRD Bagian 13 (utm_source/utm_campaign, iklan_campaign, pengeluaran_bisnis, enrollments+kelas). */
-function TabAnalytics({ aktif }: { aktif: "ringkasan" | "leads" | "klik" }) {
+function TabAnalytics({ aktif }: { aktif: "ringkasan" | "leads" | "klik" | "pengunjung" }) {
   const kelas = (aktif: boolean) =>
     `px-4 py-2.5 text-sm font-medium ${aktif ? "border-b-2 border-[#081EEA] text-[#081EEA]" : "text-[#7E7C7C] hover:text-black"}`;
   return (
@@ -27,11 +32,12 @@ function TabAnalytics({ aktif }: { aktif: "ringkasan" | "leads" | "klik" }) {
       <Link href="/analytics" className={kelas(aktif === "ringkasan")}>Ringkasan</Link>
       <Link href="/analytics?tab=leads" className={kelas(aktif === "leads")}>Leads</Link>
       <Link href="/analytics?tab=klik" className={kelas(aktif === "klik")}>Klik menu</Link>
+      <Link href="/analytics?tab=pengunjung" className={kelas(aktif === "pengunjung")}>Pengunjung</Link>
     </nav>
   );
 }
 
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ tab?: string; hari?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ tab?: string; hari?: string; bulan?: string; menu?: string; peran?: string }> }) {
   const cookieStore = await cookies();
   const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
@@ -39,16 +45,37 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const { tab, hari } = await searchParams;
+  const { tab, hari, bulan, menu, peran } = await searchParams;
+  const bulanIni = tanggalWib().slice(0, 7);
+  if (tab === "pengunjung") {
+    if ((await hasRoleAktif(session.userId, "admin")) !== true) redirect("/login");
+    const punyaData = await getBulanPengunjung();
+    const pilihan = pilihBulan(bulan, punyaData ?? [], bulanIni);
+    const baris = punyaData ? await getPengunjungBulan(pilihan.bulan) : null;
+    const tampil = bacaPeran(peran);
+    return (
+      <>
+        <PageTitle value="Analytics" />
+        <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 sm:p-6 lg:p-10">
+          <TabAnalytics aktif="pengunjung" />
+          <PengunjungTab data={baris ? susunPengunjung(baris, pilihan.bulan, tampil) : null} pilihan={pilihan} peran={tampil} />
+        </div>
+      </>
+    );
+  }
   if (tab === "klik") {
     if ((await hasRoleAktif(session.userId, "admin")) !== true) redirect("/login");
     const rentang = bacaRentang(hari);
+    const [baris, punyaData] = await Promise.all([getKlikMenu(rentang), getBulanKlik()]);
+    const pilihan = pilihBulan(bulan, punyaData ?? [], bulanIni);
+    const kunci = menu && DAFTAR_KUNCI.has(menu) ? menu : (baris?.[0]?.kunci ?? "nav.home");
+    const harian = punyaData ? await getKlikHarian(pilihan.bulan, kunci) : null;
     return (
       <>
         <PageTitle value="Analytics" />
         <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 sm:p-6 lg:p-10">
           <TabAnalytics aktif="klik" />
-          <KlikMenuTab baris={await getKlikMenu(rentang)} hari={rentang} />
+          <KlikMenuTab baris={baris} hari={rentang} pilihan={pilihan} menu={kunci} harian={harian} />
         </div>
       </>
     );

@@ -6,6 +6,7 @@ import "@fontsource-variable/geist-mono/wght.css";
 import "./globals.css";
 import MetaPixel from "@/components/analytics/MetaPixel";
 import PencatatKlik from "@/components/analytics/PencatatKlik";
+import PencatatKunjungan from "@/components/analytics/PencatatKunjungan";
 
 export const metadata: Metadata = {
   title: "Dimentoring.id - Bertumbuh Bersama Menuju PTN Impian",
@@ -27,6 +28,7 @@ export default function RootLayout({
         {children}
         <MetaPixel />
         <PencatatKlik />
+        <PencatatKunjungan />
       </body>
     </html>
   );

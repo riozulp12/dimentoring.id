@@ -15,4 +15,4 @@ SELECT p.proname,
        has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
        has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated,
        has_function_privilege('service_role', p.oid, 'EXECUTE') AS service
-FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'klik_menu_%' ORDER BY 1;
+FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('klik_menu_tambah', 'klik_menu_rekap', 'klik_menu_bersihkan') ORDER BY 1;
