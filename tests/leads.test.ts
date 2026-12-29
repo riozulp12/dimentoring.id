@@ -1,6 +1,6 @@
 /**
  * Test Lead Capture tahap 1 (PRD 7.4.6, BR-38) — normalisasi nomor WA,
- * cookie atribusi dm_attr (proxy.ts), POST /api/leads, export CSV, dan
+ * cookie atribusi dm_attr (proxy.ts), POST /api/leads, buatCsv, dan
  * otorisasi API Admin leads. Dijalankan terhadap Supabase TIRUAN di memori
  * (tidak pernah menyentuh database asli). Fungsi DB simpan_lead ditiru di
  * `fakeRpc` mengikuti db/add_leads.sql.
@@ -177,14 +177,12 @@ function fakeRpc(name: string, p: Row) {
 type LeadsRoute = typeof import("@/app/api/leads/route");
 type AdminListRoute = typeof import("@/app/api/admin/leads/route");
 type AdminPatchRoute = typeof import("@/app/api/admin/leads/[id]/route");
-type AdminExportRoute = typeof import("@/app/api/admin/leads/export/route");
 type SessionModule = typeof import("@/lib/auth/session");
 type ProxyModule = typeof import("@/proxy");
 
 let leadsRoute: LeadsRoute;
 let adminList: AdminListRoute;
 let adminPatch: AdminPatchRoute;
-let adminExport: AdminExportRoute;
 let sessionLib: SessionModule;
 let proxyMod: ProxyModule;
 
@@ -211,7 +209,6 @@ before(async () => {
   leadsRoute = await import("@/app/api/leads/route");
   adminList = await import("@/app/api/admin/leads/route");
   adminPatch = await import("@/app/api/admin/leads/[id]/route");
-  adminExport = await import("@/app/api/admin/leads/export/route");
   sessionLib = await import("@/lib/auth/session");
   proxyMod = await import("@/proxy");
 });
@@ -469,25 +466,14 @@ describe("export CSV anti-injection", () => {
   it("buatCsv: BOM + header + CRLF", () => {
     assert.equal(buatCsv(["a", "b"], [["=1", 2]]), `﻿"a","b"\r\n"'=1","2"\r\n`);
   });
-  it("export admin: nama '=HYPERLINK(...)' tidak menjadi rumus, nomor format 628", async () => {
-    await postLead({ noWa: "0812 3456 7890", consent: true, nama: '=HYPERLINK("http://evil","x")' });
-    const res = await adminExport.GET(adminRequest("http://localhost/api/admin/leads/export", "admin", ADMIN));
-    assert.equal(res.status, 200);
-    assert.match(res.headers.get("content-type") ?? "", /text\/csv/);
-    const csv = await res.text();
-    assert.ok(csv.includes(`"'=HYPERLINK(""http://evil"",""x"")"`));
-    assert.ok(csv.includes(`"6281234567890"`));
-    assert.ok(!/(^|,)"=/m.test(csv));
-  });
 });
 
 describe("otorisasi API Admin leads", () => {
-  it("siswa & mentor -> 403 di daftar, ubah, export; tanpa login -> 401", async () => {
+  it("siswa & mentor -> 403 di daftar dan ubah; tanpa login -> 401", async () => {
     await postLead({ noWa: "081234567890", consent: true });
     const leadId = db.leads[0].id as string;
     for (const [role, userId] of [["student", SISWA], ["mentor", MENTOR]] as const) {
       assert.equal((await adminList.GET(adminRequest("http://localhost/api/admin/leads", role, userId))).status, 403);
-      assert.equal((await adminExport.GET(adminRequest("http://localhost/api/admin/leads/export", role, userId))).status, 403);
       const patch = await adminPatch.PATCH(
         adminRequest(`http://localhost/api/admin/leads/${leadId}`, role, userId, { method: "PATCH", body: { status: "daftar" } }),
         { params: Promise.resolve({ id: leadId }) },
@@ -597,8 +583,6 @@ describe("bendera NEXT_PUBLIC_LEAD_CAPTURE_ENABLED", () => {
       const list = await adminList.GET(adminRequest("http://localhost/api/admin/leads", "admin", ADMIN));
       assert.equal(list.status, 200);
       assert.equal((await list.json()).leads.length, 1);
-      const csv = await adminExport.GET(adminRequest("http://localhost/api/admin/leads/export", "admin", ADMIN));
-      assert.equal(csv.status, 200);
     });
   });
 });

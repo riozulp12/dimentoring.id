@@ -33,8 +33,8 @@ describe("sidebar admin", () => {
   });
 
   it("item lain tetap aktif hanya di alamatnya sendiri; sidebar memakai aturan yang sama", () => {
-    const leads = itemAdmin.find((i) => i.href === "/leads")!;
-    assert.deepEqual([itemAktif("/leads", leads), itemAktif("/leads/1", leads), itemAktif("/bank-soal", leads)], [true, true, false]);
+    const promo = itemAdmin.find((i) => i.href === "/kode-promo")!;
+    assert.deepEqual([itemAktif("/kode-promo", promo), itemAktif("/kode-promo/1", promo), itemAktif("/bank-soal", promo)], [true, true, false]);
     assert.match(baca("components/dashboard/sidebar.tsx"), /active=\{itemAktif\(pathname, item\)\}/);
   });
 });

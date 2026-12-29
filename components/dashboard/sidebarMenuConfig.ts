@@ -127,7 +127,6 @@ export const sidebarMenus: Record<SidebarRole, SidebarMenuGroup[]> = {
         { icon: "referral", label: "Refund & Anomali", href: "/refund-pembayaran" },
         { icon: "promo", label: "Kode Promo", href: "/kode-promo" },
         { icon: "analytics", label: "Analytics", href: "/analytics" },
-        { icon: "referral", label: "Leads", href: "/leads" },
       ],
     },
   ],

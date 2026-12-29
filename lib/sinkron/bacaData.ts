@@ -6,7 +6,7 @@ import type { DataSinkron } from "@/lib/shared/sinkronSheets";
 const UKURAN = 1000; // batas baris PostgREST
 
 /** Semua baris, berhalaman. Galat mana pun melempar: tidak boleh menulis sheet dari data separuh. */
-async function semua<T>(tabel: string, kolom: string, saring?: [string, string]): Promise<T[]> {
+export async function semua<T>(tabel: string, kolom: string, saring?: [string, string]): Promise<T[]> {
   const hasil: T[] = [];
   for (let dari = 0; ; dari += UKURAN) {
     let q = supabaseServer.from(tabel).select(kolom);
