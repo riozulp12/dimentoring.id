@@ -127,3 +127,45 @@ describe("db/harga_coret_kelas.sql", { skip: !ADA_PGLITE }, () => {
     await db.close();
   });
 });
+
+describe("penjaga kartu 'Mulai dari' (saklar SESI_PILIHAN_AKTIF hidup)", () => {
+  const kartu = (hargaCoret: number | null) =>
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "-e",
+        `const React=require("react");const{renderToStaticMarkup}=require("react-dom/server");
+         const M=require("./components/program/KelasCardMeta.tsx");const C=M.default.default||M.default;
+         const item={id:"k",nama:"K",tipeKelas:"private",tipeKelasLabel:"Private",modePembelajaran:"online",harga:899000,
+         hargaSetelahDiskon:899000,diskonPersen:0,jumlahSesi:10,deskripsi:null,kapasitasInfo:{penuh:false},linkLynkid:null,
+         hargaCoret:${hargaCoret}};
+         process.stdout.write(renderToStaticMarkup(React.createElement(C,{item,sessionRole:null})));`,
+      ],
+      { encoding: "utf8", env: { ...process.env, SESI_PILIHAN_AKTIF: "true" } },
+    );
+  // Kelas gaya persis seperti sebelum harga coret ada.
+  const TEBAL = '<span class="font-bold whitespace-nowrap text-[#081EEA] text-xl">Rp102.000</span>';
+  const periksa = (html: string) => {
+    assert.ok(html.includes(">Mulai dari</span>"), html);
+    assert.ok(html.includes(TEBAL), html);
+    assert.ok(html.includes("Makin banyak sesi, makin hemat"), html);
+    assert.ok(!html.includes("Rp899.000"), "total paket tidak boleh tampil di kartu tanpa diskon");
+  };
+
+  it("tanpa harga coret: per sesi termurah, gaya tebal primary, tanpa coretan", () => {
+    const html = kartu(null);
+    periksa(html);
+    assert.ok(!html.includes("line-through"), html);
+  });
+
+  it("dengan harga coret: sama, ditambah angka coret lebih besar di kiri harga", () => {
+    const html = kartu(1999000);
+    periksa(html);
+    const coret = html.match(/line-through">Rp([\d.]+)</);
+    assert.ok(coret, html);
+    assert.ok(Number(coret[1].replace(/\./g, "")) > 102000, coret[1]);
+    assert.ok(html.indexOf("line-through") < html.indexOf(TEBAL));
+  });
+});
