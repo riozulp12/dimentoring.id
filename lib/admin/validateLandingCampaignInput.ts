@@ -42,7 +42,7 @@ export function validateLandingCampaignInput(body: LandingCampaignInputBody): Va
   if (linkTujuan && !tautanAman(linkTujuan)) {
     return {
       ok: false,
-      error: "Tautan tujuan ditolak. Pakai jalur internal (/...) atau https ke dimentoring.id, wa.me, atau instagram.com.",
+      error: "Tautan tujuan ditolak. Pakai jalur internal (/...) atau https ke dimentoring.id, WhatsApp resmi, atau Instagram resmi Dimentoring.",
     };
   }
   const brosurAlt = typeof body.brosurAlt === "string" ? body.brosurAlt.trim().slice(0, 200) : "";

@@ -9335,8 +9335,10 @@ ALTER TABLE landing_campaign ADD COLUMN IF NOT EXISTS link_tujuan TEXT;
 ALTER TABLE landing_campaign ADD COLUMN IF NOT EXISTS brosur_path TEXT;  -- nama berkas di bucket campaign-brosur
 ALTER TABLE landing_campaign ADD COLUMN IF NOT EXISTS brosur_alt TEXT;   -- NULL = teks bawaan aplikasi
 
--- Bucket PUBLIK-BACA: isinya materi promosi yang memang dilihat pengunjung tanpa login, tanpa data pribadi.
--- TULIS hanya lewat rute server (service_role); tidak ada policy insert/update/delete.
+-- Bucket PUBLIK: isinya materi promosi yang dilihat pengunjung tanpa login, tanpa data pribadi; gambar
+-- diambil lewat URL publik. SENGAJA tanpa policy apa pun di storage.objects (termasuk SELECT), supaya isi
+-- bucket tidak bisa didaftar lewat API dan brosur yang belum tayang tidak ketahuan.
+-- TULIS hanya lewat rute server (service_role).
 -- Dilewati bila skema storage tidak ada atau hanya tiruan (PGlite).
 DO $$
 BEGIN
@@ -9350,10 +9352,5 @@ BEGIN
         EXCEPTION WHEN undefined_column THEN
             INSERT INTO storage.buckets (id, name, public) VALUES ('campaign-brosur', 'campaign-brosur', true) ON CONFLICT (id) DO NOTHING;
         END;
-    END IF;
-    IF to_regclass('storage.objects') IS NOT NULL THEN
-        DROP POLICY IF EXISTS campaign_brosur_baca_publik ON storage.objects;
-        CREATE POLICY campaign_brosur_baca_publik ON storage.objects
-            FOR SELECT TO anon, authenticated USING (bucket_id = 'campaign-brosur');
     END IF;
 END $$;

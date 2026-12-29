@@ -2,6 +2,7 @@
  * Pop-up brosur campaign (landing_campaign): aturan tautan, berkas, dan tampil.
  * Murni, dipakai server dan browser. PRD 7.5.7.
  */
+import { TAUTAN_INSTAGRAM, TAUTAN_WA } from "@/lib/email/layoutEmail";
 import { bacaInfoGambar } from "@/lib/shared/studio-soal/gambar";
 
 export const BUCKET_BROSUR = "campaign-brosur";
@@ -10,27 +11,42 @@ export const MIME_BROSUR = ["image/jpeg", "image/png", "image/webp"];
 export const ALT_BAWAAN = "Brosur kampanye Dimentoring";
 
 /**
- * DAFTAR PUTIH tautan tujuan. Ubah di sini saja.
- * DOMAIN_SENDIRI berlaku beserta semua subdomainnya; HOST_RESMI harus sama persis
- * (WhatsApp dan Instagram resmi yang dipakai di footer situs dan layout email).
+ * DAFTAR PUTIH tautan tujuan. DOMAIN_SENDIRI berlaku beserta semua subdomainnya.
+ * WhatsApp dan Instagram HANYA nomor/akun resmi Dimentoring: diambil dari
+ * TAUTAN_WA dan TAUTAN_INSTAGRAM (lib/email/layoutEmail.ts), ubah di sana.
  */
 export const DOMAIN_SENDIRI = "dimentoring.id";
-export const HOST_RESMI = ["wa.me", "instagram.com", "www.instagram.com"];
+const JALUR_WA = new URL(TAUTAN_WA).pathname;
+const JALUR_IG = new URL(TAUTAN_INSTAGRAM).pathname;
+
+/**
+ * Sisa URL sesudah host dibandingkan mentah (tanpa normalisasi/dekode), jadi
+ * "//", "%2F", "../", huruf besar, dan nomor/akun berawalan sama tidak lolos.
+ */
+const akunResmi = (jalur: string, ekor: RegExp) => (sisa: string) => sisa.startsWith(jalur) && ekor.test(sisa.slice(jalur.length));
+const instagram = akunResmi(JALUR_IG, /^\/?(\?[^#]*)?$/);
+export const HOST_RESMI: Record<string, (sisa: string) => boolean> = {
+  "wa.me": akunResmi(JALUR_WA, /^(\?text=[^&#]*)?$/),
+  "instagram.com": instagram,
+  "www.instagram.com": instagram,
+};
 
 /**
  * Tautan yang boleh disimpan dan dirender: jalur internal "/..." atau https ke
- * host daftar putih. Selain itu null. Host wajib huruf kecil ASCII, tanpa
- * user:pass@ dan tanpa port.
+ * daftar putih. Selain itu null. Host wajib huruf kecil ASCII, tanpa user:pass@
+ * dan tanpa port.
  */
 export function tautanAman(nilai: unknown): string | null {
   // Spasi, karakter kontrol, dan "\" (dibaca browser sebagai "/") ditolak.
   if (typeof nilai !== "string" || !nilai || /[\s\u0000-\u001f\u007f-\u009f\\]/.test(nilai)) return null;
   if (nilai.startsWith("/")) return nilai.startsWith("//") ? null : nilai;
 
-  const host = /^https:\/\/([^/?#]*)/.exec(nilai)?.[1];
-  if (!host || !/^([a-z0-9-]+\.)+[a-z]+$/.test(host) || host.split(".").some((l) => l.startsWith("xn--"))) return null;
-  const diizinkan = host === DOMAIN_SENDIRI || host.endsWith(`.${DOMAIN_SENDIRI}`) || HOST_RESMI.includes(host);
-  if (!diizinkan) return null;
+  const cocok = /^https:\/\/([^/?#]*)(.*)$/.exec(nilai);
+  if (!cocok) return null;
+  const [, host, sisa] = cocok;
+  if (!/^([a-z0-9-]+\.)+[a-z]+$/.test(host) || host.split(".").some((l) => l.startsWith("xn--"))) return null;
+  const sendiri = host === DOMAIN_SENDIRI || host.endsWith(`.${DOMAIN_SENDIRI}`);
+  if (!sendiri && !(Object.hasOwn(HOST_RESMI, host) && HOST_RESMI[host](sisa))) return null;
   try {
     return new URL(nilai).hostname === host ? nilai : null;
   } catch {

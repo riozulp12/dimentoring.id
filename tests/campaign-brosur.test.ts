@@ -16,18 +16,40 @@ import {
   perluPopup,
   tautanAman,
 } from "@/lib/shared/campaignBrosur";
+import { TAUTAN_INSTAGRAM, TAUTAN_WA } from "@/lib/email/layoutEmail";
 import { validateLandingCampaignInput } from "@/lib/admin/validateLandingCampaignInput";
 import { ADA_PGLITE, buatDbSkema, jalankanPatch } from "./helpers/pgliteSkema";
 
 const baca = (rel: string) => readFileSync(rel, "utf8");
 
 describe("tautan tujuan", () => {
-  it("menerima jalur internal dan host daftar putih", () => {
+  it("menerima jalur internal dan dimentoring.id", () => {
     for (const t of [
       "/", "/program", "/program/kelas/abc?x=1#y",
       "https://dimentoring.id", "https://dimentoring.id/program", "https://tryout.dimentoring.id/a",
-      "https://wa.me/6282225982026?text=halo%20kak", "https://instagram.com/dimentoring.id", "https://www.instagram.com/dimentoring.id",
     ]) assert.equal(tautanAman(t), t, t);
+  });
+
+  it("WhatsApp dan Instagram: hanya nomor/akun resmi, sebagai segmen jalur utuh", () => {
+    const nomor = new URL(TAUTAN_WA).pathname.slice(1);
+    const akun = new URL(TAUTAN_INSTAGRAM).pathname.slice(1);
+    const wa = "https://wa.me/";
+    for (const t of [
+      TAUTAN_WA, `${wa}${nomor}?text=halo%20kak%2F1`, TAUTAN_INSTAGRAM,
+      `https://www.instagram.com/${akun}`, `https://instagram.com/${akun}/`, `https://instagram.com/${akun}?igsh=1`,
+    ]) assert.equal(tautanAman(t), t, "resmi");
+
+    const tolakWa = [
+      "", "628000000000", `${nomor}9`, nomor.slice(0, -1), `0${nomor}`, `${nomor}/`, `${nomor}/x`, `/${nomor}`,
+      `%2F${nomor}`, `${nomor}%2F..%2F628000000000`, `${nomor}/../628000000000`, `x/../${nomor}`, `${nomor} `,
+      `${nomor}#x`, `${nomor}?phone=628000000000`, `${nomor}?text=a&phone=628000000000`, "message/ABC",
+    ].map((j) => wa + j);
+    const tolakIg = [
+      "", "akunlain", `${akun}x`, `${akun}.x`, akun.slice(0, -1), akun.toUpperCase(), `${akun}/p/abc`, `${akun}//`,
+      `/${akun}`, `%2F${akun}`, `${akun}%2F..%2Fakunlain`, `${akun}/../akunlain`, `x/../${akun}`, `${akun} `,
+    ].flatMap((j) => [`https://instagram.com/${j}`, `https://www.instagram.com/${j}`]);
+    tolakWa.concat(tolakIg, `https://WA.ME/${nomor}`, `HTTPS://wa.me/${nomor}`, "https://constructor/x")
+      .forEach((t, i) => assert.equal(tautanAman(t), null, `kasus ${i}`));
   });
 
   it("menolak skema lain, //host, userinfo, host mirip/IDN/huruf besar, spasi, kontrol", () => {
@@ -35,7 +57,7 @@ describe("tautan tujuan", () => {
       "", null, "javascript:alert(1)", "data:text/html,x", "http://dimentoring.id", "//evil.com", "/\\evil.com", "/\t/evil.com",
       "evil.com", "program", "https://evil.com", "https://user:pass@dimentoring.id", "https://dimentoring.id@evil.com",
       "https://evil.com@dimentoring.id", "https://dimentoring.id.evil.com", "https://evildimentoring.id", "https://wa.me.evil.com",
-      "https://api.wa.me", "https://dimentorіng.id", "https://xn--dimentorng-ij6e.id", "https://xn--a.dimentoring.id",
+      "https://api.wa.me", "https://wa.me/628000000000", "https://instagram.com/akunlain", "https://dimentorіng.id", "https://xn--dimentorng-ij6e.id", "https://xn--a.dimentoring.id",
       "https://DIMENTORING.ID", "https://dimentoring.id.", "https://.dimentoring.id", "https://dimentoring.id:8443",
       "https://dimentoring.id/a b", " https://dimentoring.id", "https://dimentoring.id/\u0000", "https:/dimentoring.id",
     ]) assert.equal(tautanAman(t), null, String(t));
@@ -177,6 +199,7 @@ describe("db/campaign_brosur.sql", { skip: !ADA_PGLITE }, () => {
     assert.deepEqual(await kolom(), ["brosur_alt", "brosur_path"]);
     const bucket = await db.query("SELECT 1 FROM storage.buckets WHERE id = 'campaign-brosur'");
     assert.equal(bucket.rows.length, 1);
+    assert.doesNotMatch(baca("db/campaign_brosur.sql"), /CREATE POLICY/i);
     await db.close();
   });
 });

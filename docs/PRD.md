@@ -582,7 +582,7 @@ Field `materi.konten` (TEXT) menampung ketiganya tanpa perlu skema berbeda — t
 
 **Tujuan:** Mekanisme campaign bertahap di landing page — muncul sebagai popup/modal saat pertama kali dibuka (menarik perhatian), lalu berubah jadi banner ringkas (tidak mengganggu) setelah interaksi awal atau pada kunjungan berikutnya.
 
-- **Isi pop-up (revisi):** satu gambar brosur (`brosur_path`, JPG/PNG/WebP maks. 2 MB, bucket `campaign-brosur`), teks alternatif (`brosur_alt`), dan tautan tujuan opsional (`link_tujuan`: jalur internal atau https ke dimentoring.id, wa.me, instagram.com). Pop-up tampil sekali per sesi per versi brosur di beranda dan halaman program/kelas; tanpa brosur tidak tampil. Banner ringkas tetap hanya di beranda.
+- **Isi pop-up (revisi):** satu gambar brosur (`brosur_path`, JPG/PNG/WebP maks. 2 MB, bucket `campaign-brosur`), teks alternatif (`brosur_alt`), dan tautan tujuan opsional (`link_tujuan`: jalur internal atau https ke dimentoring.id, atau nomor WhatsApp dan akun Instagram resmi Dimentoring saja). Pop-up tampil sekali per sesi per versi brosur di beranda dan halaman program/kelas; tanpa brosur tidak tampil. Banner ringkas tetap hanya di beranda.
 - Admin membuat/mengelola campaign (`landing_campaign`): judul, isi, gambar, periode tayang (`tanggal_mulai`, `tanggal_selesai`), dan status (`draft`/`aktif`/`nonaktif`).
 - Hanya campaign berstatus `aktif` dan dalam periode tayang yang muncul ke pengunjung.
 - **Functional Requirements:**

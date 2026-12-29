@@ -66,7 +66,7 @@ export default function LandingCampaignAdminForm({
 
     const trimmedLink = linkTujuan.trim();
     if (trimmedLink && !tautanAman(trimmedLink)) {
-      setLinkError("Pakai jalur internal (/...) atau https ke dimentoring.id, wa.me, atau instagram.com.");
+      setLinkError("Pakai jalur internal (/...) atau https ke dimentoring.id, WhatsApp resmi, atau Instagram resmi Dimentoring.");
       return;
     }
     if (tanggalMulai && tanggalSelesai && tanggalSelesai < tanggalMulai) {
@@ -190,7 +190,7 @@ export default function LandingCampaignAdminForm({
             setLinkTujuan(e.target.value);
             setLinkError(null);
           }}
-          placeholder="/program atau https://wa.me/..."
+          placeholder="/program atau https://..."
         />
         {linkError ? <p className="text-sm text-[#E70A0A]">{linkError}</p> : null}
       </div>

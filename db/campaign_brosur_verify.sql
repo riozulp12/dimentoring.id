@@ -8,11 +8,12 @@ WHERE table_schema = 'public' AND table_name = 'landing_campaign'
   AND column_name IN ('link_tujuan', 'brosur_path', 'brosur_alt') ORDER BY column_name;
 
 
--- ---- KUERI 2: bucket. Harapan: 1 baris, public = true, batas 2097152, 3 MIME gambar ----
+-- ---- KUERI 2: bucket publik ada. Harapan: 1 baris, public = true, batas 2097152, 3 MIME gambar ----
 SELECT id, public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id = 'campaign-brosur';
 
 
--- ---- KUERI 3: policy Storage. Harapan: campaign_brosur_baca_publik hanya SELECT; tidak ada policy
---      tulis untuk anon/authenticated tanpa syarat bucket_id ----
-SELECT policyname, roles, cmd, qual, with_check FROM pg_policies
-WHERE schemaname = 'storage' AND tablename = 'objects' ORDER BY policyname;
+-- ---- KUERI 3: tidak ada policy SELECT yang berlaku untuk bucket ini. Harapan: 0 baris. Baris yang muncul
+--      (menyebut campaign-brosur, atau tanpa syarat bucket_id) membuat isi bucket bisa didaftar ----
+SELECT policyname, roles, cmd, qual FROM pg_policies
+WHERE schemaname = 'storage' AND tablename = 'objects' AND cmd IN ('SELECT', 'ALL')
+  AND (coalesce(qual, '') LIKE '%campaign-brosur%' OR coalesce(qual, '') NOT LIKE '%bucket_id%');
