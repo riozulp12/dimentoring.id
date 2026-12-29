@@ -4,6 +4,7 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { bacaBody, catatLaju, tolakLintasSitus } from "@/lib/latihan/http";
 import { ambilIp, hashIp } from "@/lib/shared/rateLimit";
+import { agenBot } from "@/lib/analytics/bot";
 import { DAFTAR_KUNCI, MAKS_KUNCI, MAKS_PER_KUNCI } from "@/lib/analytics/kunciMenu";
 
 /**
@@ -16,14 +17,13 @@ import { DAFTAR_KUNCI, MAKS_KUNCI, MAKS_PER_KUNCI } from "@/lib/analytics/kunciM
 // Tinggi: satu sekolah bisa berbagi satu IP; satu perangkat paling banyak ~4 kiriman/menit.
 const BATAS_PER_IP = 300;
 const JENDELA_DETIK = 10 * 60;
-const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|curl|wget|python|httpclient|monitor/i;
 
 export async function POST(request: NextRequest) {
   const selesai = () => new NextResponse(null, { status: 204 });
   try {
     if (tolakLintasSitus(request)) return selesai();
     const agen = request.headers.get("user-agent");
-    if (!agen || BOT.test(agen)) return selesai();
+    if (agenBot(agen)) return selesai();
 
     const body = await bacaBody(request);
     if (!body || body === "terlalu_besar") return selesai();

@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 import { DAFTAR_KUNCI } from "@/lib/analytics/kunciMenu";
+import { hariDalamBulan } from "@/lib/admin/bulanAnalytics";
 
 export const RENTANG_HARI = [7, 30, 90] as const;
 export type RentangHari = (typeof RENTANG_HARI)[number];
@@ -39,4 +40,46 @@ export async function getKlikMenu(hari: RentangHari): Promise<BarisKlikMenu[] | 
     return null;
   }
   return susunKlik((data ?? []) as Rekap[]);
+}
+
+export interface HariKlik {
+  tanggal: string;
+  siswa: number;
+  pengunjung: number;
+}
+
+/** Semua tanggal dalam bulan, untuk satu menu. */
+export function susunHarianKlik(rekap: (Rekap & { tanggal: string })[], bulan: string): HariKlik[] {
+  const hari = hariDalamBulan(bulan).map((tanggal) => ({ tanggal, siswa: 0, pengunjung: 0 }));
+  const peta = new Map(hari.map((h) => [h.tanggal, h]));
+  for (const r of rekap) {
+    const h = peta.get(r.tanggal);
+    if (h && (r.peran === "siswa" || r.peran === "pengunjung")) h[r.peran] += Number(r.jumlah);
+  }
+  return hari;
+}
+
+export async function getBulanKlik(): Promise<string[] | null> {
+  const { data, error } = await supabaseServer.rpc("klik_menu_bulan");
+  if (error) {
+    console.error("[klik-menu] baca bulan gagal:", error.message);
+    return null;
+  }
+  return ((data ?? []) as { bulan: string }[]).map((r) => r.bulan);
+}
+
+export async function getKlikHarian(bulan: string, kunci: string): Promise<HariKlik[] | null> {
+  const hari = hariDalamBulan(bulan);
+  // Paling banyak 62 baris (31 hari x 2 peran).
+  const { data, error } = await supabaseServer
+    .from("klik_menu_harian")
+    .select("tanggal, peran, jumlah")
+    .eq("menu_key", kunci)
+    .gte("tanggal", hari[0])
+    .lte("tanggal", hari[hari.length - 1]);
+  if (error) {
+    console.error("[klik-menu] baca harian gagal:", error.message);
+    return null;
+  }
+  return susunHarianKlik(data as (Rekap & { tanggal: string })[], bulan);
 }

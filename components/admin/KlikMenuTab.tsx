@@ -1,8 +1,24 @@
 import Link from "next/link";
-import { RENTANG_HARI, type BarisKlikMenu, type RentangHari } from "@/lib/admin/klikMenu";
+import GrafikHarian, { PemilihBulan } from "@/components/admin/GrafikHarian";
+import { type PilihanBulan } from "@/lib/admin/bulanAnalytics";
+import { RENTANG_HARI, type BarisKlikMenu, type HariKlik, type RentangHari } from "@/lib/admin/klikMenu";
 
 /** Tab "Klik menu" di Analytics. */
-export default function KlikMenuTab({ baris, hari }: { baris: BarisKlikMenu[] | null; hari: RentangHari }) {
+export default function KlikMenuTab({
+  baris,
+  hari,
+  pilihan,
+  menu,
+  harian,
+}: {
+  baris: BarisKlikMenu[] | null;
+  hari: RentangHari;
+  pilihan: PilihanBulan;
+  /** Menu yang grafik hariannya ditampilkan. */
+  menu: string;
+  harian: HariKlik[] | null;
+}) {
+  const href = (bulan: string, kunci = menu) => `/analytics?tab=klik&hari=${hari}&bulan=${bulan}&menu=${kunci}`;
   const puncak = Math.max(1, ...(baris ?? []).map((b) => b.total));
   return (
     <section className="flex flex-col gap-4">
@@ -11,7 +27,7 @@ export default function KlikMenuTab({ baris, hari }: { baris: BarisKlikMenu[] | 
         {RENTANG_HARI.map((h) => (
           <Link
             key={h}
-            href={`/analytics?tab=klik&hari=${h}`}
+            href={`/analytics?tab=klik&hari=${h}&bulan=${pilihan.bulan}&menu=${menu}`}
             aria-current={h === hari ? "page" : undefined}
             className={`rounded-full border px-3 py-1.5 text-sm ${h === hari ? "border-[#081EEA] bg-[#081EEA] text-white" : "border-[#E3E3E3] text-[#7E7C7C]"}`}
           >
@@ -38,7 +54,11 @@ export default function KlikMenuTab({ baris, hari }: { baris: BarisKlikMenu[] | 
             <tbody>
               {baris.map((b) => (
                 <tr key={b.kunci} className="border-b border-[#E3E3E3] text-black last:border-0">
-                  <td className="px-4 py-2.5">{b.label}</td>
+                  <td className="px-4 py-2.5">
+                    <Link href={href(pilihan.bulan, b.kunci)} className="text-[#081EEA]">
+                      {b.label}
+                    </Link>
+                  </td>
                   <td className="px-4 py-2.5">{b.siswa}</td>
                   <td className="px-4 py-2.5">{b.pengunjung}</td>
                   <td className="px-4 py-2.5 font-semibold">{b.total}</td>
@@ -50,6 +70,15 @@ export default function KlikMenuTab({ baris, hari }: { baris: BarisKlikMenu[] | 
             </tbody>
           </table>
         </div>
+      )}
+      <h3 className="text-base font-semibold text-black">
+        Harian: {baris?.find((b) => b.kunci === menu)?.label ?? menu} (pilih menu di tabel)
+      </h3>
+      <PemilihBulan pilihan={pilihan} href={(b) => href(b)} />
+      {harian ? (
+        <GrafikHarian seri={["Siswa", "Pengunjung"]} hari={harian.map((h) => ({ tanggal: h.tanggal, nilai: [h.siswa, h.pengunjung] }))} />
+      ) : (
+        <p className="text-sm text-muted">Gagal memuat grafik harian. Pastikan db/pengunjung_harian.sql sudah dijalankan.</p>
       )}
     </section>
   );

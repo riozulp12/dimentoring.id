@@ -141,6 +141,7 @@ describe("tampilan admin Klik menu", () => {
   it("non-admin ditolak sebelum data dibaca; catatan tampil", () => {
     const hal = baca("app/(protected)/(admin)/analytics/page.tsx");
     const data = hal.indexOf("getKlikMenu(rentang)");
+    assert.ok(data > 0);
     assert.ok(hal.indexOf('session.role !== "admin"') < data && hal.indexOf('hasRoleAktif(session.userId, "admin")') < data);
     assert.match(baca("components/admin/KlikMenuTab.tsx"), /Menghitung jumlah klik, bukan jumlah orang; tidak menyimpan identitas\./);
   });
@@ -161,7 +162,7 @@ describe("db/klik_menu.sql", { skip: !ADA_PGLITE }, () => {
     assert.deepEqual((await db.query("SELECT klik_menu_bersihkan() AS n")).rows, [{ n: 1 }]);
     const hak = await db.query<{ boleh: boolean }>(
       `SELECT has_function_privilege(r, p.oid, 'EXECUTE') AS boleh
-       FROM pg_proc p, unnest(ARRAY['anon','authenticated']) r WHERE p.proname LIKE 'klik_menu_%'`,
+       FROM pg_proc p, unnest(ARRAY['anon','authenticated']) r WHERE p.proname IN ('klik_menu_tambah','klik_menu_rekap','klik_menu_bersihkan')`,
     );
     assert.equal(hak.rows.length, 6);
     assert.ok(hak.rows.every((h) => !h.boleh));

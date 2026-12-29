@@ -32,7 +32,7 @@ import {
  * docs/legal/kebijakan-refund-v1.md (Refund; teksnya hidup di
  * lib/shared/kebijakan.ts). Kalau isinya berubah, perbarui file itu, naikkan
  * versi, dan ganti tanggal berlaku. Halaman ini sengaja tidak menyebut nama
- * brand penyedia layanan pihak ketiga.
+ * brand penyedia layanan pihak ketiga, kecuali Meta dan Gemini (keputusan pemilik).
  */
 
 export const metadata: Metadata = {
@@ -152,6 +152,13 @@ export default async function KebijakanPage() {
                   <li>
                     <span className="font-semibold">Referral:</span> Kalau kamu membuka tautan ajakan teman atau mentor, cookie tautan referral mengingat kode ajakannya supaya tercatat saat kamu mendaftar. Jumlah klik tautan itu juga kami hitung.
                   </li>
+                  {/* dikonfirmasi pemilik; belum ditinjau ahli hukum */}
+                  <li>
+                    <span className="font-semibold">Statistik pengunjung anonim:</span> Untuk menghitung pengunjung, kami membuat sidik (kode hasil pengacakan) dari alamat IP dan jenis perangkat atau browser. Sidik itu berganti tiap hari, tidak memakai cookie, dan dibuang dalam 1 sampai 2 hari. Yang disimpan terus hanya angka total per hari. Kalau browsermu mengirim sinyal Global Privacy Control atau Do Not Track, kunjunganmu tidak dihitung. Untuk mencegah penyalahgunaan, sidik acak dari IP juga dipakai sebentar untuk membatasi jumlah permintaan.
+                  </li>
+                  <li>
+                    <span className="font-semibold">Hitungan klik menu:</span> Kami menghitung berapa kali menu dan tombol utama diklik. Yang disimpan hanya jumlah per hari, tanpa identitas.
+                  </li>
                   <li>
                     <span className="font-semibold">Anti-curang:</span> Saat kamu mendaftar atau login, kami menyimpan penanda perangkat dan jaringan, yaitu sidik (kode hasil pengacakan) dari kode acak di perangkatmu dan dari alamat IP-mu. Alamat IP asli dan jenis browser tidak kami simpan di catatan ini.
                   </li>
@@ -204,7 +211,8 @@ export default async function KebijakanPage() {
                     <span className="font-semibold">Penyedia layanan teknis pihak ketiga:</span> penyimpanan data dan
                     hosting, pembayaran, layanan masuk dengan akun pihak ketiga, dan layanan kecerdasan buatan untuk
                     membuat catatan hasil Assessment. Data yang dikirim ke layanan kecerdasan buatan tidak memuat nama
-                    atau kontak kamu.
+                    atau kontak kamu. {/* dikonfirmasi pemilik; belum ditinjau ahli hukum */}
+                    Untuk catatan hasil Assessment, yang dikirim ke layanan kecerdasan buatan (Gemini) adalah jalur Assessment, rata-rata rapor, tingkat dan juara prestasi, kategori Nilai Akhir, nama program studi dan PTN pilihan, label keketatan, dan posisi bersaing. Untuk SNBT hanya jumlah pilihan, hitungan label keketatan, serta paling banyak dua nama pilihan.
                   </li>
                   <li>
                     <span className="font-semibold">Mentor:</span> hanya melihat data siswa yang mereka bimbing,

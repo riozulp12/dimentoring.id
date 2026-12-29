@@ -19,6 +19,8 @@ Layanan di dimentoring.id dikelola oleh tim pengelola dimentoring.id, beralamat 
 - **Login dan percobaan:** Cookie sesi login, cookie percobaan Assessment atau latihan tanpa login, dan cookie pengingat halaman yang mau kamu buka setelah login.
 - **Iklan:** Kalau kamu datang dari tautan iklan atau kampanye, cookie atribusi iklan mencatat penanda sumber dan kampanye (UTM), kode klik iklan, halaman pertama yang dibuka, dan waktunya. Penanda ini juga bisa tersimpan bersama akun, hasil Assessment, atau nomor WhatsApp yang kamu kirim.
 - **Referral:** Kalau kamu membuka tautan ajakan teman atau mentor, cookie tautan referral mengingat kode ajakannya supaya tercatat saat kamu mendaftar. Jumlah klik tautan itu juga kami hitung.
+- **Statistik pengunjung anonim:** Untuk menghitung pengunjung, kami membuat sidik (kode hasil pengacakan) dari alamat IP dan jenis perangkat atau browser. Sidik itu berganti tiap hari, tidak memakai cookie, dan dibuang dalam 1 sampai 2 hari. Yang disimpan terus hanya angka total per hari. Kalau browsermu mengirim sinyal Global Privacy Control atau Do Not Track, kunjunganmu tidak dihitung. Untuk mencegah penyalahgunaan, sidik acak dari IP juga dipakai sebentar untuk membatasi jumlah permintaan.
+- **Hitungan klik menu:** Kami menghitung berapa kali menu dan tombol utama diklik. Yang disimpan hanya jumlah per hari, tanpa identitas.
 - **Anti-curang:** Saat kamu mendaftar atau login, kami menyimpan penanda perangkat dan jaringan, yaitu sidik (kode hasil pengacakan) dari kode acak di perangkatmu dan dari alamat IP-mu. Alamat IP asli dan jenis browser tidak kami simpan di catatan ini.
 
 ## 3. Untuk apa kami memakainya
@@ -46,7 +48,7 @@ Data pengguna dapat diakses terbatas oleh tim inti Dimentoring dan mentor yang m
 
 Data kontak kamu dapat disalin ke alat kerja internal seperti Google Sheets yang aksesnya dibatasi untuk tim inti.
 
-- **Penyedia layanan teknis pihak ketiga:** penyimpanan data dan hosting, pembayaran, layanan masuk dengan akun pihak ketiga, dan layanan kecerdasan buatan untuk membuat catatan hasil Assessment. Data yang dikirim ke layanan kecerdasan buatan tidak memuat nama atau kontak kamu.
+- **Penyedia layanan teknis pihak ketiga:** penyimpanan data dan hosting, pembayaran, layanan masuk dengan akun pihak ketiga, dan layanan kecerdasan buatan untuk membuat catatan hasil Assessment. Data yang dikirim ke layanan kecerdasan buatan tidak memuat nama atau kontak kamu. Untuk catatan hasil Assessment, yang dikirim ke layanan kecerdasan buatan (Gemini) adalah jalur Assessment, rata-rata rapor, tingkat dan juara prestasi, kategori Nilai Akhir, nama program studi dan PTN pilihan, label keketatan, dan posisi bersaing. Untuk SNBT hanya jumlah pilihan, hitungan label keketatan, serta paling banyak dua nama pilihan.
 - **Mentor:** hanya melihat data siswa yang mereka bimbing, sebatas yang diperlukan untuk kelas.
 - **Admin:** Catatan anti-curang referral dan daftar nomor WhatsApp dari formulir dibuka lewat akses admin.
 - **Meta:** Kalau kamu membuka halaman publik, Meta (lewat Meta Pixel) menerima alamat halaman itu dan data teknis seperti alamat IP serta jenis browser.

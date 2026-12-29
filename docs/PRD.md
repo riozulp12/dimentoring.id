@@ -994,7 +994,9 @@ Dipicu oleh fitur Upgrade Role (Bagian 7.0.6) — komponen ini **hanya muncul ji
 
 # BAGIAN 13 — DATA MODEL (Diperluas & Direvisi)
 
-**Klik menu (Analytics):** `klik_menu_harian(tanggal, menu_key, peran, jumlah)` adalah penghitung harian agregat klik menu siswa, navbar publik, dan tombol aksi utama. Peran hanya `siswa` atau `pengunjung` (ditentukan server; Admin/Mentor tidak dihitung). Tanpa identitas, IP, atau user agent. Retensi 400 hari, dibersihkan manual lewat `klik_menu_bersihkan()`. Lihat `db/klik_menu.sql`.
+**Klik menu (Analytics):** `klik_menu_harian(tanggal, menu_key, peran, jumlah)` adalah penghitung harian agregat klik menu siswa, navbar publik, dan tombol aksi utama. Peran hanya `siswa` atau `pengunjung` (ditentukan server; Admin/Mentor tidak dihitung). Tanpa identitas, IP, atau user agent. Disimpan permanen (`klik_menu_bersihkan()` tidak menghapus apa pun). Lihat `db/klik_menu.sql`.
+
+**Pengunjung harian (Analytics):** `pengunjung_harian(tanggal, peran, pengunjung_unik, total_kunjungan, sebaran 1/2/3/4+)` permanen; `pengunjung_sidik_sementara` menyimpan sidik harian anonim (HMAC IP + user agent, kunci berganti tiap hari WIB) paling lama 1-2 hari. Menghormati GPC/DNT; Admin/Mentor/bot tidak dihitung. Lihat `db/pengunjung_harian.sql`.
 
 - **User** — id, nama, email, no_wa, password_hash, **status_verifikasi_akun** (`Unverified`/`Verified` — status akun keseluruhan, terpisah dari status per-role), sub_status (Student: `calon_mahasiswa`/`mahasiswa`), sekolah_id (relasi ke `Sekolah`, khusus Student), kota_id, provinsi_id, nama_panggilan, consent_leaderboard_lokasi, opt_out_leaderboard, **mapel_tersulit** (array, khusus Student), dibuat_pada. *(Field `role` tunggal DIHAPUS dari User — digantikan `UserRole` di bawah, agar satu akun bisa memegang lebih dari satu role.)*
 - **UserRole (baru)** — id, user_id, role_type (`Student`/`Mentor`/`Admin`), status (`Active`/`Pending`/`Rejected`), dibuat_pada, **sumber_pengajuan** (`register_publik`/`upgrade_dari_akun_existing`). Satu `user_id` dapat memiliki lebih dari satu baris dengan status `Active` sekaligus — dasar teknis fitur Role Switcher (FR-1.12) tanpa duplikasi akun.
