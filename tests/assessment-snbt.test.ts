@@ -201,10 +201,9 @@ describe("komposisi pilihan", () => {
 describe("keketatan SNBT = SNBP", () => {
   /** [daya tampung per 10.000 peminat, label]: tepat di bawah, tepat di batas, dan di atas tiap batas. */
   const BATAS: [number, string][] = [
-    [899, "Sangat Ketat"], [900, "Sangat Ketat"], [901, "Ketat"],
-    [1699, "Ketat"], [1700, "Ketat"], [1701, "Sedang"],
-    [2499, "Sedang"], [2500, "Sedang"], [2501, "Longgar"],
-    [2999, "Longgar"], [3000, "Longgar"], [3001, "Sangat Longgar"],
+    [499, "Sangat ketat"], [500, "Ketat"], [501, "Ketat"],
+    [999, "Ketat"], [1000, "Sedang"], [1001, "Sedang"],
+    [1999, "Sedang"], [2000, "Longgar"], [2001, "Longgar"],
   ];
 
   it("label identik dengan SNBP di tiap batas", () => {
@@ -231,11 +230,11 @@ describe("keketatan SNBT = SNBP", () => {
 
   it("ringkasan portofolio: campuran dari paling ketat dan saran urutan", () => {
     const r = ringkasanPortofolio([
-      { urutan: 1, label: "A", rasio: 1, tingkat: "Sangat Longgar" },
-      { urutan: 2, label: "B", rasio: 20, tingkat: "Sangat Ketat" },
+      { urutan: 1, label: "A", rasio: 1, tingkat: "Longgar" },
+      { urutan: 2, label: "B", rasio: 20, tingkat: "Sangat ketat" },
       { urutan: 3, label: "C", rasio: null, tingkat: null },
     ]);
-    assert.deepEqual(r.campuran, [{ tingkat: "Sangat Ketat", jumlah: 1 }, { tingkat: "Sangat Longgar", jumlah: 1 }]);
+    assert.deepEqual(r.campuran, [{ tingkat: "Sangat ketat", jumlah: 1 }, { tingkat: "Longgar", jumlah: 1 }]);
     assert.deepEqual(r.saranUrutan, ["B", "A", "C"]);
   });
 });
@@ -357,8 +356,8 @@ describe("halaman hasil SNBT", () => {
     assert.equal(persen(100, 300), "33,33");
     assert.equal(persen(37, 1234), "3,00");
     const html = renderHasil([prodi(1), prodi(2, { kuota_tahun_berjalan: 37, jumlah_peminat_tahun_lalu: 1234 })]);
-    assert.match(html, /Keketatan 33,33% - Sangat Longgar/);
-    assert.match(html, /Keketatan 3,00% - Sangat Ketat/);
+    assert.match(html, /Keketatan 33,33% - Longgar/);
+    assert.match(html, /Keketatan 3,00% - Sangat ketat/);
     assert.match(html, /Kira-kira 33 dari 100 peminat tahun lalu tertampung[\s\S]*Rasio: sekitar 3 /);
     assert.match(html, /Rasio: sekitar 3 peminat tahun 2025 untuk tiap 1 kursi \(daya tampung 2026\)/);
     assert.match(html, /Rasio: sekitar 33 peminat tahun 2025 untuk tiap 1 kursi/);
@@ -394,19 +393,17 @@ describe("halaman hasil SNBT", () => {
     assert.deepEqual(isiKartu(resmi, "Note"), [NOTE_RESMI]);
   });
 
-  it("teks berwarna sama dengan hasil SNBP", () => {
-    const empat = [800, 1500, 2000, 4000].map((daya, i) => prodi(i + 1, { jenjang: "D4", kuota_tahun_berjalan: daya, jumlah_peminat_tahun_lalu: 10000 }));
+  it("teks keketatan berwarna menurut label", () => {
+    const empat = [300, 800, 1500, 4000].map((daya, i) => prodi(i + 1, { jenjang: "D4", kuota_tahun_berjalan: daya, jumlah_peminat_tahun_lalu: 10000 }));
     const html = renderHasil(empat);
-    for (const [label, warna] of [["Sangat Ketat", "E70A0A"], ["Ketat", "E70A0A"], ["Sedang", "0CBA00"], ["Sangat Longgar", "006ABD"]]) {
+    for (const [label, warna] of [["Sangat ketat", "E70A0A"], ["Ketat", "E70A0A"], ["Sedang", "0CBA00"], ["Longgar", "006ABD"]]) {
       assert.match(html, new RegExp(`text-\\[#${warna}\\]">Keketatan [\\d,]+% - ${label}<`), label);
     }
-    const accordions = readFileSync("app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx", "utf8");
-    assert.match(accordions, /import \{[^}]*labelColorClass[^}]*\} from "\.\/KartuHasil"/);
   });
 
-  it("di atas 100%: teks khusus dan label Sangat Longgar", () => {
+  it("di atas 100%: teks khusus dan label Longgar", () => {
     const html = renderHasil([prodi(1, { kuota_tahun_berjalan: 150, jumlah_peminat_tahun_lalu: 100 })]);
-    assert.match(html, /Keketatan Lebih dari 100% - Sangat Longgar/);
+    assert.match(html, /Keketatan Lebih dari 100% - Longgar/);
     assert.match(html, /Daya tampung lebih besar dari peminat tahun lalu/);
     assert.doesNotMatch(html, /150,00|dari 100 peminat/);
     assert.doesNotMatch(html, TERLARANG);
@@ -457,8 +454,8 @@ describe("halaman hasil SNBT", () => {
       assert.doesNotMatch(html, LAMA);
       assert.doesNotMatch(html, /BELUM DISETUJUI/);
       assert.doesNotMatch(html, TERLARANG);
-      assert.match(html, /Keketatan 33,33% - Sangat Longgar/);
-      assert.match(html, /Campuran keketatan: Sangat Longgar 1\./);
+      assert.match(html, /Keketatan 33,33% - Longgar/);
+      assert.match(html, /Campuran keketatan: Longgar 1\./);
       assert.equal(jumlah(html, /Peminat dihitung dari semua pilihan siswa, bukan siswa unik\./g), 1);
     }
   });
@@ -475,7 +472,7 @@ describe("halaman hasil SNBT", () => {
     });
     assert.doesNotMatch(html, /Disclaimer lama|Rendah|sama dengan/);
     assert.equal(isiDisclaimer(html), DISCLAIMER_SNBT(2025, 2026));
-    assert.match(html, /Keketatan 33,33% - Sangat Longgar/);
+    assert.match(html, /Keketatan 33,33% - Longgar/);
     assert.match(html, /Penalaran Umum[\s\S]*700/);
   });
 });

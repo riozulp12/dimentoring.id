@@ -10,7 +10,7 @@
  */
 
 export const CATATAN_CADANGAN =
-  "Angka di atas itu gambaran, bukan keputusan akhir. Banyak yang keketatannya terlihat berat tetap lolos karena persiapannya pas. Kalau ada materi yang masih terasa sulit, mulai latihan dari situ dulu. Coba Try Out gratis untuk lihat posisimu sekarang, atau ikut kelas yang sesuai kebutuhanmu. Waktumu masih cukup untuk memperbesar peluang.";
+  "Angka di atas itu gambaran, bukan keputusan akhir. Banyak yang keketatannya terlihat berat tetap lolos karena persiapannya pas. Kalau ada materi yang masih terasa sulit, mulai latihan dari situ dulu. Coba Try Out gratis untuk lihat posisimu sekarang, atau ikut kelas yang sesuai kebutuhanmu. Waktumu masih cukup untuk memperkuat persiapan.";
 
 const DIGIT = /\d/;
 const HURUF_ANGKA = /[\p{L}\p{N}]/u;

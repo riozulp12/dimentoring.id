@@ -88,9 +88,9 @@ export interface DashboardOverviewProps {
 
 /** Sama dengan konvensi warna Keketatan di Hasil Assessment (PRD 7.4.3). */
 function keketatanColorClass(label: string): string {
-  if (label.includes("Ketat")) return "text-[#E70A0A]";
+  if (/ketat/i.test(label)) return "text-[#E70A0A]";
   if (label.includes("Sedang")) return "text-[#0CBA00]";
-  if (label.includes("Longgar")) return "text-[#006ABD]";
+  if (/longgar/i.test(label)) return "text-[#006ABD]";
   return "text-black";
 }
 

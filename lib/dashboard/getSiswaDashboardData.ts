@@ -1,4 +1,5 @@
 import "server-only";
+import { pitaKeketatan } from "@/lib/assessment/posisiBersaing";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getInfoBeasiswaEvent } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { formatJadwal } from "@/lib/shared/formatJadwal";
@@ -22,7 +23,7 @@ export interface TargetPtnData {
   targetUniversitas: string;
   /** Persis dari database, sudah diformat jadi string tampilan (mis. "2,32%"). */
   keketatanScore: string;
-  /** Persis dari database (mis. "Sangat Ketat"), teksnya TIDAK diubah. */
+  /** Dari keketatan_score lewat pitaKeketatan; label tersimpan (bisa skala lama) tidak dipakai. */
   keketatanLabel: string;
 }
 
@@ -91,7 +92,7 @@ async function getTargetPtn(userId: string): Promise<TargetPtnData | null> {
   const { data: pilihan } = await supabaseServer
     .from("assessment_pilihan")
     .select(
-      "keketatan_score, keketatan_label, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang)",
+      "keketatan_score, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang)",
     )
     .eq("assessment_id", assessment.id)
     .eq("urutan_pilihan", 1)
@@ -112,7 +113,7 @@ async function getTargetPtn(userId: string): Promise<TargetPtnData | null> {
     targetJurusan: ptnJurusan.nama_jurusan,
     targetUniversitas: ptnJurusan.nama_universitas,
     keketatanScore: formatKeketatanScore(Number(pilihan.keketatan_score)),
-    keketatanLabel: pilihan.keketatan_label as string,
+    keketatanLabel: pitaKeketatan(Number(pilihan.keketatan_score)) ?? "Belum tersedia",
   };
 }
 

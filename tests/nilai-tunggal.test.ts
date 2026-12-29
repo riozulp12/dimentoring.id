@@ -16,6 +16,7 @@ import {
   type Rumus,
   TINGKAT_KEJUARAAN_OPTIONS,
 } from "@/lib/assessment/calculatePeluang";
+import { KETERANGAN_POSISI } from "@/lib/assessment/posisiBersaing";
 import { KALIMAT_BONUS, susunKeterangan } from "@/lib/assessment/keteranganNilai";
 import { harusTutup } from "@/lib/assessment/tutupPopover";
 
@@ -141,7 +142,7 @@ describe("komponen", () => {
 
   const kartu = {
     urutanPilihan: 1, jenjang: "S1", namaJurusan: "Kedokteran", namaUniversitas: "Universitas Uji",
-    keketatanScore: 10, keketatanLabel: "Ketat", peluangScore: 56.8, peluangLabel: "Sedang",
+    keketatanScore: 10, keketatanLabel: "Ketat", posisi: "SEDANG",
     kuotaTahunBerjalan: 40, jumlahPeminatTahunLalu: 400,
   };
 
@@ -156,23 +157,25 @@ describe("komponen", () => {
   };
   const accordions = "./app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx";
 
-  test("popover Keketatan dan Peluang: teks persis, tanpa kalimat kecil di bawah angka", () => {
+  test("popover Keketatan dan Posisi bersaing: teks persis, tanpa kalimat kecil di bawah angka", () => {
     const html = render(accordions, halamanSiswa, { bukaSemua: true });
     const isi = [...html.matchAll(/role="note"[^>]*>(.*?)<\/div>/g)].map((m) => m[1]);
     const keketatan = "<p>Seberapa ramai peminat prodi ini, sama untuk semua pendaftar.</p>";
-    const peluang =
-      "<p>Perkiraan kasar dari nilaimu dan keketatan prodi. Bukan ramalan pasti, lolos atau nggak tetap tergantung usahamu.</p>";
-    assert.deepEqual(isi, [keketatan, peluang, keketatan, peluang]);
+    const posisi = `<p>${KETERANGAN_POSISI}</p>`;
+    assert.deepEqual(isi, [keketatan, posisi, keketatan, posisi]);
     // Angka langsung ditutup kolomnya: tidak ada paragraf keterangan sesudahnya.
-    assert.equal(html.match(/10,00(<!-- -->)?% - (<!-- -->)?Ketat<\/p><\/div>/g)?.length, 2);
-    assert.equal(html.match(/56,80(<!-- -->)?% - (<!-- -->)?Sedang<\/p><\/div>/g)?.length, 2);
+    // Persen dan label pita yang sama dengan baris Persaingan.
+    assert.equal(html.match(/10,00(<!-- -->)?% - (<!-- -->)?Sedang<\/p><\/div>/g)?.length, 2);
+    assert.doesNotMatch(html, /Sangat (Ketat|Longgar)|>Ketat</);
+    assert.equal(html.match(/Persaingan: sedang,/g)?.length, 2);
+    assert.equal(html.match(/>Sedang<\/span>/g)?.length, 2);
     assert.doesNotMatch(html, /text-\[10px\]/);
   });
 
-  test("siswa: Nilai Akhir tanpa ikon; Keketatan dan Peluang (pilihan dan saran) pakai ikon", () => {
+  test("siswa: Nilai Akhir tanpa ikon; Keketatan dan Posisi bersaing (pilihan dan saran) pakai ikon", () => {
     const html = render(accordions, halamanSiswa);
     assert.equal(html.match(/aria-label="Keterangan keketatan"/g)?.length, 2);
-    assert.equal(html.match(/aria-label="Keterangan peluang"/g)?.length, 2);
+    assert.equal(html.match(/aria-label="Keterangan posisi bersaing"/g)?.length, 2);
     assert.doesNotMatch(html, /Keterangan nilai akhir|Rentang|Mapel pendukung|Estimasi dengan asumsi|Bonus prestasi/);
     assert.doesNotMatch(html, /sama untuk semua pendaftar|Perkiraan kasar/);
   });

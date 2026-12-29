@@ -16,7 +16,7 @@ import {
  * Generate section "Note" — PRD Bagian 7.4.3 accordion #4 (direvisi), BR-30.
  *
  * Dipanggil dari app/api/assessment/{snbp,snbt}/route.ts setelah Keketatan &
- * Peluang selesai dihitung, SEBELUM response dikirim ke frontend. Hasilnya
+ * posisi bersaing selesai dihitung, SEBELUM response dikirim ke frontend. Hasilnya
  * disimpan ke assessments.note_ai supaya konsisten & tidak digenerate ulang
  * tiap halaman hasil dibuka.
  *
@@ -57,14 +57,15 @@ TANDA BACA (harus terbaca seperti tulisan manusia):
 
 ISI JALUR SNBP:
 - Paragraf 1: apresiasi spesifik dari rata-rata rapor dan prestasi bila ada, tanpa dilebih-lebihkan, lalu sebut SEMUA pilihan (satu atau dua) dengan nama dan PTN.
-- Paragraf 2: sistem yang menulis kalimat Nilai Akhir di awal paragraf ini, jadi jangan tulis angka Nilai Akhir dan jangan menyebut Nilai Akhir. Tulis sisanya, yaitu label peluang SETIAP pilihan, apa adanya, memakai kata "peluang". Bila labelnya berbeda, jangan disimpulkan jadi satu. Peluang Kecil: semangat yang realistis plus alternatif (prodi cadangan, jalur lain). Peluang Besar: ingatkan jangan lengah.
+- Paragraf 2: sistem yang menulis kalimat Nilai Akhir di awal paragraf ini, jadi jangan tulis angka Nilai Akhir dan jangan menyebut Nilai Akhir. Tulis sisanya, yaitu posisi bersaing SETIAP pilihan, urut dari pilihan pertama, memakai frasa "posisi bersaing" dan label persis seperti di data dengan huruf awal kapital (Besar, Sedang, Tantangan, Kecil). Jangan menulis label lain dan jangan memakai kata itu berkapital untuk hal lain. Bila labelnya berbeda, jangan disimpulkan jadi satu. Jangan memakai kata "peluang". Posisi bersaing adalah perkiraan, bukan hasil seleksi. Bila data menyebut belum tersedia, katakan data keketatannya belum tersedia.
+- Arti label: Tantangan berarti nilaimu bagus dan tidak menghalangi, tetapi prodinya menerima sedikit pendaftar, jadi sarankan memadukannya dengan satu pilihan yang lebih longgar. Kecil berarti ajak mempertimbangkan pilihan lain yang lebih longgar, pakai kata "semangat", tanpa nada putus asa. Sedang dan Besar bernada positif tetapi tetap disebut perkiraan. Untuk Tantangan dan Kecil wajib ada frasa "lebih longgar".
 
 ISI JALUR SNBT (jangan memakai kata "peluang" atau "lolos", tanpa angka apa pun, jumlah ditulis dengan kata):
 - Paragraf 1: apresiasi, jumlah pilihan, dan nama paling ketat serta paling longgar dari data.
 - Paragraf 2: rangkum semua label sesuai hitungan, misalnya "dua pilihan sangat ketat, satu ketat, dan satu sedang". Jangan menyebut semuanya ketat bila tidak begitu. Bila ada yang lebih longgar, tunjuk sebagai pegangan dan sarankan prodi cadangan.
 
 KEDUA JALUR:
-- Bila ada Peluang Kecil atau pilihan SNBT yang ketat, pakai kata "semangat" dan sebut prodi cadangan atau jalur lain.
+- Jalur SNBT: bila ada pilihan yang ketat, pakai kata "semangat" dan sebut prodi cadangan atau jalur lain.
 - Paragraf 3: 2 sampai 3 langkah konkret minggu ini dalam kalimat mengalir (sebut "latihan gratis"), lalu SATU ajakan lembut ke kelas bersama mentor Dimentoring dengan kata "bisa jadi pilihan" atau setara, bukan ajakan langsung. Kata "kelas" hanya muncul di satu kalimat itu.
 
 DILARANG:
@@ -72,7 +73,7 @@ DILARANG:
 - Menyebut nilai per pilihan, rentang, bonus, bobot, komponen nilai, mapel pendukung, atau rumus.
 - Menulis angka Nilai Akhir atau menjelaskan sendiri selisihnya dengan rata-rata rapor. Sistem yang menyisipkan keduanya.
 - Klaim yang tidak bisa dibuktikan, misalnya "materi yang sering keluar" atau "terbukti".
-- Kata "pasti", "dijamin", "gagal", "saingan", "terbatas", "kuota", "diskon", atau janji hasil.
+- Kata "pasti", "aman", "dijamin", "gagal", "saingan", "terbatas", "kuota", "diskon", atau janji hasil.
 - Menakut-nakuti, membandingkan dengan orang lain, menyebut orang tua, keluarga, ekonomi, atau fisik, kelangkaan atau batas waktu, testimoni.`;
 
 function sleep(ms: number): Promise<void> {

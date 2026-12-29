@@ -1,4 +1,4 @@
-import { getKeketatanLabel } from "@/lib/assessment/calculatePeluang";
+import { pitaKeketatan, URUTAN_PITA } from "@/lib/assessment/posisiBersaing";
 
 /**
  * Saran Jurusan & Universitas di hasil Assessment SNBP (revisi v2).
@@ -21,7 +21,7 @@ import { getKeketatanLabel } from "@/lib/assessment/calculatePeluang";
  *    yang jauh lebih longgar). Pilihan yang sudah paling longgar tidak
  *    dicarikan yang lebih longgar.
  *
- * Tingkat keketatan memakai getKeketatanLabel (satu-satunya sumber ambang),
+ * Tingkat keketatan memakai pitaKeketatan (satu-satunya sumber ambang),
  * tidak ada ambang baru di sini.
  */
 
@@ -48,21 +48,19 @@ export interface HasilSaranPilihan {
   alasanKosong: AlasanTanpaSaran | null;
 }
 
-/** Urutan tingkat dari paling ketat (0) ke paling longgar (4). */
-export const URUTAN_TINGKAT = ["Sangat Ketat", "Ketat", "Sedang", "Longgar", "Sangat Longgar"] as const;
-
 export const JARAK_TINGKAT_MAKS = 2;
 
 export function tingkatKeketatan(score: number): number {
-  return URUTAN_TINGKAT.indexOf(getKeketatanLabel(score) as (typeof URUTAN_TINGKAT)[number]);
+  // Keketatan tidak diketahui (0) diurutkan sebagai yang paling ketat.
+  return Math.max(0, URUTAN_PITA.indexOf(pitaKeketatan(score) ?? "Sangat ketat"));
 }
 
 /** Titik tengah tiap tingkat, cuma dipakai untuk MENGURUTKAN kandidat (bukan
  * ambang): saran yang "khas" tingkat itu lebih diutamakan daripada yang
- * mepet batas. Diturunkan dari batas getKeketatanLabel (9/17/25/30). Tingkat
+ * mepet batas. Diturunkan dari batas pitaKeketatan (5/10/20). Tingkat
  * paling longgar tidak punya batas atas, jadi patokannya batas bawahnya
  * (yang paling dekat, bukan yang paling ekstrem). */
-const PATOKAN_TINGKAT = [4.5, 13, 21, 27.5, 30];
+const PATOKAN_TINGKAT = [2.5, 7.5, 15, 20];
 
 function norm(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
@@ -134,7 +132,7 @@ export function hitungSaranJurusan(pilihan: ProdiSaran[], kandidat: ProdiSaran[]
     const urutanPilihan = index + 1;
     const tingkatAsal = tingkatKeketatan(asal.keketatanScore);
 
-    if (tingkatAsal >= URUTAN_TINGKAT.length - 1) {
+    if (tingkatAsal >= URUTAN_PITA.length - 1) {
       return { urutanPilihan, mode, saran: null, alasanKosong: "sudah_paling_longgar" as const };
     }
 
