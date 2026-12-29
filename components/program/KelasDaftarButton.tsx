@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AKSI } from "@/lib/analytics/kunciMenu";
 import TombolTanyaAdmin from "@/components/program/TombolTanyaAdmin";
 import Button from "@/components/ui/Button";
 import { buttonClassName } from "@/components/ui/buttonClassName";
@@ -103,14 +104,14 @@ export default function KelasDaftarButton({
 
   if (action.kind === "external") {
     return sebaris(
-      <a href={action.href} target="_blank" rel="noopener noreferrer" className={className}>
+      <a href={action.href} data-menu-key={AKSI.daftarKelas} target="_blank" rel="noopener noreferrer" className={className}>
         Daftar Sekarang
       </a>,
     );
   }
 
   return sebaris(
-    <Link href={action.href} className={className}>
+    <Link href={action.href} data-menu-key={AKSI.daftarKelas} className={className}>
       Daftar Sekarang
     </Link>,
   );

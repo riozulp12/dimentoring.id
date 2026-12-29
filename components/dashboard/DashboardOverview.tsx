@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AKSI } from "@/lib/analytics/kunciMenu";
 import Link from "next/link";
 import {
   HREF_KELAS_SISWA,
@@ -279,7 +280,7 @@ export default function DashboardOverview({
               <p className="text-base text-[#7E7C7C]">
                 Kamu belum punya hasil Assessment Prediksi PTN nih
               </p>
-              <Link href="/assessment" className={CTA_LINK_CLASS}>
+              <Link data-menu-key={AKSI.cekPeluang} href="/assessment" className={CTA_LINK_CLASS}>
                 Coba Assessment Sekarang
               </Link>
             </div>

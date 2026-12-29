@@ -1,5 +1,6 @@
 "use client";
 
+import { AKSI } from "@/lib/analytics/kunciMenu";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
@@ -60,14 +61,16 @@ export default function Hero() {
             </p>
 
             <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row sm:gap-6 lg:gap-8">
-              <Button
-                variant="primary"
-                size="lg"
-                className="w-full sm:w-auto"
-                onClick={() => router.push("/assessment")}
-              >
-                Cek Peluang Masuk PTN mu
-              </Button>
+              <span className="contents" data-menu-key={AKSI.cekPeluang}>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="w-full sm:w-auto"
+                  onClick={() => router.push("/assessment")}
+                >
+                  Cek Peluang Masuk PTN mu
+                </Button>
+              </span>
               <Button
                 variant="secondary"
                 size="md"
