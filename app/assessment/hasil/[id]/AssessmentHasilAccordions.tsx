@@ -13,6 +13,8 @@ import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
 import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 import IkonInfo from "@/components/assessment/IkonInfo";
+import KolomPosisiBersaing from "@/components/assessment/KolomPosisiBersaing";
+import type { Posisi } from "@/lib/assessment/posisiBersaing";
 
 export interface PilihanCardData {
   urutanPilihan: number;
@@ -21,8 +23,8 @@ export interface PilihanCardData {
   namaUniversitas: string;
   keketatanScore: number;
   keketatanLabel: string;
-  peluangScore: number;
-  peluangLabel: string;
+  /** null = data keketatan tidak ada; dihitung saat tampil (lib/assessment/posisiBersaing.ts). */
+  posisi: Posisi | null;
   kuotaTahunBerjalan: number;
   jumlahPeminatTahunLalu: number;
 }
@@ -62,16 +64,8 @@ export interface AssessmentHasilData {
   leadSudahTerkirim: boolean;
 }
 
-// Catatan kecil pelengkap di bawah tiap angka Peluang — TERPISAH dari
-// disclaimer besar di atas halaman (BR-4, tidak diganti/dihapus). Diringkas
-// dari draf awal supaya muat rapi di kolom sempit (card Keketatan|Peluang
-// berdampingan) tanpa mendominasi visual, tapi tetap menyampaikan dua inti:
-// bukan ramalan pasti + tetap butuh usaha sendiri.
-const PELUANG_MICRO_NOTE =
-  "Perkiraan kasar dari nilaimu dan keketatan prodi. Bukan ramalan pasti, lolos atau nggak tetap tergantung usahamu.";
-
 // Keterangan di bawah angka Keketatan — menegaskan metrik ini publik (sama
-// untuk semua pendaftar), beda dari Peluang yang personal.
+// untuk semua pendaftar), beda dari posisi bersaing yang personal.
 const KEKETATAN_KETERANGAN = "Seberapa ramai peminat prodi ini, sama untuk semua pendaftar.";
 
 function formatNilai(value: number | null): string {
@@ -178,7 +172,7 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
             {pilihan.namaUniversitas}
           </p>
         </div>
-        <div className="flex items-start gap-6 sm:gap-10 lg:gap-16">
+        <div className="flex items-start gap-6 sm:max-w-md sm:flex-1 sm:gap-10">
           <div className="flex flex-col items-center gap-2 sm:gap-4">
             <div className="flex items-center gap-1">
               <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
@@ -188,15 +182,7 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
               {formatNilai(pilihan.keketatanScore)}% - {pilihan.keketatanLabel}
             </p>
           </div>
-          <div className="flex flex-col items-center gap-2 sm:gap-4">
-            <div className="flex items-center gap-1">
-              <p className="text-sm text-[#7E7C7C] sm:text-base">Peluang</p>
-              <IkonInfo label="Keterangan peluang" teks={[PELUANG_MICRO_NOTE]} rata="tengah" />
-            </div>
-            <p className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.peluangLabel)}`}>
-              {formatNilai(pilihan.peluangScore)}% - {pilihan.peluangLabel}
-            </p>
-          </div>
+          <KolomPosisiBersaing posisi={pilihan.posisi} keketatanScore={pilihan.keketatanScore} urutanPilihan={pilihan.urutanPilihan} />
         </div>
       </div>
       <div className="flex gap-6 text-sm text-[#7E7C7C] sm:gap-10 sm:text-base">
@@ -214,7 +200,7 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
 function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: string }) {
   return (
     <BingkaiPilihan label={label} jenjang={pilihan.jenjang} namaJurusan={pilihan.namaJurusan} namaUniversitas={pilihan.namaUniversitas}>
-      <div className="mt-2 flex w-full items-start justify-center gap-10 sm:gap-16">
+      <div className="mt-2 flex w-full items-start justify-center gap-4 sm:gap-8">
         <div className="flex flex-col items-center gap-1 sm:gap-2">
           <div className="flex items-center gap-1">
             <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
@@ -226,17 +212,7 @@ function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: 
             {formatNilai(pilihan.keketatanScore)}% - {pilihan.keketatanLabel}
           </p>
         </div>
-        <div className="flex flex-col items-center gap-1 sm:gap-2">
-          <div className="flex items-center gap-1">
-            <p className="text-sm text-[#7E7C7C] sm:text-base">Peluang</p>
-            <IkonInfo label="Keterangan peluang" teks={[PELUANG_MICRO_NOTE]} rata="tengah" />
-          </div>
-          <p
-            className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.peluangLabel)}`}
-          >
-            {formatNilai(pilihan.peluangScore)}% - {pilihan.peluangLabel}
-          </p>
-        </div>
+        <KolomPosisiBersaing posisi={pilihan.posisi} keketatanScore={pilihan.keketatanScore} urutanPilihan={pilihan.urutanPilihan} />
       </div>
       <div className="mt-1 flex w-full items-start justify-center gap-6 text-center text-sm text-[#7E7C7C] sm:gap-10">
         <p>

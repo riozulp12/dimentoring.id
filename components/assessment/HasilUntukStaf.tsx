@@ -6,6 +6,8 @@ import { DisclaimerEstimasi, DisclaimerSnbt, labelColorClass } from "@/app/asses
 import { JALUR_LABEL } from "@/lib/shared/ptnJurusanLabels";
 import IkonInfo from "@/components/assessment/IkonInfo";
 import { KALIMAT_ASUMSI_NILAI } from "@/lib/assessment/calculatePeluang";
+import { faktaPersaingan } from "@/components/assessment/KolomPosisiBersaing";
+import { KALIMAT_TANPA_KEKETATAN, LABEL_POSISI } from "@/lib/assessment/posisiBersaing";
 import type { HasilAksesStaf } from "@/lib/assessment/aksesStaf";
 import type { HasilSnbpStaf, IsiAssessmentStaf } from "@/lib/assessment/aksesStafData";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
@@ -64,9 +66,8 @@ function Snbp({ data }: { data: HasilSnbpStaf }) {
           <p className={labelColorClass(p.keketatanLabel)}>
             Keketatan {angka(p.keketatanScore)}% - {p.keketatanLabel}
           </p>
-          <p className={labelColorClass(p.peluangLabel)}>
-            Peluang {angka(p.peluangScore)} - {p.peluangLabel}
-          </p>
+          <p>Posisi bersaing (perkiraan): {p.posisi ? LABEL_POSISI[p.posisi] : KALIMAT_TANPA_KEKETATAN}</p>
+          {p.posisi ? <p className={redup}>{faktaPersaingan(p.keketatanScore)}</p> : null}
         </Bagian>
       ))}
     </>

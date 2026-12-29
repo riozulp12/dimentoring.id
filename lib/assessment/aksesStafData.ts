@@ -6,6 +6,7 @@ import { muatHasilSnbt } from "@/lib/assessment/snbt/server";
 import type { TampilanHasilSnbt } from "@/lib/assessment/snbt/tampilan";
 import type { AssessmentRingkas, DepsAksesStaf, PeranPembuka } from "./aksesStaf";
 import { bacaNilaiPilihan, bacaRumus, type Rumus } from "./calculatePeluang";
+import { posisiPilihan, type Posisi } from "./posisiBersaing";
 import { susunKeterangan } from "./keteranganNilai";
 
 /** Pembaca database untuk lib/assessment/aksesStaf.ts. Tidak pernah membaca kontak siswa (WA, email). */
@@ -21,8 +22,7 @@ export interface PilihanSnbp {
   urutan: number;
   keketatanScore: number;
   keketatanLabel: string;
-  peluangScore: number;
-  peluangLabel: string;
+  posisi: Posisi | null;
   prodi: ProdiJoin | null;
 }
 
@@ -112,8 +112,7 @@ async function muatSnbp(assessmentId: string, peran: PeranPembuka): Promise<Hasi
         urutan: row.urutan_pilihan as number,
         keketatanScore: Number(row.keketatan_score),
         keketatanLabel: row.keketatan_label as string,
-        peluangScore: Number(row.peluang_score),
-        peluangLabel: row.peluang_label as string,
+        posisi: posisiPilihan(row as Parameters<typeof posisiPilihan>[0], header.nilaiAkhir),
         prodi: Array.isArray(prodi) ? (prodi[0] ?? null) : prodi,
       };
     }),

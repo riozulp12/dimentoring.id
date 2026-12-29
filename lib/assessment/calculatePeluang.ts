@@ -1,11 +1,9 @@
 /**
- * Assessment SNBP — perhitungan Nilai Akhir, Keketatan, dan Peluang.
+ * Assessment SNBP — perhitungan Nilai Akhir dan Keketatan. Yang tampil ke siswa sebagai posisi
+ * bersaing ada di ./posisiBersaing.ts.
  * PRD Bagian 7.4.3/7.4.4 (FR-3.7, FR-3.8), Bagian 8 BR-4.
  *
- * PERINGATAN: Formula `calculatePeluang` (dan skala label di bawahnya) adalah
- * PLACEHOLDER Fase 1 — BELUM divalidasi tim akademik Dimentoring. Sengaja
- * dipisah ke modul ini (bukan ditulis inline di route handler) supaya gampang
- * diganti begitu formula final tersedia, tanpa menyentuh logic request/DB.
+ * `calculatePeluang` hanya mengisi kolom lama di database; tidak pernah ditampilkan.
  */
 
 export type TingkatKejuaraan = "internasional" | "nasional" | "provinsi" | "kabupaten_kota";
@@ -56,12 +54,14 @@ export function convertPrestasiToNilai(
 }
 
 /** FR-3.8 (DIREVISI — skala resmi ditetapkan Rio, bukan lagi placeholder). */
+export const AMBANG_NILAI = { sangatTinggi: 95, tinggi: 86, sedang: 76, rendah: 66, sangatRendah: 50 } as const;
+
 export function getNilaiAkhirLabel(nilaiAkhir: number): string {
-  if (nilaiAkhir >= 95) return "Sangat Tinggi";
-  if (nilaiAkhir >= 86) return "Tinggi";
-  if (nilaiAkhir >= 76) return "Sedang";
-  if (nilaiAkhir >= 66) return "Rendah";
-  if (nilaiAkhir >= 50) return "Sangat Rendah";
+  if (nilaiAkhir >= AMBANG_NILAI.sangatTinggi) return "Sangat Tinggi";
+  if (nilaiAkhir >= AMBANG_NILAI.tinggi) return "Tinggi";
+  if (nilaiAkhir >= AMBANG_NILAI.sedang) return "Sedang";
+  if (nilaiAkhir >= AMBANG_NILAI.rendah) return "Rendah";
+  if (nilaiAkhir >= AMBANG_NILAI.sangatRendah) return "Sangat Rendah";
   return "Perlu Ditingkatkan";
 }
 
@@ -201,22 +201,18 @@ export function calculateKeketatan(
   return { score, label: getKeketatanLabel(score) };
 }
 
-/** Skala label Peluang — resmi (FR-3.9, ditulis pertama kali di PRD Bagian
- * 7.4.3/7.4.4). Formula penghitung skor (calculatePeluang di bawah) masih
- * PLACEHOLDER belum divalidasi statistik, tapi skala label >85/60-85/<60 ini
- * sudah resmi, bukan placeholder lagi. */
+/**
+ * KOLOM LAMA, BUKAN TAMPILAN. assessment_pilihan.peluang_score dan peluang_label NOT NULL (tanpa CHECK),
+ * sedangkan posisi bersaing dihitung saat tampil dan bisa kosong (keketatan tidak ada). Karena itu dua
+ * kolom ini tetap diisi skor dan label lama (0,6N + 0,4K; >85 Besar, >=60 Sedang, selain itu Kecil),
+ * sama dengan data hasil terdahulu. Jangan dibaca untuk layar, catatan, atau laporan.
+ */
 export function getPeluangLabel(peluangScore: number): string {
   if (peluangScore > 85) return "Peluang Besar";
   if (peluangScore >= 60) return "Peluang Sedang";
   return "Peluang Kecil";
 }
 
-/**
- * Formula PLACEHOLDER — belum divalidasi tim akademik Dimentoring (FR-3.9).
- * Personal (FR-3.2): mempertimbangkan Nilai Akhir siswa relatif terhadap
- * tingkat Keketatan. Hasil sudah berskala 0-100 (persen) — tampilkan dengan
- * simbol "%" di frontend, sama format dengan Keketatan.
- */
 export function calculatePeluang(
   nilaiAkhir: number,
   keketatanScore: number,

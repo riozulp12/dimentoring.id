@@ -1,3 +1,4 @@
+import { posisiPilihan } from "@/lib/assessment/posisiBersaing";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -13,7 +14,7 @@ import { DisclaimerEstimasi, KELAS_MAIN_HASIL, KepalaHasil } from "./KartuHasil"
 import { harusTampilLeadCapture, isLeadCaptureEnabled } from "@/lib/shared/leadCaptureFlag";
 import { kalimatSaran, kalimatTanpaSaran, tingkatKeketatan, URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
 import { CATATAN_CADANGAN, rapikanCatatan } from "@/lib/shared/catatanAssessment";
-import { namaPilihan } from "@/lib/shared/catatanPersonal";
+import { catatanTampil, namaPilihan, type DataCatatan } from "@/lib/shared/catatanPersonal";
 import { aksiTryout, HREF_TRYOUT } from "@/lib/shared/saranProdukAssessment";
 import { fiturTerbuka } from "@/lib/shared/fiturSegera";
 import { getNavbarProps, type NavbarSessionProps } from "@/lib/dashboard/getNavbarProps";
@@ -58,8 +59,8 @@ interface AssessmentPilihanRow {
   urutan_pilihan: number;
   keketatan_score: number;
   keketatan_label: string;
-  peluang_score: number;
-  peluang_label: string;
+  /** Per pilihan; kolomnya bisa belum ada (dibaca dengan "*"). */
+  nilai_akhir?: number | null;
   ptn_jurusan: PtnJurusanJoin | PtnJurusanJoin[] | null;
 }
 
@@ -69,7 +70,7 @@ function resolvePtnJurusan(row: AssessmentPilihanRow): PtnJurusanJoin | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-function toPilihanCard(row: AssessmentPilihanRow): PilihanCardData | null {
+function toPilihanCard(row: AssessmentPilihanRow, nilaiAssessment: number | null): PilihanCardData | null {
   const ptnJurusan = resolvePtnJurusan(row);
   if (!ptnJurusan) return null;
   return {
@@ -79,10 +80,35 @@ function toPilihanCard(row: AssessmentPilihanRow): PilihanCardData | null {
     namaUniversitas: ptnJurusan.nama_universitas,
     keketatanScore: row.keketatan_score,
     keketatanLabel: row.keketatan_label,
-    peluangScore: row.peluang_score,
-    peluangLabel: row.peluang_label,
+    posisi: posisiPilihan(row, nilaiAssessment),
     kuotaTahunBerjalan: ptnJurusan.kuota_tahun_berjalan,
     jumlahPeminatTahunLalu: ptnJurusan.jumlah_peminat_tahun_lalu,
+  };
+}
+
+/** Data catatan dari hasil tersimpan, untuk menulis ulang catatan lama saat tampil. */
+function dataCatatanSnbp(
+  a: { input_data?: unknown; rata_rata_rapor?: unknown; nilai_akhir?: unknown; nilai_akhir_label?: unknown },
+  pilihan: PilihanCardData[],
+): DataCatatan {
+  const input = (a.input_data ?? {}) as {
+    p_sumber?: DataCatatan["pSumber"];
+    prestasi?: { tingkatKejuaraan?: string; juaraBerapa?: string } | null;
+  };
+  const { tingkatKejuaraan, juaraBerapa } = input.prestasi ?? {};
+  return {
+    jalur: "snbp",
+    rataRataRapor: a.rata_rata_rapor == null ? undefined : Number(a.rata_rata_rapor),
+    nilaiAkhir: a.nilai_akhir == null ? undefined : Number(a.nilai_akhir),
+    nilaiAkhirLabel: (a.nilai_akhir_label as string | null) ?? undefined,
+    pSumber: input.p_sumber,
+    prestasi: tingkatKejuaraan && juaraBerapa ? { tingkat: tingkatKejuaraan, juara: juaraBerapa } : null,
+    pilihan: pilihan.map((p) => ({
+      jurusan: p.namaJurusan,
+      ptn: p.namaUniversitas,
+      keketatanLabel: p.keketatanLabel,
+      posisi: p.posisi,
+    })),
   };
 }
 
@@ -249,11 +275,12 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     );
   }
 
+  const nilaiAssessment = assessment.nilai_akhir === null ? null : Number(assessment.nilai_akhir);
   const [{ data: pilihanRows }, { data: rekomendasiRows }] = await Promise.all([
     supabaseServer
       .from("assessment_pilihan")
       .select(
-        "urutan_pilihan, keketatan_score, keketatan_label, peluang_score, peluang_label, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
+        "*, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
       )
       .eq("assessment_id", id)
       .eq("is_rekomendasi", false)
@@ -261,7 +288,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     supabaseServer
       .from("assessment_pilihan")
       .select(
-        "urutan_pilihan, keketatan_score, keketatan_label, peluang_score, peluang_label, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
+        "*, ptn_jurusan:ptn_jurusan_id(nama_universitas, nama_jurusan, jenjang, tahun_data, kuota_tahun_berjalan, jumlah_peminat_tahun_lalu)",
       )
       .eq("assessment_id", id)
       .eq("is_rekomendasi", true)
@@ -269,7 +296,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
   ]);
 
   const hasilPrediksi = ((pilihanRows ?? []) as AssessmentPilihanRow[])
-    .map(toPilihanCard)
+    .map((row) => toPilihanCard(row, nilaiAssessment))
     .filter((row): row is PilihanCardData => row !== null);
 
   // Rekomendasi Jurusan (DIREVISI, per-pilihan): backend menyimpan
@@ -280,7 +307,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
   // qualify — TIDAK menyembunyikan grup pilihan lain yang masih dapat.
   const rekomendasiByAsal = new Map(
     ((rekomendasiRows ?? []) as AssessmentPilihanRow[])
-      .map(toPilihanCard)
+      .map((row) => toPilihanCard(row, nilaiAssessment))
       .filter((row): row is PilihanCardData => row !== null)
       .map((row) => [row.urutanPilihan, row]),
   );
@@ -328,7 +355,7 @@ export default async function AssessmentHasilPage({ params }: PageProps) {
     // Penyaring gaya juga dijalankan saat tampil, supaya catatan lama (dibuat
     // sebelum penyaring ada) ikut rapi. Aman dijalankan berulang.
     noteAi: rapikanCatatan(
-      (assessment.note_ai as string | null) ?? CATATAN_CADANGAN,
+      catatanTampil((assessment.note_ai as string | null) ?? CATATAN_CADANGAN, dataCatatanSnbp(assessment, hasilPrediksi)),
       hasilPrediksi.map((p) => namaPilihan(p.namaJurusan, p.namaUniversitas)),
     ),
     hasilPrediksi,

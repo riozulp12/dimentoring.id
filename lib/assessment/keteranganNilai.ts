@@ -24,7 +24,7 @@ export function susunKeterangan(
 
   if (pilihan.length > 1 && pilihan[0] && sumber(pilihan[0]) !== "asumsi_sama_dengan_rapor") {
     baris.push(
-      "Nilai ini dihitung dengan mapel pendukung prodi Pilihan 1. Peluang tiap prodi memakai mapel pendukung prodi itu.",
+      "Nilai ini dihitung dengan mapel pendukung prodi Pilihan 1. Posisi bersaing tiap prodi memakai mapel pendukung prodi itu.",
     );
   }
   if (rumus.rentang) baris.push(`Rentang: ${angka(rumus.rentang[0])} sampai ${angka(rumus.rentang[1])}`);

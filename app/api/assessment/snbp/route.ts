@@ -21,6 +21,7 @@ import {
   type JuaraBerapa,
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
+import { posisiBersaing } from "@/lib/assessment/posisiBersaing";
 import {
   hitungPilihan,
   mapelPendukungAktif,
@@ -266,7 +267,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // ---- Hitung Nilai Akhir, Keketatan & Peluang per pilihan ----
+  // ---- Hitung Nilai Akhir & Keketatan per pilihan (peluang: hanya kolom lama) ----
   const kelompok =
     masukan.jenisSekolah === "sma"
       ? await ambilKelompokPilihan(resolvedPilihan.map((p) => p.nama_jurusan as string))
@@ -455,11 +456,11 @@ export async function POST(request: NextRequest) {
       nilaiAkhir,
       nilaiAkhirLabel,
       pSumber,
-      pilihan: pilihanResults.map(({ ptnJurusan, keketatan, peluang }) => ({
+      pilihan: pilihanResults.map(({ ptnJurusan, keketatan, nilai }, i) => ({
         jurusan: ptnJurusan.nama_jurusan as string,
         ptn: ptnJurusan.nama_universitas as string,
         keketatanLabel: keketatan.label,
-        peluangLabel: peluang.label,
+        posisi: posisiBersaing(nilai.nilaiAkhir, keketatan.score, i + 1),
       })),
     });
 

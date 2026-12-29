@@ -1,10 +1,11 @@
 /**
  * Catatan personal hasil Assessment (PRD 7.4.3): data masukan, prompt, pemeriksa aturan isi, dan
  * templat cadangan. Modul murni; panggilan AI ada di lib/ai/generateNote.ts.
- * Jalur SNBT tidak punya nilai maupun label peluang, dan tidak boleh memakai kata "peluang".
+ * Jalur SNBP memakai label posisi bersaing; SNBT tidak punya nilai maupun label. Keduanya tanpa kata "peluang".
  */
 
 import type { SumberNilaiPendukung } from "@/lib/assessment/calculatePeluang";
+import { LABEL_POSISI, type Posisi } from "@/lib/assessment/posisiBersaing";
 import { URUTAN_TINGKAT } from "@/lib/shared/saranJurusan";
 import { rapikanCatatan } from "@/lib/shared/catatanAssessment";
 
@@ -14,7 +15,8 @@ export interface PilihanCatatan {
   keketatanLabel: string | null;
   /** Skor keketatan (kecil = lebih ketat); hanya untuk memilih di antara label yang sama. */
   keketatanSkor?: number | null;
-  peluangLabel?: string;
+  /** SNBP: sama dengan label di kartu; null = data keketatan tidak ada. */
+  posisi?: Posisi | null;
 }
 
 export interface DataCatatan {
@@ -96,10 +98,12 @@ const namaDariData = (data: DataCatatan) =>
 
 const tingkatTeks = (t: string) => (t === "kabupaten_kota" ? "kabupaten atau kota" : t);
 
-/** Butuh nada semangat dan alternatif: ada Peluang Kecil (SNBP) atau pilihan ketat (SNBT). */
+const adaPosisi = (data: DataCatatan, posisi: Posisi) => data.pilihan.some((p) => p.posisi === posisi);
+
+/** Butuh alternatif: posisi Kecil atau Tantangan (SNBP), atau pilihan ketat (SNBT). */
 export function perluAlternatif(data: DataCatatan): boolean {
   return data.jalur === "snbp"
-    ? data.pilihan.some((p) => p.peluangLabel === "Peluang Kecil")
+    ? adaPosisi(data, "KECIL") || adaPosisi(data, "TANTANGAN")
     : data.pilihan.some((p) => p.keketatanLabel?.endsWith("Ketat"));
 }
 
@@ -157,7 +161,7 @@ export function sisipkanNilai(teks: string, data: DataCatatan): string {
 }
 
 export const FRASA_TERLARANG: RegExp[] = [
-  /\bpasti\b/i, /dijamin|jaminan/i, /aman banget/i, /\bgagal\b/i, /\bsaingan|pesaing/i,
+  /\bpasti\b/i, /dijamin|jaminan/i, /\baman\b/i, /\bgagal\b/i, /\bsaingan|pesaing/i,
   /(tidak|nggak|gak) ikut/i, /buruan|segera daftar|terlambat|terbatas|hari terakhir|sisa (kursi|tempat)/i,
   /kuota|diskon|promo|testimoni|alumni|terbukti|ribuan/i, /orang ?tua|keluarga|miskin|biaya|mahal/i,
   /siswa lain|orang lain|teman(-teman)?mu/i, /\b(halo|hai|yuk)\b/i, /sering (keluar|muncul)/i, /rentang|bonus|rumus|bobot|komponen|mapel pendukung/i,
@@ -195,6 +199,33 @@ const ALASAN_PENDEK = "terlalu pendek";
 /** Satu-satunya pelanggaran adalah jumlah kata di bawah batas: layak dicoba ulang. */
 export const hanyaTerlaluPendek = (salah: string[]) => salah.length === 1 && salah[0].startsWith(ALASAN_PENDEK);
 
+/**
+ * Label di catatan harus sama dengan label di kartu, urut pilihan. Label ditulis berkapital;
+ * kalimat Nilai Akhir dilewati karena labelnya memakai kata yang sama.
+ */
+function periksaPosisi(teks: string, data: DataCatatan): string[] {
+  const isi = teks
+    .split(/(?<=[.!?])\s+/)
+    .filter((k) => !/nilai\s+akhir/i.test(k))
+    .join(" ");
+  const disebut = [...new Set(isi.match(/\b(Besar|Sedang|Tantangan|Kecil)\b/g) ?? [])];
+  const kartu = [...new Set(data.pilihan.flatMap((p) => (p.posisi ? [LABEL_POSISI[p.posisi]] : [])))];
+  const salah: string[] = [];
+  if (disebut.join() !== kartu.join() || (kartu.length > 0 && !/posisi bersaing/i.test(isi))) {
+    salah.push("label posisi tidak sama dengan kartu");
+  }
+  if (/peluang/i.test(isi)) salah.push("memakai kata peluang");
+  return salah;
+}
+
+/**
+ * Catatan tersimpan dari sebelum posisi bersaing masih memakai "peluang" dan bisa bertentangan
+ * dengan kartu: saat tampil diganti templat dari data yang sama. Data tersimpan tidak diubah.
+ */
+export function catatanTampil(tersimpan: string, data: DataCatatan): string {
+  return data.jalur === "snbp" && /peluang/i.test(tersimpan) ? templatCatatan(data) : tersimpan;
+}
+
 /** Daftar pelanggaran aturan isi; kosong = layak disimpan. */
 export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   const salah: string[] = [];
@@ -214,6 +245,7 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   for (const [nama, pola] of TANDA_TERLARANG) if (pola.test(tanpaProdi)) salah.push(`tanda baca terlarang ${nama}`);
   for (const pola of FRASA_TERLARANG) if (pola.test(tanpaProdi)) salah.push(`frasa terlarang ${pola.source}`);
   if (data.jalur === "snbt" && TERLARANG_SNBT.test(tanpaProdi)) salah.push("kata terlarang SNBT");
+  if (data.jalur === "snbp") salah.push(...periksaPosisi(tanpaProdi, data));
 
   const boleh = angkaBoleh(data);
   for (const angka of tanpaProdi.match(ANGKA) ?? []) {
@@ -226,8 +258,12 @@ export function periksaCatatan(teks: string, data: DataCatatan): string[] {
   if (latihan < 0 || latihan > tanpaProdi.search(/\bkelas\b/i)) salah.push("latihan gratis harus disebut sebelum kelas");
 
   if ((teks.match(/!/g)?.length ?? 0) > 1) salah.push("tanda seru berlebihan");
-  if (perluAlternatif(data) && !(/cadangan|jalur lain/i.test(teks) && /semangat/i.test(teks))) {
+  if (data.jalur === "snbt" && perluAlternatif(data) && !(/cadangan|jalur lain/i.test(teks) && /semangat/i.test(teks))) {
     salah.push("tanpa alternatif atau semangat");
+  }
+  if (data.jalur === "snbp") {
+    if (perluAlternatif(data) && !/lebih longgar/i.test(teks)) salah.push("tanpa pilihan yang lebih longgar");
+    if (adaPosisi(data, "KECIL") && !/semangat/i.test(teks)) salah.push("tanpa semangat");
   }
   return salah;
 }
@@ -344,13 +380,29 @@ function paragrafPosisi(data: DataCatatan): string {
     return `${posisiSnbt(data)} ${saran}`;
   }
   // Kalimat Nilai Akhir ditambahkan sisipkanNilai.
-  const posisi = `Untuk saat ini, pilihan pertama masuk ${utama?.peluangLabel}.${kedua ? ` Pilihan kedua masuk ${kedua.peluangLabel}.` : ""}`;
-  const saran = perluAlternatif(data)
-    ? alternatif
-    : utama?.peluangLabel === "Peluang Besar"
-      ? "Untuk pilihan pertama, modalmu sedang bagus, tapi ini masih perkiraan, jadi jangan kendur dulu. Yang bisa kamu garap adalah mengenal prodinya lebih dalam dan tetap menyiapkan rencana cadangan."
-      : "Jalannya masih terbuka. Yang bisa kamu garap adalah mengenal prodinya lebih dalam, menyiapkan satu prodi cadangan, dan mulai menyicil persiapan ujian supaya kamu punya lebih dari satu jalan.";
-  return `${posisi} ${saran}`;
+  const posisi = [
+    utama?.posisi
+      ? `Untuk saat ini, posisi bersaing pilihan pertama termasuk ${LABEL_POSISI[utama.posisi]}.`
+      : "Untuk saat ini, data keketatan pilihan pertama belum tersedia.",
+    kedua && (kedua.posisi ? `${utama?.posisi ? "Pilihan" : "Posisi bersaing pilihan"} kedua termasuk ${LABEL_POSISI[kedua.posisi]}.` : "Data keketatan pilihan kedua belum tersedia."),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return `${posisi} ${saranSnbp(data)}`;
+}
+
+/** Tantangan didahulukan: nilainya kuat, jadi nadanya positif walau pilihan lain Kecil. */
+function saranSnbp(data: DataCatatan): string {
+  if (adaPosisi(data, "TANTANGAN")) {
+    return "Nilaimu bagus dan tidak menghalangi, hanya saja prodinya menerima sedikit pendaftar. Coba padukan pilihan itu dengan satu pilihan yang lebih longgar, lalu tetap semangat menyiapkan diri.";
+  }
+  if (adaPosisi(data, "KECIL")) {
+    return "Tetap semangat, karena ini perkiraan dan bukan vonis. Coba pertimbangkan pilihan lain yang lebih longgar, lalu bandingkan dengan yang sudah kamu tulis supaya jalanmu lebih banyak.";
+  }
+  if (data.pilihan.some((p) => p.posisi)) {
+    return "Itu pijakan yang baik, tetapi masih perkiraan, jadi jangan kendur dulu. Yang bisa kamu garap adalah mengenal prodinya lebih dalam dan mulai menyicil persiapan sedikit demi sedikit.";
+  }
+  return "Jalannya masih terbuka. Yang bisa kamu garap adalah mengenal prodinya lebih dalam, mencari informasi daya tampungnya, dan mulai menyicil persiapan sedikit demi sedikit.";
 }
 
 /** Belum ada data subtes atau masalah umum per prodi, jadi ajakan dikaitkan ke pilihan pertama dan kondisinya. */
@@ -358,13 +410,14 @@ function paragrafLangkah(data: DataCatatan, sebutNama: boolean): string {
   const utama = data.jalur === "snbt" ? ringkasSnbt(data).ketat : data.pilihan[0];
   const prodi = sebutNama && utama ? namaPilihan(utama.jurusan, utama.ptn) : "prodi incaranmu";
   const bingung = perluAlternatif(data);
+  const lain = data.jalur === "snbt" ? "prodi cadangan" : "pilihan yang lebih longgar";
   const mentor = "kelas bersama mentor Dimentoring bisa jadi pilihan untuk menemanimu.";
   return pilihVariasi(
     data,
     [
-      `Minggu ini, coba tiga langkah kecil. Pertama tulis alasanmu memilih ${prodi}, lalu baca daftar mata kuliahnya, dan terakhir kerjakan satu latihan gratis untuk mencari materi yang masih goyah. Catat hasilnya supaya kamu tahu harus mulai dari mana. ${bingung ? "Kalau kamu masih bingung menentukan prodi cadangan," : "Kalau sesudah itu masih ada materi yang terasa berat,"} ${mentor}`,
-      `Untuk minggu ini, ada tiga hal ringan yang bisa kamu lakukan. Pertama cari tahu apa saja yang dipelajari di ${prodi}, lalu kerjakan satu latihan gratis tanpa terburu-buru, dan terakhir tandai soal yang membuatmu ragu. Dari situ kamu bisa menyusun jadwal belajar sederhana. ${bingung ? "Kalau kamu ingin teman diskusi soal prodi cadangan," : "Kalau kamu ingin dibantu menyusun persiapanmu,"} ${mentor}`,
-      `Coba mulai dari dua langkah minggu ini. Pertama kerjakan satu latihan gratis dan lihat bagian mana yang paling sering membuatmu berhenti lama, lalu sisihkan sedikit waktu untuk mengulang bagian itu sambil membaca gambaran kuliah ${prodi}. Langkah kecil yang rutin akan terasa hasilnya. ${bingung ? "Kalau prodi cadangan masih sulit kamu tentukan," : "Kalau bagian itu masih sulit kamu pecahkan sendiri,"} ${mentor}`,
+      `Minggu ini, coba tiga langkah kecil. Pertama tulis alasanmu memilih ${prodi}, lalu baca daftar mata kuliahnya, dan terakhir kerjakan satu latihan gratis untuk mencari materi yang masih goyah. Catat hasilnya supaya kamu tahu harus mulai dari mana. ${bingung ? `Kalau kamu masih bingung menentukan ${lain},` : "Kalau sesudah itu masih ada materi yang terasa berat,"} ${mentor}`,
+      `Untuk minggu ini, ada tiga hal ringan yang bisa kamu lakukan. Pertama cari tahu apa saja yang dipelajari di ${prodi}, lalu kerjakan satu latihan gratis tanpa terburu-buru, dan terakhir tandai soal yang membuatmu ragu. Dari situ kamu bisa menyusun jadwal belajar sederhana. ${bingung ? `Kalau kamu ingin teman diskusi soal ${lain},` : "Kalau kamu ingin dibantu menyusun persiapanmu,"} ${mentor}`,
+      `Coba mulai dari dua langkah minggu ini. Pertama kerjakan satu latihan gratis dan lihat bagian mana yang paling sering membuatmu berhenti lama, lalu sisihkan sedikit waktu untuk mengulang bagian itu sambil membaca gambaran kuliah ${prodi}. Langkah kecil yang rutin akan terasa hasilnya. ${bingung ? (data.jalur === "snbt" ? "Kalau prodi cadangan masih sulit kamu tentukan," : "Kalau pilihan yang lebih longgar masih sulit kamu tentukan,") : "Kalau bagian itu masih sulit kamu pecahkan sendiri,"} ${mentor}`,
     ],
     3,
   );
@@ -380,7 +433,7 @@ export function templatCatatan(data: DataCatatan): string {
 
 function dataSnbp(data: DataCatatan): string[] {
   return data.pilihan.map((p, i) =>
-    [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Keketatan: ${p.keketatanLabel}`, p.peluangLabel && `Peluang: ${p.peluangLabel}`]
+    [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Keketatan: ${p.keketatanLabel}`, `Posisi bersaing: ${p.posisi ? LABEL_POSISI[p.posisi] : "belum tersedia"}`]
       .filter(Boolean)
       .join(". "),
   );
