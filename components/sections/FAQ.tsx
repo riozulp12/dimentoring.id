@@ -20,6 +20,11 @@ const FAQS: FaqItem[] = [
       "Angka yang tampil cuma estimasi dari data keketatan historis (sumber snpmb.id) dan nilai yang kamu isi, jadi bukan jaminan lolos. Hasil akhirnya tetap ditentukan seleksi resmi dan usaha kalian, makanya ayo belajar bersama Dimentoring.",
   },
   {
+    question: "Apa itu Posisi bersaing dan kenapa nilai Tinggi bisa berlabel Tantangan?",
+    answer:
+      "Posisi bersaing itu perkiraan dari gabungan nilai akhirmu dan keketatan prodi, yaitu berapa dari 100 peminat yang bisa diterima menurut kuota, jadi bukan jaminan diterima atau tidak. Nilai Tinggi bisa berlabel Tantangan kalau prodi pilihanmu menerima kurang dari 5 dari 100 peminat, artinya nilaimu bagus tapi kursinya sedikit sekali. Pilihan kedua dibuat lebih rendah karena pilihan kedua jauh lebih sulit diterima, jadi coba padukan dengan pilihan yang lebih longgar.",
+  },
+  {
     question: "Kalo cuma mau konsultasi bayar ga?",
     answer:
       "Untuk konsultasi pertama kita free selama 1 hari dan jika ingin lanjut, silahkan pesan untuk paket konsultasi kita.",

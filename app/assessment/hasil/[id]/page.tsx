@@ -1,4 +1,4 @@
-import { posisiPilihan } from "@/lib/assessment/posisiBersaing";
+import { persaingan, posisiPilihan } from "@/lib/assessment/posisiBersaing";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -58,7 +58,6 @@ interface PtnJurusanJoin {
 interface AssessmentPilihanRow {
   urutan_pilihan: number;
   keketatan_score: number;
-  keketatan_label: string;
   /** Per pilihan; kolomnya bisa belum ada (dibaca dengan "*"). */
   nilai_akhir?: number | null;
   ptn_jurusan: PtnJurusanJoin | PtnJurusanJoin[] | null;
@@ -79,7 +78,6 @@ function toPilihanCard(row: AssessmentPilihanRow, nilaiAssessment: number | null
     namaJurusan: ptnJurusan.nama_jurusan,
     namaUniversitas: ptnJurusan.nama_universitas,
     keketatanScore: row.keketatan_score,
-    keketatanLabel: row.keketatan_label,
     posisi: posisiPilihan(row, nilaiAssessment),
     kuotaTahunBerjalan: ptnJurusan.kuota_tahun_berjalan,
     jumlahPeminatTahunLalu: ptnJurusan.jumlah_peminat_tahun_lalu,
@@ -106,7 +104,7 @@ function dataCatatanSnbp(
     pilihan: pilihan.map((p) => ({
       jurusan: p.namaJurusan,
       ptn: p.namaUniversitas,
-      keketatanLabel: p.keketatanLabel,
+      keketatanLabel: persaingan(p.keketatanScore),
       posisi: p.posisi,
     })),
   };

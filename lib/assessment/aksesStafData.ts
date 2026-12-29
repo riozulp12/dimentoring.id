@@ -21,7 +21,6 @@ interface ProdiJoin {
 export interface PilihanSnbp {
   urutan: number;
   keketatanScore: number;
-  keketatanLabel: string;
   posisi: Posisi | null;
   prodi: ProdiJoin | null;
 }
@@ -111,7 +110,6 @@ async function muatSnbp(assessmentId: string, peran: PeranPembuka): Promise<Hasi
       return {
         urutan: row.urutan_pilihan as number,
         keketatanScore: Number(row.keketatan_score),
-        keketatanLabel: row.keketatan_label as string,
         posisi: posisiPilihan(row as Parameters<typeof posisiPilihan>[0], header.nilaiAkhir),
         prodi: Array.isArray(prodi) ? (prodi[0] ?? null) : prodi,
       };

@@ -394,14 +394,12 @@ describe("halaman hasil SNBT", () => {
     assert.deepEqual(isiKartu(resmi, "Note"), [NOTE_RESMI]);
   });
 
-  it("teks berwarna sama dengan hasil SNBP", () => {
+  it("teks keketatan berwarna menurut label", () => {
     const empat = [800, 1500, 2000, 4000].map((daya, i) => prodi(i + 1, { jenjang: "D4", kuota_tahun_berjalan: daya, jumlah_peminat_tahun_lalu: 10000 }));
     const html = renderHasil(empat);
     for (const [label, warna] of [["Sangat Ketat", "E70A0A"], ["Ketat", "E70A0A"], ["Sedang", "0CBA00"], ["Sangat Longgar", "006ABD"]]) {
       assert.match(html, new RegExp(`text-\\[#${warna}\\]">Keketatan [\\d,]+% - ${label}<`), label);
     }
-    const accordions = readFileSync("app/assessment/hasil/[id]/AssessmentHasilAccordions.tsx", "utf8");
-    assert.match(accordions, /import \{[^}]*labelColorClass[^}]*\} from "\.\/KartuHasil"/);
   });
 
   it("di atas 100%: teks khusus dan label Sangat Longgar", () => {

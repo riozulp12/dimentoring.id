@@ -63,9 +63,7 @@ function Snbp({ data }: { data: HasilSnbpStaf }) {
       {data.pilihan.map((p) => (
         <Bagian key={p.urutan} judul={`Pilihan ${p.urutan}`}>
           <p>{p.prodi ? `${p.prodi.jenjang} ${p.prodi.nama_jurusan}, ${p.prodi.nama_universitas}` : "-"}</p>
-          <p className={labelColorClass(p.keketatanLabel)}>
-            Keketatan {angka(p.keketatanScore)}% - {p.keketatanLabel}
-          </p>
+          <p>Keketatan {angka(p.keketatanScore)}%</p>
           <p>Posisi bersaing (perkiraan): {p.posisi ? LABEL_POSISI[p.posisi] : KALIMAT_TANPA_KEKETATAN}</p>
           {p.posisi ? <p className={redup}>{faktaPersaingan(p.keketatanScore)}</p> : null}
         </Bagian>

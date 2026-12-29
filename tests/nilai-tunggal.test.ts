@@ -164,7 +164,10 @@ describe("komponen", () => {
     const posisi = `<p>${KETERANGAN_POSISI}</p>`;
     assert.deepEqual(isi, [keketatan, posisi, keketatan, posisi]);
     // Angka langsung ditutup kolomnya: tidak ada paragraf keterangan sesudahnya.
-    assert.equal(html.match(/10,00(<!-- -->)?% - (<!-- -->)?Ketat<\/p><\/div>/g)?.length, 2);
+    assert.equal(html.match(/10,00(<!-- -->)?%<\/p><\/div>/g)?.length, 2);
+    // Label skala lama tidak tampil; satu-satunya label keketatan ada di baris Persaingan.
+    assert.doesNotMatch(html, /Sangat Ketat|% - |>Ketat</);
+    assert.equal(html.match(/Persaingan: sedang,/g)?.length, 2);
     assert.equal(html.match(/>Sedang<\/span>/g)?.length, 2);
     assert.doesNotMatch(html, /text-\[10px\]/);
   });

@@ -10,7 +10,7 @@ import LatihanLebihLengkap from "@/components/latihan/LatihanLebihLengkap";
 import { TautanLihatSemua } from "@/components/program/KepalaRekomendasi";
 import type { KartuRekomendasi } from "@/lib/shared/kartuRekomendasi";
 import type { LatihanLengkap } from "@/lib/shared/latihan/titikMasuk";
-import { BingkaiHasil, BingkaiPilihan, labelColorClass } from "./KartuHasil";
+import { BingkaiHasil, BingkaiPilihan } from "./KartuHasil";
 import LeadCaptureCard from "./LeadCaptureCard";
 import IkonInfo from "@/components/assessment/IkonInfo";
 import KolomPosisiBersaing from "@/components/assessment/KolomPosisiBersaing";
@@ -22,7 +22,6 @@ export interface PilihanCardData {
   namaJurusan: string;
   namaUniversitas: string;
   keketatanScore: number;
-  keketatanLabel: string;
   /** null = data keketatan tidak ada; dihitung saat tampil (lib/assessment/posisiBersaing.ts). */
   posisi: Posisi | null;
   kuotaTahunBerjalan: number;
@@ -178,8 +177,8 @@ function PilihanCard({ pilihan, label, keterangan }: { pilihan: PilihanCardData;
               <p className="text-sm text-[#7E7C7C] sm:text-base">Keketatan</p>
               <IkonInfo label="Keterangan keketatan" teks={[KEKETATAN_KETERANGAN]} rata="tengah" />
             </div>
-            <p className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.keketatanLabel)}`}>
-              {formatNilai(pilihan.keketatanScore)}% - {pilihan.keketatanLabel}
+            <p className="text-center text-base font-semibold tracking-[-0.02em] sm:text-lg text-black">
+              {formatNilai(pilihan.keketatanScore)}%
             </p>
           </div>
           <KolomPosisiBersaing posisi={pilihan.posisi} keketatanScore={pilihan.keketatanScore} urutanPilihan={pilihan.urutanPilihan} />
@@ -207,9 +206,9 @@ function MainPilihanCard({ pilihan, label }: { pilihan: PilihanCardData; label: 
             <IkonInfo label="Keterangan keketatan" teks={[KEKETATAN_KETERANGAN]} rata="tengah" />
           </div>
           <p
-            className={`text-center text-base font-semibold tracking-[-0.02em] sm:text-lg ${labelColorClass(pilihan.keketatanLabel)}`}
+            className="text-center text-base font-semibold tracking-[-0.02em] sm:text-lg text-black"
           >
-            {formatNilai(pilihan.keketatanScore)}% - {pilihan.keketatanLabel}
+            {formatNilai(pilihan.keketatanScore)}%
           </p>
         </div>
         <KolomPosisiBersaing posisi={pilihan.posisi} keketatanScore={pilihan.keketatanScore} urutanPilihan={pilihan.urutanPilihan} />

@@ -433,7 +433,7 @@ export function templatCatatan(data: DataCatatan): string {
 
 function dataSnbp(data: DataCatatan): string[] {
   return data.pilihan.map((p, i) =>
-    [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Keketatan: ${p.keketatanLabel}`, `Posisi bersaing: ${p.posisi ? LABEL_POSISI[p.posisi] : "belum tersedia"}`]
+    [`Pilihan ${i + 1}: ${namaPilihan(p.jurusan, p.ptn)}`, p.keketatanLabel && `Persaingan: ${p.keketatanLabel}`, `Posisi bersaing: ${p.posisi ? LABEL_POSISI[p.posisi] : "belum tersedia"}`]
       .filter(Boolean)
       .join(". "),
   );

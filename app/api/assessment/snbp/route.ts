@@ -21,7 +21,7 @@ import {
   type JuaraBerapa,
   type TingkatKejuaraan,
 } from "@/lib/assessment/calculatePeluang";
-import { posisiBersaing } from "@/lib/assessment/posisiBersaing";
+import { persaingan, posisiBersaing } from "@/lib/assessment/posisiBersaing";
 import {
   hitungPilihan,
   mapelPendukungAktif,
@@ -459,7 +459,7 @@ export async function POST(request: NextRequest) {
       pilihan: pilihanResults.map(({ ptnJurusan, keketatan, nilai }, i) => ({
         jurusan: ptnJurusan.nama_jurusan as string,
         ptn: ptnJurusan.nama_universitas as string,
-        keketatanLabel: keketatan.label,
+        keketatanLabel: persaingan(keketatan.score),
         posisi: posisiBersaing(nilai.nilaiAkhir, keketatan.score, i + 1),
       })),
     });
