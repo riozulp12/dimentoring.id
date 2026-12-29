@@ -106,7 +106,7 @@ export default function AdminDashboardOverview({
           label="Konten AI Menunggu Review"
           value={String(stats.kontenMenungguReview)}
           unit="Item"
-          href="/kelola-konten"
+          href="/kelola-konten?tab=review"
         />
       </div>
 
@@ -166,7 +166,7 @@ export default function AdminDashboardOverview({
                     </div>
                   ))}
                 </div>
-                <Link href="/kelola-konten" className="text-sm font-medium text-[#081EEA]">
+                <Link href="/kelola-konten?tab=review" className="text-sm font-medium text-[#081EEA]">
                   Lihat Semua
                 </Link>
               </>

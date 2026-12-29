@@ -12,7 +12,7 @@ import PageTitle from "@/components/dashboard/PageTitle";
 import KelolaKontenClient from "@/components/admin/KelolaKontenClient";
 
 /** "Kelola Konten" (Admin) — PRD Bagian 13 (konten_info, soal_ai, materi), Bagian 7.7, BR-31. */
-export default async function KelolaKontenPage() {
+export default async function KelolaKontenPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const cookieStore = await cookies();
   const session = await bacaSesi(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
@@ -33,6 +33,7 @@ export default async function KelolaKontenPage() {
       <PageTitle value="Kelola Konten" />
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 p-4 sm:gap-8 sm:p-6 lg:p-10">
         <KelolaKontenClient
+          tabAwal={(await searchParams).tab === "review" ? "review" : "info"}
           initialInfo={infoItems}
           initialReview={reviewItems}
           initialRewardCatalog={rewardCatalog}
