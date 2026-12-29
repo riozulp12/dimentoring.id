@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AKSI } from "@/lib/analytics/kunciMenu";
 import Button from "@/components/ui/Button";
 import { getInfoBeasiswaEvent } from "@/lib/dashboard/getInfoBeasiswaEvent";
 import { formatDeadline } from "@/lib/shared/formatDeadline";
@@ -62,7 +63,7 @@ export default async function InfoBeasiswa() {
         ))}
       </div>
 
-      <Link href="/daftar">
+      <Link data-menu-key={AKSI.daftarAkun} href="/daftar">
         <Button variant="primary" size="lg">
           Daftar untuk Lihat Info Lengkap & Lebih Banyak
         </Button>

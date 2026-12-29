@@ -1,5 +1,6 @@
 "use client";
 
+import { AKSI } from "@/lib/analytics/kunciMenu";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -210,7 +211,7 @@ export default function Prediction({ ptnJurusanOptions }: { ptnJurusanOptions: P
               Estimasi berdasarkan data tahun {result.tahunData}, bukan jaminan kelulusan.
             </p>
 
-            <Link href="/assessment" className="w-full">
+            <Link data-menu-key={AKSI.cekPeluang} href="/assessment" className="w-full">
               <Button variant="primary" size="lg" className="w-full !px-[40px] !py-[18px]">
                 Cek Peluang Kamu
               </Button>

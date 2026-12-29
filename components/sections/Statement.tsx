@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AKSI } from "@/lib/analytics/kunciMenu";
 import Button from "@/components/ui/Button";
 import Mascot from "@/components/ui/Mascot";
 
@@ -31,7 +32,7 @@ export default function Statement() {
           <h3 className="mt-2 text-lg leading-[1.5] font-semibold tracking-[-0.36px] text-black sm:mt-3 sm:text-xl">
             Siap Mulai Perjalanan ke <span className="text-[#081EEA]">PTN Impianmu</span>?
           </h3>
-          <Link href="/daftar">
+          <Link data-menu-key={AKSI.daftarAkun} href="/daftar">
             <Button variant="primary" size="xl">
               Daftar Sekarang
             </Button>

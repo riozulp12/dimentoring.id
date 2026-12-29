@@ -1,5 +1,7 @@
 "use client";
 
+import { NAV_ITEMS, type NavItemKey } from "@/components/ui/navbarConfig";
+import { AKSI, kunciNav } from "@/lib/analytics/kunciMenu";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,7 +12,7 @@ import Logo from "./Logo";
 import AccountMenu, { OnReviewBadge, type AccountMenuItem } from "@/components/dashboard/AccountMenu";
 import { PROGRAM_KATEGORI_LABEL, PROGRAM_KATEGORI_ORDER, PROGRAM_KATEGORI_SLUG } from "@/lib/shared/kelasLabels";
 
-export type NavItemKey = "home" | "program" | "cek-peluang" | "mentor" | "testimonial" | "faq";
+export type { NavItemKey };
 
 export interface NavbarProps {
   activeItem?: NavItemKey;
@@ -32,26 +34,6 @@ export interface NavbarProps {
   topOffsetPx?: number;
 }
 
-interface NavItemConfig {
-  key: NavItemKey;
-  label: string;
-  href: string;
-  activeColor?: string;
-}
-
-// Home → landing page. Cek Peluang PTN → /assessment langsung (fitur publik
-// yang sudah jalan, sengaja diberi tempat menonjol di navbar — PRD 4.3/7.4).
-// Mentor/Testimonial/FAQ → anchor scroll ke section landing page yang sama
-// (pakai prefix "/#" supaya tetap benar dipanggil dari halaman lain, mis.
-// /assessment, bukan cuma dari "/" itu sendiri).
-const NAV_ITEMS: NavItemConfig[] = [
-  { key: "home", label: "Home", href: "/" },
-  { key: "cek-peluang", label: "Cek Peluang PTN", href: "/assessment" },
-  { key: "testimonial", label: "Testimonial", href: "/#testimonial" },
-  { key: "mentor", label: "Mentor", href: "/#mentor" },
-  { key: "faq", label: "FAQ", href: "/#faq", activeColor: "#051185" },
-];
-
 /** Section id landing page yang punya nav item terkait — dipakai scroll-spy
  * di bawah supaya nav item aktif otomatis ikut section yang lagi kelihatan
  * pas scroll (bukan cuma statis "home" terus). Hanya jalan kalau section-nya
@@ -70,7 +52,9 @@ function NavLink({
   isActive,
   activeColor = "#081EEA",
   onNavigate,
+  menuKey,
 }: {
+  menuKey: string;
   label: string;
   href: string;
   isActive: boolean;
@@ -81,6 +65,7 @@ function NavLink({
     <Link
       href={href}
       onClick={onNavigate}
+      data-menu-key={menuKey}
       data-active={isActive}
       style={{ "--nav-active-color": activeColor } as CSSProperties}
       className="group flex flex-col items-center gap-1 whitespace-nowrap text-base leading-[1.5] tracking-[-0.36px] text-[#7E7C7C] transition-colors duration-150 data-[active=true]:text-[color:var(--nav-active-color)]"
@@ -146,6 +131,7 @@ function ProgramDropdown({ isActive, onNavigate }: { isActive: boolean; onNaviga
     >
       <Link
         href="/program"
+        data-menu-key={kunciNav("program")}
         role="menuitem"
         onClick={closeAndNavigate}
         className="block border-b border-[#E3E3E3] px-4 py-2.5 text-sm font-semibold text-[#081EEA] transition-colors hover:bg-gray-50"
@@ -156,6 +142,7 @@ function ProgramDropdown({ isActive, onNavigate }: { isActive: boolean; onNaviga
         <Link
           key={kategori}
           href={`/program/${PROGRAM_KATEGORI_SLUG[kategori]}`}
+          data-menu-key={kunciNav(`program_${PROGRAM_KATEGORI_SLUG[kategori]}`)}
           role="menuitem"
           onClick={closeAndNavigate}
           className="block px-4 py-2.5 text-sm font-medium text-black transition-colors hover:bg-gray-50"
@@ -285,16 +272,33 @@ export default function Navbar({
           </Link>
 
           <div className="hidden shrink-0 items-center xl:flex xl:gap-6 nav-lega:gap-8 2xl:gap-10">
-            <NavLink label={homeItem.label} href={homeItem.href} isActive={effectiveActiveItem === homeItem.key} />
-            <ProgramDropdown isActive={effectiveActiveItem === "program"} />
-            <NavLink label={cekPeluangItem.label} href={cekPeluangItem.href} isActive={effectiveActiveItem === cekPeluangItem.key} />
             <NavLink
+              menuKey={kunciNav(homeItem.key)}
+              label={homeItem.label}
+              href={homeItem.href}
+              isActive={effectiveActiveItem === homeItem.key}
+            />
+            <ProgramDropdown isActive={effectiveActiveItem === "program"} />
+            <NavLink
+              menuKey={kunciNav(cekPeluangItem.key)}
+              label={cekPeluangItem.label}
+              href={cekPeluangItem.href}
+              isActive={effectiveActiveItem === cekPeluangItem.key}
+            />
+            <NavLink
+              menuKey={kunciNav(testimonialItem.key)}
               label={testimonialItem.label}
               href={testimonialItem.href}
               isActive={effectiveActiveItem === testimonialItem.key}
             />
-            <NavLink label={mentorItem.label} href={mentorItem.href} isActive={effectiveActiveItem === mentorItem.key} />
             <NavLink
+              menuKey={kunciNav(mentorItem.key)}
+              label={mentorItem.label}
+              href={mentorItem.href}
+              isActive={effectiveActiveItem === mentorItem.key}
+            />
+            <NavLink
+              menuKey={kunciNav(faqItem.key)}
               label={faqItem.label}
               href={faqItem.href}
               activeColor={faqItem.activeColor}
@@ -325,23 +329,29 @@ export default function Navbar({
                 {/* Mobile: SATU tombol Daftar (terisi). Login pindah ke paling atas
                     menu hamburger supaya bilah atas lebih lega. */}
                 <div className="flex items-center xl:hidden">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={handleRegisterClick}
-                    className="min-h-10 !px-4 !text-sm"
-                  >
-                    Daftar
-                  </Button>
+                  <span className="contents" data-menu-key={AKSI.daftarAkun}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleRegisterClick}
+                      className="min-h-10 !px-4 !text-sm"
+                    >
+                      Daftar
+                    </Button>
+                  </span>
                 </div>
                 {/* Desktop: tidak berubah (Login primary, Daftar secondary). */}
                 <div className="hidden xl:flex xl:items-center xl:gap-4">
-                  <Button variant="primary" size="md" onClick={handleLoginClick} className="whitespace-nowrap">
-                    Login
-                  </Button>
-                  <Button variant="secondary" size="md" onClick={handleRegisterClick} className="whitespace-nowrap">
-                    Daftar
-                  </Button>
+                  <span className="contents" data-menu-key={AKSI.login}>
+                    <Button variant="primary" size="md" onClick={handleLoginClick} className="whitespace-nowrap">
+                      Login
+                    </Button>
+                  </span>
+                  <span className="contents" data-menu-key={AKSI.daftarAkun}>
+                    <Button variant="secondary" size="md" onClick={handleRegisterClick} className="whitespace-nowrap">
+                      Daftar
+                    </Button>
+                  </span>
                 </div>
               </>
             )}
@@ -369,22 +379,25 @@ export default function Navbar({
             {!isLoggedIn ? (
               <div className="flex w-full max-w-xs flex-col items-center gap-1.5">
                 <span className="text-xs text-[#7E7C7C]">Sudah punya akun?</span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    handleLoginClick();
-                  }}
-                  className="min-h-10 w-full !text-sm"
-                >
-                  Login
-                </Button>
+                <span className="contents" data-menu-key={AKSI.login}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      handleLoginClick();
+                    }}
+                    className="min-h-10 w-full !text-sm"
+                  >
+                    Login
+                  </Button>
+                </span>
               </div>
             ) : null}
 
             <div className="flex w-full flex-col items-center gap-5">
               <NavLink
+                menuKey={kunciNav(homeItem.key)}
                 label={homeItem.label}
                 href={homeItem.href}
                 isActive={effectiveActiveItem === homeItem.key}
@@ -392,24 +405,28 @@ export default function Navbar({
               />
               <ProgramDropdown isActive={effectiveActiveItem === "program"} onNavigate={() => setIsMenuOpen(false)} />
               <NavLink
+                menuKey={kunciNav(cekPeluangItem.key)}
                 label={cekPeluangItem.label}
                 href={cekPeluangItem.href}
                 isActive={effectiveActiveItem === cekPeluangItem.key}
                 onNavigate={() => setIsMenuOpen(false)}
               />
               <NavLink
+                menuKey={kunciNav(testimonialItem.key)}
                 label={testimonialItem.label}
                 href={testimonialItem.href}
                 isActive={effectiveActiveItem === testimonialItem.key}
                 onNavigate={() => setIsMenuOpen(false)}
               />
               <NavLink
+                menuKey={kunciNav(mentorItem.key)}
                 label={mentorItem.label}
                 href={mentorItem.href}
                 isActive={effectiveActiveItem === mentorItem.key}
                 onNavigate={() => setIsMenuOpen(false)}
               />
               <NavLink
+                menuKey={kunciNav(faqItem.key)}
                 label={faqItem.label}
                 href={faqItem.href}
                 activeColor={faqItem.activeColor}

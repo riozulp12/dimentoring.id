@@ -1,4 +1,5 @@
 /** CTA bersama halaman hasil Assessment (SNBP & SNBT). */
+import { AKSI } from "@/lib/analytics/kunciMenu";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import Mascot from "@/components/ui/Mascot";
@@ -36,6 +37,7 @@ export function CtaDaftar({ assessmentId }: { assessmentId: string }) {
           {/* pending_assessment: hasil anonim ke-1/ke-2 ikut tertaut ke akun baru (PRD 7.4.1b). */}
           <Link
             href={`/daftar?pending_assessment=${encodeURIComponent(assessmentId)}`}
+            data-menu-key={AKSI.daftarAkun}
             className="w-full shrink-0 sm:w-auto"
           >
             <Button size="lg" className="w-full">

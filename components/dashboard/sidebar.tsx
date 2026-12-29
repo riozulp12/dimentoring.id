@@ -1,5 +1,6 @@
 "use client";
 
+import { kunciSidebar } from "@/lib/analytics/kunciMenu";
 import { useState, type ComponentType } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -52,7 +53,10 @@ function NavRow({
   collapsed,
   onNavigate,
   onClick,
+  menuKey,
 }: {
+  /** Hanya sidebar siswa: kunci pencatat klik. */
+  menuKey?: string;
   icon: SidebarIconKey;
   label: string;
   href: string;
@@ -88,6 +92,7 @@ function NavRow({
       <button
         type="button"
         onClick={onClick}
+        data-menu-key={menuKey}
         title={collapsed ? label : undefined}
         className="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[#7e7c7c] transition-colors hover:bg-red-50 hover:text-red-600"
       >
@@ -103,6 +108,7 @@ function NavRow({
     <Link
       href={href}
       onClick={onNavigate}
+      data-menu-key={menuKey}
       aria-current={active ? "page" : undefined}
       title={collapsed ? label : undefined}
       className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 transition-colors ${
@@ -197,6 +203,7 @@ export default function Sidebar({
                   {group.items.map((item) => (
                     <NavRow
                       key={item.href}
+                      menuKey={role === "siswa" ? kunciSidebar(item.href) : undefined}
                       icon={item.icon}
                       label={item.label}
                       href={item.href}
@@ -218,6 +225,7 @@ export default function Sidebar({
               {bottomItems.map((item) => (
                 <NavRow
                   key={item.href}
+                  menuKey={role === "siswa" ? kunciSidebar(item.href) : undefined}
                   icon={item.icon}
                   label={item.label}
                   href={item.href}
