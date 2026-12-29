@@ -1,4 +1,5 @@
 import "server-only";
+import { hargaCoretTampil } from "@/lib/shared/hargaCoret";
 import { supabaseServer } from "@/lib/supabase/server";
 import { PROGRAM_KATEGORI_ORDER } from "@/lib/shared/kelasLabels";
 import { hitungHargaSetelahDiskon } from "@/lib/shared/kelasDiskon";
@@ -69,6 +70,8 @@ export interface KelasInputBody {
   /** BARU — diskon yang melekat ke kelas, 0-100 (%). Opsional; kosong/undefined
    * dianggap 0 (tanpa diskon). Lihat db/add_kelas_diskon.sql. */
   diskonPersen?: number | string;
+  /** Opsional; "" atau null = kosongkan. */
+  hargaCoret?: number | string | null;
   jadwalEntries?: JadwalEntryInput[];
   /** Saklar "Siswa memilih jadwal (maks. 2)" — PRD 7.5.8. Hanya `true` persis
    * yang dianggap menyala. */
@@ -113,6 +116,8 @@ export interface ValidatedKelasInput {
   harga: number;
   /** 0-100 (%) — 0 berarti kelas ini tidak sedang diskon. */
   diskon_persen: number;
+  /** Tampilan pemasaran saja. Hanya ada bila dikirim (tidak ada = kolom tidak diubah). */
+  harga_coret?: number | null;
   /** Array {hari, jam_mulai} — bisa lebih dari satu slot per minggu, null kalau belum diisi. */
   jadwal: { hari: string; jam_mulai: string }[] | null;
   /** PRD 7.5.8 — kalau true, slot di `jadwal` = opsi yang dipilih siswa saat checkout. */
@@ -196,6 +201,24 @@ export async function validateKelasInput(body: KelasInputBody): Promise<Validate
       hargaSetelahDiskonKelas: hitungHargaSetelahDiskon(harga, diskonPersen),
     });
     if (cek.berlaku && !cek.aman) return { ok: false, error: cek.pesan };
+  }
+
+  let hargaCoret: number | null = null;
+  if (body.hargaCoret !== undefined && body.hargaCoret !== null && String(body.hargaCoret).trim() !== "") {
+    hargaCoret = Number(body.hargaCoret);
+    const setelah = hitungHargaSetelahDiskon(harga, diskonPersen);
+    const tampil = hargaCoretTampil({
+      hargaCoret,
+      mulaiDari: true,
+      tipeKelas: body.tipeKelas,
+      modeKelas: modePembelajaran,
+      harga,
+      hargaSetelahDiskon: setelah,
+      jumlahSesi,
+    });
+    if (tampil === null || hargaCoret <= setelah) {
+      return { ok: false, error: "Harga coret harus angka bulat yang lebih besar dari harga yang ditampilkan ke siswa, atau kosongkan." };
+    }
   }
 
   // Cross-check "mentor mengampu subtes ini" — cocok lewat mapel_dasar (mapel
@@ -432,6 +455,7 @@ export async function validateKelasInput(body: KelasInputBody): Promise<Validate
       kapasitas,
       harga,
       diskon_persen: diskonPersen,
+      ...(body.hargaCoret !== undefined ? { harga_coret: hargaCoret } : {}),
       jadwal,
       jadwal_pilih_siswa: jadwalPilihSiswa,
       tampil_di_katalog: tampilDiKatalog,

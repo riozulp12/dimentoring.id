@@ -28,12 +28,13 @@ import Avatar from "@/components/ui/Avatar";
 import KelasCardVisual from "@/components/ui/KelasCardVisual";
 import DetailKelasHeader from "@/components/program/DetailKelasHeader";
 import BadgeKapasitas from "@/components/ui/BadgeKapasitas";
-import HargaMulaiDari from "@/components/program/HargaMulaiDari";
+import HargaMulaiDari, { DenganCoret } from "@/components/program/HargaMulaiDari";
 import { ringkasanHargaKartu } from "@/lib/shared/kartuHargaMulai";
 import { sesiPilihanAktif } from "@/lib/shared/sesiPilihanFlag";
 import PetaMateri, { silabusCocok } from "@/components/program/PetaMateri";
-import { silabusSnbtAktif } from "@/lib/shared/silabusSnbtFlag";
-import { namaSubtesPetaMateri } from "@/lib/silabus/subtesPaket";
+import HargaCoret from "@/components/ui/HargaCoret";
+import { hargaCoretTampil } from "@/lib/shared/hargaCoret";
+import { namaSubtesKelas, namaSubtesPetaMateri } from "@/lib/silabus/subtesPaket";
 
 /** Detail publik 1 kelas (PRD 7.5.4) — TIGA card independen (masing-masing
  * border+shadow+padding sendiri, dipisah gap yang jelas, bukan satu card besar
@@ -138,16 +139,26 @@ export default async function KelasDetailPublicPage({ params }: { params: Promis
     harga: kelas.harga,
     hargaSetelahDiskon: kelas.hargaSetelahDiskon,
     jumlahSesi: kelas.jumlahSesi,
+    hargaCoret: kelas.hargaCoret,
+  });
+  const coret = hargaCoretTampil({
+    hargaCoret: kelas.hargaCoret,
+    mulaiDari: false,
+    tipeKelas: kelas.tipeKelas,
+    modeKelas: kelas.modePembelajaran,
+    harga: kelas.harga,
+    hargaSetelahDiskon: kelas.hargaSetelahDiskon,
+    jumlahSesi: kelas.jumlahSesi,
   });
 
   // Peta Materi (silabus SNBT, saklar SILABUS_SNBT_AKTIF) mengisi kotak "Materi" bila ada subtes yang cocok.
-  // Kelas paket: semua subtes paket (sumber & urutan SAMA dengan "Pilih Subtes" di checkout); kueri hanya bila
-  // saklar aktif, program SNBT, dan bukan offline. Selain itu satu subtes (kelas.subtesNama).
-  const perluPoolSubtes = silabusSnbtAktif() && kelas.programKategori === "snbt" && kelas.modePembelajaran !== "offline";
+  // Semua subtes kelas (sumber & urutan SAMA dengan "Pilih Subtes" di checkout): dipakai chip header dan Peta Materi.
+  const pool = await getKelasSubtesOptions(kelas.id);
+  const chipSubtes = namaSubtesKelas(pool, kelas.subtesNama);
   const namaSubtesPeta = namaSubtesPetaMateri({
     modePembelajaran: kelas.modePembelajaran,
     subtesNama: kelas.subtesNama,
-    pool: perluPoolSubtes ? await getKelasSubtesOptions(kelas.id) : null,
+    pool,
   });
   const adaPetaMateri = silabusCocok(namaSubtesPeta, kelas.programKategori).length > 0;
 
@@ -182,24 +193,24 @@ export default async function KelasDetailPublicPage({ params }: { params: Promis
                 nama={kelas.nama}
                 modePembelajaran={kelas.modePembelajaran}
                 tipeKelasLabel={kelas.tipeKelasLabel}
-                subtesNama={kelas.subtesNama}
+                subtesNama={chipSubtes}
                 tingkatKelasLabel={kelas.tingkatKelasLabel}
                 hargaSlot={
                   mulaiDari ? (
                   <HargaMulaiDari ringkasan={mulaiDari} harga={kelas.harga} diskonAktif={kelas.diskonPersen > 0} varian="detail" />
                 ) : kelas.diskonPersen > 0 ? (
                   <div className="flex shrink-0 flex-col sm:items-end">
-                    <span className="text-sm whitespace-nowrap text-[#7E7C7C] line-through">
-                      {formatRupiah(kelas.harga)}
-                    </span>
+                    <HargaCoret teks={formatRupiah(coret ?? kelas.harga)} />
                     <span className="text-2xl font-bold whitespace-nowrap text-[#DC2626] sm:text-3xl">
                       {formatRupiah(kelas.hargaSetelahDiskon)}
                     </span>
                   </div>
                 ) : (
-                  <p className="text-xl font-semibold whitespace-nowrap text-[#081EEA] sm:text-2xl">
-                    {formatRupiah(kelas.harga)}
-                  </p>
+                  <DenganCoret coret={coret === null ? null : formatRupiah(coret)}>
+                    <p className="text-xl font-semibold whitespace-nowrap text-[#081EEA] sm:text-2xl">
+                      {formatRupiah(kelas.harga)}
+                    </p>
+                  </DenganCoret>
                 )
                 }
               />

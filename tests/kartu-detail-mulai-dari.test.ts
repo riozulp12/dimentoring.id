@@ -147,7 +147,7 @@ describe("header detail kelas", () => {
     nama: "Matematika Privat",
     modePembelajaran: "online",
     tipeKelasLabel: "Private",
-    subtesNama: "Matematika TKA",
+    subtesNama: ["Matematika TKA"],
     tingkatKelasLabel: "Kelas 12",
   };
   const h = () => render("@/components/program/DetailKelasHeader", { ...props, hargaSlot: null });
@@ -159,7 +159,7 @@ describe("header detail kelas", () => {
   it("keempat chip tampil, dalam grid 2 kolom (2 per baris, juga di HP)", () => {
     const out = h();
     for (const label of ["Online", "Private", "Matematika TKA", "Kelas 12"]) assert.ok(out.includes(label), label);
-    assert.match(out, /grid w-fit grid-cols-2/);
+    assert.match(out, /grid w-fit max-w-full grid-cols-2/);
   });
   it("jarak judul ke chip rapat (gap-2.5) dan halaman memakai DetailKelasHeader tanpa jadwal/N sesi", () => {
     assert.match(h(), /flex flex-col gap-2\.5/);

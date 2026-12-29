@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getKelasSubtesOptions } from "@/lib/payment/getKelasForCheckout";
+import { namaSubtesKelas } from "@/lib/silabus/subtesPaket";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import { getMentorRoleStatus } from "@/lib/mentor/getMentorRoleStatus";
@@ -69,6 +71,7 @@ export default async function KelasSayaDetailMentorPage({
     redirect(`/kelas-saya?error=${encodeURIComponent("Kelas tidak ditemukan atau bukan kelas yang kamu ampu.")}`);
   }
   const bisaKelolaKelas = kelas.mentorId === session.userId;
+  const chipSubtes = namaSubtesKelas(await getKelasSubtesOptions(kelasId), kelas.subtesNama);
   // Link Meet KELAS bisa diubah semua mentor terkait kelas (bukan hanya kelas.mentor_id); Tambah Materi
   // tetap khusus kelas.mentor_id. Kelas private memakai link per siswa (di daftar siswa di bawah), jadi
   // formulir link kelas disembunyikan. Gagal baca = formulir disembunyikan (route tetap menolak).
@@ -94,11 +97,11 @@ export default async function KelasSayaDetailMentorPage({
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-[-0.02em] text-black">{kelas.nama}</h1>
             <div className="flex flex-wrap items-center gap-2">
-              {kelas.subtesNama ? (
-                <span className="inline-flex items-center rounded-full bg-[#F9FAFF] px-2.5 py-0.5 text-xs font-medium text-[#081EEA]">
-                  {kelas.subtesNama}
+              {chipSubtes.map((nama) => (
+                <span key={nama} className="inline-flex items-center rounded-full bg-[#F9FAFF] px-2.5 py-0.5 text-xs font-medium text-[#081EEA]">
+                  {nama}
                 </span>
-              ) : null}
+              ))}
               <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-[#7E7C7C]">
                 {kelas.tingkatKelasLabel}
               </span>

@@ -22,7 +22,7 @@ export default function RekomendasiKelas({ kelas, satuKolom = false }: { kelas: 
           {k.status ? <span className="w-fit rounded-full bg-[#FFF5BA] px-3 py-1 text-xs font-medium text-[#988101]">{k.status}</span> : null}
           <p className="line-clamp-2 text-base leading-[1.5] font-semibold tracking-[-0.36px] break-words text-black">{k.nama}</p>
           {k.deskripsi ? <p className="line-clamp-2 text-sm break-words text-[#7E7C7C]">{k.deskripsi}</p> : null}
-          <HargaRingkas label="Mulai dari" angka={k.hargaMulai} />
+          <HargaRingkas label="Mulai dari" angka={k.hargaMulai} coret={k.hargaCoret} />
           {/* after:inset-0 = seluruh kartu bisa diklik. Gaya tombol ada di span: drop-shadow (filter) pada <a> akan
               mengurung after:inset-0 di dalam tombol. */}
           <Link href={hrefKelasJualan(k.id)} className="mt-auto block rounded-[18px] pt-2 after:absolute after:inset-0">

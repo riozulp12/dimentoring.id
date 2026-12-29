@@ -277,7 +277,7 @@ describe("Peta Materi kelas paket (semua subtes paket)", () => {
     assert.ok(checkout.includes("getKelasSubtesOptions(kelasId)"));
     assert.ok(detail.includes("getKelasSubtesOptions(kelas.id)"));
     assert.equal(detail.match(/getKelasSubtesOptions\(/g)?.length, 1);
-    assert.match(detail, /pool: perluPoolSubtes \? await getKelasSubtesOptions/);
+    assert.match(detail, /const pool = await getKelasSubtesOptions\(kelas\.id\)/);
     assert.match(detail, /subtesNama=\{namaSubtesPeta\}/);
   });
 });

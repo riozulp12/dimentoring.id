@@ -1,5 +1,6 @@
 "use client";
 
+import HargaCoret from "@/components/ui/HargaCoret";
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
@@ -73,7 +74,7 @@ function Kartu({
       {paket.isi.length > 0 ? <p className="text-sm text-black">{paket.isi.join(", ")}</p> : null}
       <div className="flex items-end gap-2">
         <p className="text-xl font-semibold tracking-[-0.02em] text-black">{formatRupiah(paket.harga)}</p>
-        {paket.harga < paket.hargaNormal ? <p className="text-sm text-[#7E7C7C] line-through">{formatRupiah(paket.hargaNormal)}</p> : null}
+        {paket.harga < paket.hargaNormal ? <HargaCoret teks={formatRupiah(paket.hargaNormal)} /> : null}
       </div>
       {paket.dimiliki ? (
         <Button disabled className="w-full sm:w-fit">

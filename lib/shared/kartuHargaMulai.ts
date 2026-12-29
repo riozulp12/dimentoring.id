@@ -5,6 +5,7 @@
  */
 import { formatRupiah } from "./kelasDiskon";
 import { hargaMulaiDari, hitungHargaSesi } from "./hargaSesi";
+import { hargaCoretTampil } from "./hargaCoret";
 import { kelasPrivateOnline } from "./marginKelas";
 
 export function ringkasanHargaKartu(input: {
@@ -16,7 +17,9 @@ export function ringkasanHargaKartu(input: {
   /** Harga setelah diskon kelas (paket penuh). */
   hargaSetelahDiskon: number;
   jumlahSesi: number | null | undefined;
-}): { mulaiDari: string; jumlahSesi: number; hargaPaket: string } | null {
+  /** kelas.harga_coret (tampilan saja). */
+  hargaCoret?: number | null;
+}): { mulaiDari: string; mulaiCoret?: string; jumlahSesi: number; hargaPaket: string } | null {
   if (!input.aktif || !kelasPrivateOnline(input.tipeKelas, input.modeKelas)) return null;
   if (typeof input.jumlahSesi !== "number") return null;
   const dasar = { hargaNormal: input.harga, hargaAktif: input.hargaSetelahDiskon, jumlahSesiKelas: input.jumlahSesi };
@@ -24,7 +27,8 @@ export function ringkasanHargaKartu(input: {
   if (!mulai.valid) return null;
   const paket = hitungHargaSesi({ ...dasar, jumlahSesiDipilih: input.jumlahSesi, jumlahSubtes: 1 });
   if (!paket.valid) return null;
-  return { mulaiDari: formatRupiah(mulai.harga), jumlahSesi: input.jumlahSesi, hargaPaket: formatRupiah(paket.totalSebelumPromo) };
+  const coret = hargaCoretTampil({ ...input, hargaCoret: input.hargaCoret, mulaiDari: true, modeKelas: input.modeKelas });
+  return { mulaiDari: formatRupiah(mulai.harga), ...(coret === null ? {} : { mulaiCoret: formatRupiah(coret) }), jumlahSesi: input.jumlahSesi, hargaPaket: formatRupiah(paket.totalSebelumPromo) };
 }
 
 /** Kalimat ajakan di bawah harga "Mulai dari" (kartu & detail kelas) — maksimal 5 kata. */

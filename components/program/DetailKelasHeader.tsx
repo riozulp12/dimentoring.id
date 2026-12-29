@@ -24,7 +24,8 @@ export default function DetailKelasHeader({
   nama: string;
   modePembelajaran: string;
   tipeKelasLabel: string;
-  subtesNama: string | null;
+  /** Semua subtes kelas, urut sama dengan daftar Materi. */
+  subtesNama: string[];
   tingkatKelasLabel: string;
   hargaSlot: ReactNode;
 }) {
@@ -32,10 +33,12 @@ export default function DetailKelasHeader({
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div className="flex flex-col gap-2.5">
         <h1 className="text-2xl font-bold tracking-[-0.02em] text-black sm:text-3xl">{nama}</h1>
-        <div className="grid w-fit grid-cols-2 items-center justify-items-start gap-2">
+        <div className="grid w-fit max-w-full grid-cols-2 items-center justify-items-start gap-2">
           <ModePembelajaranBadge modePembelajaran={modePembelajaran} />
           <Badge>{tipeKelasLabel}</Badge>
-          {subtesNama ? <Badge>{subtesNama}</Badge> : null}
+          {subtesNama.map((nama) => (
+            <Badge key={nama}>{nama}</Badge>
+          ))}
           <Badge>{tingkatKelasLabel}</Badge>
         </div>
       </div>

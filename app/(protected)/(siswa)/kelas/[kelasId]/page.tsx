@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getKelasSubtesOptions } from "@/lib/payment/getKelasForCheckout";
+import { namaSubtesKelas } from "@/lib/silabus/subtesPaket";
 import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import {
@@ -76,6 +78,7 @@ export default async function KelasDetailPage({
   if (!isLunas && !kelas.tampilDiKatalog) {
     redirect(`/kelas?error=${encodeURIComponent("Kelas tidak ditemukan.")}`);
   }
+  const chipSubtes = namaSubtesKelas(await getKelasSubtesOptions(kelasId), kelas.subtesNama);
   const sesiKehadiran =
     isLunas && enrollment.enrollmentId ? await getSesiKehadiran(enrollment.enrollmentId) : null;
   // Total sesi MILIK siswa (jumlah_sesi_total ?? kelas.jumlah_sesi) dan sisa sesi per subtes (hanya bila ada kuota).
@@ -123,7 +126,7 @@ export default async function KelasDetailPage({
         <div className="flex flex-col gap-4 rounded-[20px] border-[0.8px] border-[#E3E3E3] bg-white px-5 py-4 sm:px-8 sm:py-6">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-[-0.02em] text-black">{kelas.nama}</h1>
-            {kelas.subtesNama ? <p className="text-sm text-[#7E7C7C]">{kelas.subtesNama}</p> : null}
+            {chipSubtes.length > 0 ? <p className="text-sm text-[#7E7C7C]">{chipSubtes.join(", ")}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ModePembelajaranBadge modePembelajaran={kelas.modePembelajaran} />

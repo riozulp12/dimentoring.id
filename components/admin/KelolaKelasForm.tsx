@@ -125,6 +125,7 @@ export default function KelolaKelasForm({
   const [diskonPersen, setDiskonPersen] = useState(
     initialKelas && initialKelas.diskonPersen > 0 ? String(initialKelas.diskonPersen) : "",
   );
+  const [hargaCoret, setHargaCoret] = useState(initialKelas?.hargaCoret ? String(initialKelas.hargaCoret) : "");
   const [diskonError, setDiskonError] = useState<string | null>(null);
   const [jadwalEntries, setJadwalEntries] = useState<JadwalEntry[]>(initialKelas?.jadwalEntries ?? []);
   const [jadwalPilihSiswa, setJadwalPilihSiswa] = useState(initialKelas?.jadwalPilihSiswa ?? false);
@@ -358,6 +359,7 @@ export default function KelolaKelasForm({
       kapasitas: kapasitas.trim() === "" ? null : Number(kapasitas),
       harga: Number(harga),
       diskonPersen: diskonValue,
+      hargaCoret: hargaCoret === "" ? null : Number(hargaCoret),
       jadwalEntries: completeJadwalEntries,
       jadwalPilihSiswa,
       tampilDiKatalog,
@@ -426,6 +428,7 @@ export default function KelolaKelasForm({
         jumlahSiswa: initialKelas?.jumlahSiswa ?? 0,
         harga: Number(harga),
         diskonPersen: diskonValue,
+        hargaCoret: hargaCoret === "" ? null : Number(hargaCoret),
         jadwalEntries: completeJadwalEntries,
         jadwalDisplay,
         jadwalPilihSiswa,
@@ -693,6 +696,22 @@ export default function KelolaKelasForm({
           </p>
           {pratinjauHargaKartu ? <p className="text-xs text-[#7E7C7C]">{pratinjauHargaKartu}</p> : null}
         </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-black">Harga coret (Rp) &mdash; opsional</label>
+        <InputField
+          type="text"
+          size="md"
+          inputMode="numeric"
+          value={hargaCoret}
+          onChange={(e) => setHargaCoret(e.target.value.replace(/[^0-9]/g, ""))}
+          placeholder="Mis. 750000"
+        />
+        <p className="text-xs text-[#7E7C7C]">
+          Harga normal paket penuh sebelum potongan, hanya untuk ditampilkan dicoret. Harus lebih besar dari harga yang
+          tampil; tidak mengubah tagihan atau honor.
+        </p>
       </div>
 
       <div className="flex flex-col gap-1.5">

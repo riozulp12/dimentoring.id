@@ -60,6 +60,8 @@ export interface KelasListItem {
   /** `kelas.diskon_persen` (0-100) — 0 berarti kelas ini tidak sedang diskon.
    * Lihat db/add_kelas_diskon.sql. */
   diskonPersen: number;
+  /** kelas.harga_coret (tampilan saja); null = tidak diisi. */
+  hargaCoret?: number | null;
   /** Dipakai untuk prefill form edit (picker hari+jam). */
   jadwalEntries: JadwalEntry[];
   /** Dipakai untuk tampilan read-only (list/detail) — reuse formatJadwal yang
@@ -135,6 +137,7 @@ interface KelasRow {
   kapasitas: number | null;
   harga: number;
   diskon_persen: number | null;
+  harga_coret?: number | null;
   jadwal: unknown;
   jadwal_pilih_siswa: boolean | null;
   tampil_di_katalog: boolean | null;
@@ -163,7 +166,7 @@ export async function getKelasList(): Promise<KelasListItem[]> {
   const { data, error } = await supabaseServer
     .from("kelas")
     .select(
-      `id, nama, program_kategori, tingkat_kelas, tipe_kelas, mode_pembelajaran, jumlah_sesi, subtes_id, kapasitas, harga, diskon_persen, jadwal, jadwal_pilih_siswa, tampil_di_katalog, pendaftaran_ditutup, link_meet, link_lynkid, deskripsi,
+      `id, nama, program_kategori, tingkat_kelas, tipe_kelas, mode_pembelajaran, jumlah_sesi, subtes_id, kapasitas, harga, harga_coret, diskon_persen, jadwal, jadwal_pilih_siswa, tampil_di_katalog, pendaftaran_ditutup, link_meet, link_lynkid, deskripsi,
        subtes:subtes_id(nama),
        kelas_subtes(subtes_id, subtes:subtes_id(nama)),
        kelas_mentor(mentor_id, users:mentor_id(nama)),
@@ -232,6 +235,7 @@ export async function getKelasList(): Promise<KelasListItem[]> {
       slotTerisi: tersedia?.memakaiSlot ? ringkasSlotTerisi(tersedia.slot) : null,
       harga: Number(row.harga),
       diskonPersen: normalizeDiskonPersen(row.diskon_persen),
+      hargaCoret: row.harga_coret ?? null,
       jadwalEntries: extractJadwalEntries(row.jadwal),
       jadwalDisplay: formatJadwal(row.jadwal),
       jadwalPilihSiswa: row.jadwal_pilih_siswa === true,
