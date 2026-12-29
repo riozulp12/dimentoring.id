@@ -4,10 +4,10 @@ import { ROLE_DASHBOARD_PATH, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { bacaSesi } from "@/lib/auth/sesiAktif";
 import {
   getAdminStats,
-  getKontenAiPreview,
   getMentorPengajuanQueue,
   getSiswaTerbaru,
 } from "@/lib/admin/dashboardData";
+import { getPembeliKelasTerbaru } from "@/lib/admin/getRiwayatTransaksiData";
 import { getUserDisplayName } from "@/lib/dashboard/getUserDisplayName";
 import PageTitle from "@/components/dashboard/PageTitle";
 import AdminDashboardOverview from "@/components/dashboard/AdminDashboardOverview";
@@ -25,12 +25,12 @@ export default async function AdminDashboard() {
     redirect(ROLE_DASHBOARD_PATH[session.role]);
   }
 
-  const [adminName, stats, mentorPengajuan, siswaTerbaru, kontenAiPreview, tagihanUji] = await Promise.all([
+  const [adminName, stats, mentorPengajuan, siswaTerbaru, pembeliKelas, tagihanUji] = await Promise.all([
     getUserDisplayName(session.userId, "Admin"),
     getAdminStats(),
     getMentorPengajuanQueue(),
     getSiswaTerbaru(),
-    getKontenAiPreview(),
+    getPembeliKelasTerbaru(),
     // Tagihan uji beli milik akun Admin sendiri (Admin tidak punya halaman Pembayaran Saya, jadi tanpa "Lihat semua").
     getTagihanBerlakuRingkas(session.userId, 3),
   ]);
@@ -48,7 +48,7 @@ export default async function AdminDashboard() {
         stats={stats}
         mentorPengajuan={mentorPengajuan}
         siswaTerbaru={siswaTerbaru}
-        kontenAiPreview={kontenAiPreview}
+        pembeliKelas={pembeliKelas}
       />
     </>
   );

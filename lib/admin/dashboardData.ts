@@ -26,19 +26,6 @@ export interface SiswaTerbaru {
   tanggalDaftar: string;
 }
 
-export interface KontenAiPreviewItem {
-  id: string;
-  jenis: "materi" | "soal";
-  judul: string;
-  subtesNama: string;
-  createdAt: string;
-}
-
-function extractSubtesNama(subtes: unknown): string {
-  if (Array.isArray(subtes)) return (subtes[0] as { nama?: string } | undefined)?.nama ?? "-";
-  return (subtes as { nama?: string } | null)?.nama ?? "-";
-}
-
 /** 4 stat card Dashboard Admin. */
 export async function getAdminStats(): Promise<AdminStats> {
   const [siswaRes, mentorAktifRes, mentorPendingRes, soalRes, materiRes] = await Promise.all([
@@ -121,45 +108,4 @@ export async function getSiswaTerbaru(): Promise<SiswaTerbaru[]> {
     nama: row.nama as string,
     tanggalDaftar: row.created_at as string,
   }));
-}
-
-/** Card "Konten AI Menunggu Review" — preview 5 item terlama, Admin lihat SEMUA subtes (beda dari versi Mentor). */
-export async function getKontenAiPreview(): Promise<KontenAiPreviewItem[]> {
-  const [materiRes, soalRes] = await Promise.all([
-    supabaseServer
-      .from("materi")
-      .select("id, judul, created_at, subtes:subtes_id(nama)")
-      .eq("status", "draft")
-      .order("created_at", { ascending: true })
-      .limit(5),
-    supabaseServer
-      .from("soal_ai")
-      .select("id, redaksi, created_at, subtes:subtes_id(nama)")
-      .eq("status", "draft")
-      .order("created_at", { ascending: true })
-      .limit(5),
-  ]);
-
-  const materiItems: KontenAiPreviewItem[] = (materiRes.data ?? []).map((m) => ({
-    id: m.id as string,
-    jenis: "materi",
-    judul: m.judul as string,
-    subtesNama: extractSubtesNama(m.subtes),
-    createdAt: m.created_at as string,
-  }));
-
-  const soalItems: KontenAiPreviewItem[] = (soalRes.data ?? []).map((s) => {
-    const redaksi = s.redaksi as string;
-    return {
-      id: s.id as string,
-      jenis: "soal",
-      judul: redaksi.length > 100 ? `${redaksi.slice(0, 100)}…` : redaksi,
-      subtesNama: extractSubtesNama(s.subtes),
-      createdAt: s.created_at as string,
-    };
-  });
-
-  return [...materiItems, ...soalItems]
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-    .slice(0, 5);
 }

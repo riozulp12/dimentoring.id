@@ -84,12 +84,17 @@ function JumlahCell({ item }: { item: RiwayatTransaksiItem }) {
 
 export default function RiwayatTransaksiClient({
   initialTransaksi,
+  idDetail,
 }: {
   initialTransaksi: RiwayatTransaksiItem[];
+  /** ?id= dari Dashboard Admin: detail transaksi itu langsung terbuka. */
+  idDetail?: string;
 }) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("semua");
   const [search, setSearch] = useState("");
-  const [detailTarget, setDetailTarget] = useState<RiwayatTransaksiItem | null>(null);
+  const [detailTarget, setDetailTarget] = useState<RiwayatTransaksiItem | null>(
+    () => initialTransaksi.find((t) => t.id === idDetail) ?? null,
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

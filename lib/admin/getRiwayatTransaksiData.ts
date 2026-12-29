@@ -114,3 +114,26 @@ export async function getRiwayatTransaksiList(): Promise<RiwayatTransaksiItem[]>
     };
   });
 }
+
+export interface PembeliKelas {
+  id: string;
+  namaSiswa: string;
+  kelasNama: string | null;
+  waktuBayar: string | null;
+  status: RiwayatTransaksiItem["status"];
+}
+
+/** 10 transaksi kelas lunas terbaru menurut waktu bayar; kontak siswa tidak ikut. */
+export function pilihPembeliKelas(transaksi: RiwayatTransaksiItem[]): PembeliKelas[] {
+  const waktu = (t: RiwayatTransaksiItem) => Date.parse(t.tanggalLunas ?? t.dibuatPada);
+  return transaksi
+    .filter((t) => t.itemType === "kelas" && t.status === "berhasil")
+    .sort((a, b) => waktu(b) - waktu(a))
+    .slice(0, 10)
+    .map((t) => ({ id: t.id, namaSiswa: t.namaSiswa, kelasNama: t.kelasNama, waktuBayar: t.tanggalLunas, status: t.status }));
+}
+
+/** Dashboard Admin: sumber datanya sama dengan Riwayat Transaksi. */
+export async function getPembeliKelasTerbaru(): Promise<PembeliKelas[]> {
+  return pilihPembeliKelas(await getRiwayatTransaksiList());
+}

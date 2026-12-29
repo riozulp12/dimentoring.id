@@ -5,6 +5,7 @@ import KontenInfoAdminList from "./KontenInfoAdminList";
 import ReviewKontenList from "@/components/mentor/ReviewKontenList";
 import KatalogRewardAdminClient from "./KatalogRewardAdminClient";
 import LandingCampaignAdminList from "./LandingCampaignAdminList";
+import TabKelolaKonten, { type TabKonten } from "./TabKelolaKonten";
 import type { KontenInfoAdminItem, LandingCampaignAdminItem } from "@/lib/admin/getKelolaKontenData";
 import type { ReviewKontenItem } from "@/lib/mentor/reviewKonten";
 import type { RedemptionRequestAdminItem, RewardCatalogAdminItem } from "@/lib/admin/getKatalogRewardData";
@@ -19,46 +20,26 @@ import type { RedemptionRequestAdminItem, RewardCatalogAdminItem } from "@/lib/a
  * halaman terpisah.
  */
 
-type Tab = "info" | "review" | "reward" | "campaign";
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: "info", label: "Info Beasiswa & Event" },
-  { key: "review", label: "Review Konten AI" },
-  { key: "reward", label: "Katalog Reward" },
-  { key: "campaign", label: "Banner Campaign" },
-];
-
 export default function KelolaKontenClient({
   initialInfo,
   initialReview,
   initialRewardCatalog,
   initialRedemptionRequests,
   initialCampaign,
+  tabAwal = "info",
 }: {
   initialInfo: KontenInfoAdminItem[];
   initialReview: ReviewKontenItem[];
   initialRewardCatalog: RewardCatalogAdminItem[];
   initialRedemptionRequests: RedemptionRequestAdminItem[];
   initialCampaign: LandingCampaignAdminItem[];
+  tabAwal?: TabKonten;
 }) {
-  const [tab, setTab] = useState<Tab>("info");
+  const [tab, setTab] = useState<TabKonten>(tabAwal);
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex w-full gap-2 border-b border-[#E3E3E3]">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={`px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === t.key ? "border-b-2 border-[#081EEA] text-[#081EEA]" : "text-[#7E7C7C] hover:text-black"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <TabKelolaKonten aktif={tab} antreanReview={initialReview.length} onPilih={setTab} />
 
       {tab === "info" ? (
         <KontenInfoAdminList initialItems={initialInfo} />
