@@ -16,7 +16,7 @@ import { hitungKetersediaanKelas } from "@/lib/jadwal/slotTerisi";
 
 // jadwal, jadwal_pilih_siswa, subtes_id: dasar kapasitas otomatis kelas private (lib/shared/kapasitasKelas.ts).
 export const KELAS_CARD_SELECT =
-  "id, nama, tipe_kelas, mode_pembelajaran, jumlah_sesi, harga, diskon_persen, kapasitas, deskripsi, program_kategori, tingkat_kelas, link_lynkid, jadwal, jadwal_pilih_siswa, subtes_id, pendaftaran_ditutup, subtes:subtes_id(nama), mentor:mentor_id(nama)";
+  "id, nama, tipe_kelas, mode_pembelajaran, jumlah_sesi, harga, harga_coret, diskon_persen, kapasitas, deskripsi, program_kategori, tingkat_kelas, link_lynkid, jadwal, jadwal_pilih_siswa, subtes_id, pendaftaran_ditutup, subtes:subtes_id(nama), mentor:mentor_id(nama)";
 
 /**
  * Data layer halaman publik /program (PRD Bagian 4.3 poin 5, 7.5.4) — 5
@@ -38,6 +38,8 @@ export interface KelasCardPreview {
   modePembelajaran: string;
   modePembelajaranLabel: string;
   harga: number;
+  /** kelas.harga_coret — tampilan pemasaran saja (lib/shared/hargaCoret.ts). */
+  hargaCoret?: number | null;
   /** `kelas.diskon_persen` (0-100) — diskon yang MELEKAT ke kelas (tanpa kode
    * promo). 0 = tidak ada diskon, tampilan harga tetap seperti biasa. */
   diskonPersen: number;
@@ -83,6 +85,7 @@ export interface KelasCardRow {
   mode_pembelajaran: string;
   jumlah_sesi?: number | null;
   harga: number;
+  harga_coret?: number | null;
   diskon_persen: number | null;
   /** Opsional (boleh kosong) — lihat lib/shared/kapasitasKelas.ts. */
   kapasitas: number | null;
@@ -110,6 +113,7 @@ export function toCardPreview(row: KelasCardRow, kapasitasInfo: KapasitasKelas):
     modePembelajaran: row.mode_pembelajaran,
     modePembelajaranLabel: MODE_PEMBELAJARAN_LABEL[row.mode_pembelajaran] ?? row.mode_pembelajaran,
     harga,
+    hargaCoret: row.harga_coret ?? null,
     diskonPersen,
     hargaSetelahDiskon: hitungHargaSetelahDiskon(harga, diskonPersen),
     mentorNama: firstNama(row.mentor),
@@ -325,6 +329,7 @@ export interface KelasDetailPublic {
   tingkatKelasLabel: string;
   deskripsi: string | null;
   harga: number;
+  hargaCoret?: number | null;
   /** null kalau kelas.jadwal kosong/belum diisi — halaman detail publik
    * WAJIB sembunyikan baris jadwal sepenuhnya kalau null, bukan tampilkan
    * placeholder semacam "Jadwal: -". */
@@ -355,7 +360,7 @@ export async function getKelasDetailPublic(kelasId: string): Promise<KelasDetail
   const { data, error } = await supabaseServer
     .from("kelas")
     .select(
-      `id, nama, program_kategori, tipe_kelas, mode_pembelajaran, jumlah_sesi, tingkat_kelas, deskripsi, harga, diskon_persen, jadwal, jadwal_pilih_siswa, kapasitas, link_lynkid, tampil_di_katalog, subtes_id, pendaftaran_ditutup,
+      `id, nama, program_kategori, tipe_kelas, mode_pembelajaran, jumlah_sesi, tingkat_kelas, deskripsi, harga, harga_coret, diskon_persen, jadwal, jadwal_pilih_siswa, kapasitas, link_lynkid, tampil_di_katalog, subtes_id, pendaftaran_ditutup,
        subtes:subtes_id(nama)`,
     )
     .eq("id", kelasId)
@@ -377,6 +382,7 @@ export async function getKelasDetailPublic(kelasId: string): Promise<KelasDetail
     tingkat_kelas: string;
     deskripsi: string | null;
     harga: number;
+    harga_coret?: number | null;
     diskon_persen: number | null;
     jadwal: unknown;
     jadwal_pilih_siswa: boolean | null;
@@ -447,6 +453,7 @@ export async function getKelasDetailPublic(kelasId: string): Promise<KelasDetail
     tingkatKelasLabel: TINGKAT_KELAS_LABEL[row.tingkat_kelas] ?? row.tingkat_kelas,
     deskripsi: row.deskripsi,
     harga: hargaDetail,
+    hargaCoret: row.harga_coret ?? null,
     jadwalDisplay: formatJadwalRingkas(row.jadwal),
     diskonPersen: diskonPersenDetail,
     hargaSetelahDiskon: hitungHargaSetelahDiskon(hargaDetail, diskonPersenDetail),

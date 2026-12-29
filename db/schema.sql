@@ -9477,3 +9477,11 @@ $$;
 
 REVOKE ALL ON FUNCTION pengunjung_bersihkan_sementara(), pengunjung_catat(DATE, TEXT, TEXT), pengunjung_bulan(), klik_menu_bulan() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION pengunjung_bersihkan_sementara(), pengunjung_catat(DATE, TEXT, TEXT), pengunjung_bulan(), klik_menu_bulan() TO service_role;
+
+-- Harga coret kelas (db/harga_coret_kelas.sql): tampilan pemasaran saja.
+ALTER TABLE kelas ADD COLUMN IF NOT EXISTS harga_coret INTEGER;
+DO $$ BEGIN
+    ALTER TABLE kelas ADD CONSTRAINT kelas_harga_coret_positif CHECK (harga_coret IS NULL OR harga_coret > 0);
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;

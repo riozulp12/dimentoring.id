@@ -6,6 +6,7 @@
  * Panggil HANYA di server (saklar SESI_PILIHAN_AKTIF dibaca dari env); hasilnya teks jadi, aman dikirim ke klien.
  */
 import type { KelasCardPreview } from "@/lib/dashboard/getProgramData";
+import { hargaCoretTampil } from "./hargaCoret";
 import { ringkasanHargaKartu } from "./kartuHargaMulai";
 import { formatRupiah } from "./kelasDiskon";
 import { sesiPilihanAktif } from "./sesiPilihanFlag";
@@ -19,6 +20,8 @@ export interface KartuRekomendasi {
   deskripsi: string;
   /** Sudah diformat rupiah. */
   hargaMulai: string;
+  /** Harga coret, sudah diformat rupiah. */
+  hargaCoret?: string;
   /** Penanda pada kartu, mis. "Menunggu pembayaran". */
   status?: string;
 }
@@ -48,12 +51,24 @@ export function kartuRekomendasi(
         harga: k.harga,
         hargaSetelahDiskon: k.hargaSetelahDiskon,
         jumlahSesi: k.jumlahSesi,
+        hargaCoret: k.hargaCoret,
       });
+      const coretPaket = hargaCoretTampil({
+        hargaCoret: k.hargaCoret,
+        mulaiDari: false,
+        tipeKelas: k.tipeKelas,
+        modeKelas: k.modePembelajaran,
+        harga: k.harga,
+        hargaSetelahDiskon: k.hargaSetelahDiskon,
+        jumlahSesi: k.jumlahSesi,
+      });
+      const coret = mulai ? mulai.mulaiCoret : coretPaket === null ? null : formatRupiah(coretPaket);
       return {
         id: k.id,
         nama: k.nama,
         deskripsi: k.deskripsi?.trim() || subtesPerKelas?.get(k.id)?.join(", ") || k.subtesNama || "",
         hargaMulai: mulai?.mulaiDari ?? formatRupiah(k.hargaSetelahDiskon),
+        ...(coret ? { hargaCoret: coret } : {}),
         ...(menunggu?.has(k.id) ? { status: "Menunggu pembayaran" } : {}),
       };
     });

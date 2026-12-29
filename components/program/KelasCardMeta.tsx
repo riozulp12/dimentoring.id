@@ -2,8 +2,10 @@ import type { KelasCardPreview } from "@/lib/dashboard/getProgramData";
 import type { SessionRole } from "@/lib/auth/session";
 import KelasDaftarButton from "./KelasDaftarButton";
 import ModePembelajaranBadge from "@/components/ui/ModePembelajaranBadge";
+import HargaCoret from "@/components/ui/HargaCoret";
 import { formatRupiah } from "@/lib/shared/kelasDiskon";
-import HargaMulaiDari, { HargaPaket } from "./HargaMulaiDari";
+import { hargaCoretTampil } from "@/lib/shared/hargaCoret";
+import HargaMulaiDari, { DenganCoret, HargaPaket } from "./HargaMulaiDari";
 import { ringkasanHargaKartu } from "@/lib/shared/kartuHargaMulai";
 import { sesiPilihanAktif } from "@/lib/shared/sesiPilihanFlag";
 import { kelasPrivateOnline } from "@/lib/shared/marginKelas";
@@ -42,6 +44,17 @@ export default function KelasCardMeta({ item, sessionRole, compact = false }: Ke
     harga: item.harga,
     hargaSetelahDiskon: item.hargaSetelahDiskon,
     jumlahSesi: item.jumlahSesi,
+    hargaCoret: item.hargaCoret,
+  });
+  // Coret untuk tampilan tanpa "Mulai dari" (harga paket).
+  const coret = hargaCoretTampil({
+    hargaCoret: item.hargaCoret,
+    mulaiDari: false,
+    tipeKelas: item.tipeKelas,
+    modeKelas: item.modePembelajaran,
+    harga: item.harga,
+    hargaSetelahDiskon: item.hargaSetelahDiskon,
+    jumlahSesi: item.jumlahSesi,
   });
 
   return (
@@ -75,12 +88,16 @@ export default function KelasCardMeta({ item, sessionRole, compact = false }: Ke
       {mulai ? (
         <HargaMulaiDari ringkasan={mulai} harga={item.harga} diskonAktif={hasDiskon} varian="kartu" compact={compact} />
       ) : !kelasPrivateOnline(item.tipeKelas, item.modePembelajaran) ? (
-        <HargaPaket harga={item.harga} hargaSetelahDiskon={item.hargaSetelahDiskon} diskonAktif={hasDiskon} compact={compact} />
+        <HargaPaket harga={item.harga} hargaSetelahDiskon={item.hargaSetelahDiskon} diskonAktif={hasDiskon} compact={compact} coret={coret} />
       ) : hasDiskon ? (
         <div className="flex min-w-0 flex-col">
-          <span className={compact ? "text-[11px] text-[#7E7C7C] line-through sm:text-xs" : "text-xs text-[#7E7C7C] line-through"}>
-            {formatRupiah(item.harga)}
-          </span>
+          {coret !== null ? (
+            <HargaCoret teks={formatRupiah(coret)} />
+          ) : (
+            <span className={compact ? "text-[11px] text-[#7E7C7C] line-through sm:text-xs" : "text-xs text-[#7E7C7C] line-through"}>
+              {formatRupiah(item.harga)}
+            </span>
+          )}
           <span
             className={[
               "font-bold tracking-[-0.36px] text-[#DC2626]",
@@ -91,9 +108,11 @@ export default function KelasCardMeta({ item, sessionRole, compact = false }: Ke
           </span>
         </div>
       ) : (
-        <span className={compact ? "text-xs font-medium text-black sm:text-sm" : "text-sm font-medium text-black"}>
-          {formatRupiah(item.harga)}
-        </span>
+        <DenganCoret coret={coret === null ? null : formatRupiah(coret)}>
+          <span className={compact ? "text-xs font-medium text-black sm:text-sm" : "text-sm font-medium text-black"}>
+            {formatRupiah(item.harga)}
+          </span>
+        </DenganCoret>
       )}
 
       {item.deskripsi ? (

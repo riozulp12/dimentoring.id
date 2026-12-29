@@ -13,3 +13,9 @@ export function namaSubtesPetaMateri(input: {
   if (input.modePembelajaran !== "offline" && pool.length > 1) return pool.map((s) => s.nama);
   return input.subtesNama ? [input.subtesNama] : [];
 }
+
+/** Semua nama subtes kelas untuk chip: pool (getKelasSubtesOptions) dengan urutannya; kosong = subtes tunggal lama. */
+export function namaSubtesKelas(pool: { nama: string }[], subtesNama: string | null | undefined): string[] {
+  if (pool.length > 0) return pool.map((s) => s.nama);
+  return subtesNama ? [subtesNama] : [];
+}
